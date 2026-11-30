@@ -14,17 +14,16 @@
  * 负责管理串流页面的菜单配置和业务逻辑
  * 与 Android GameMenu 功能对齐
  */
-import { promptAction } from '@kit.ArkUI';
 import { StreamingSession } from '../service/streaming/StreamingSession';
 import { StreamViewModel } from '../viewmodel/StreamViewModel';
 import { OptionPickerDialogConfig, OptionItem } from './dialogs/OptionPickerDialog';
+import { Logger } from '../common/Logger';
 import { ToastQueue } from '../utils/ToastQueue';
 import { UsbForwardingService } from '../service/usbdriver/UsbForwardingService';
 import { getTouchModeMenuTitle, TOUCH_MODE_MENU_OPTIONS } from './TouchModeMenuOptions';
 
 // VirtualKey 统一定义在 CustomKeyTypes 中，此处 re-export 保持向后兼容
 import { VirtualKey } from '../service/customkey/CustomKeyTypes';
-import { Logger } from '../common/Logger';
 export { VirtualKey } from '../service/customkey/CustomKeyTypes';
 
 /**
@@ -36,6 +35,7 @@ export interface StreamMenuCallbacks {
   onQuitGame: () => void;
   onTouchModeChanged: (mode: string) => void;
   onShowTouchModeMenu: () => void;
+  onShowUsbForwardingMenu: () => void;
 }
 
 /**
@@ -98,46 +98,64 @@ export class StreamMenuManager {
     const status = UsbForwardingService.getInstance().getStatus();
     switch (status.phase) {
       case 'disabled':
-        return '未启用，点按开启并转发 OTG 手柄';
+        return '手柄自动直通已关闭，可手动选择设备';
       case 'no-device':
-        return '未检测到 OTG 手柄，点按重试';
+        return '请选择 USB 设备';
       case 'starting':
         return `连接中: ${status.deviceName}`;
       case 'ready':
-        return `已直通: ${status.deviceName}，点按停止`;
+        return `已直通: ${status.deviceName}`;
       case 'error': {
         const brief = status.message.length > 36
           ? `${status.message.substring(0, 36)}…` : status.message;
-        return `失败: ${brief}，点按重试`;
+        return `失败: ${brief}`;
       }
       default:
-        return '未转发，点按开始';
+        return '请选择 USB 设备';
     }
   }
 
-  /**
-   * 处理 USB 直通菜单动作（ready→停止，其余→开启/重试）
-   */
-  private handleUsbForwardingAction(): void {
+  getUsbForwardingMenuConfig(): OptionPickerDialogConfig {
     const service = UsbForwardingService.getInstance();
     const phase = service.getStatus().phase;
-    if (phase === 'starting') {
-      this.showToast('USB 直通连接中，请稍候');
-      return;
-    }
-    if (phase === 'ready') {
-      service.stopForwardingFromMenu();
-      this.showToast('已停止 USB 直通，手柄交还本地处理');
-      return;
-    }
-    const enableSetting = phase === 'disabled';
-    service.startForwardingFromMenu(enableSetting)
-      .then((): void => {
-        this.showToast(enableSetting ? '已开启 USB 直通，正在转发' : '正在重试 USB 直通');
-      })
-      .catch((err: Error): void => {
-        Logger.warn('StreamMenuManager', `USB 直通菜单操作失败: ${err.message}`);
+    const options: OptionItem[] = [];
+    let subtitle = this.getUsbForwardingStatusLine();
+    if (phase === 'ready' || phase === 'starting') {
+      options.push({
+        title: '停止直通',
+        subtitle: '使用 U 盘时，请先在主机上安全弹出',
+        value: 'stop'
       });
+    } else {
+      for (const item of service.listAvailableDevices()) {
+        const device = item.device;
+        const vid = device.vendorId.toString(16).padStart(4, '0');
+        const pid = device.productId.toString(16).padStart(4, '0');
+        options.push({
+          title: item.name,
+          subtitle: `${item.kind} · ${vid}:${pid} · USB ${device.busNum}-${device.devAddress}`,
+          value: item.key
+        });
+      }
+      if (options.length === 0) {
+        subtitle = '没有可用的 USB 设备，连接后请重新打开';
+      }
+    }
+    return {
+      title: 'USB 直通主机',
+      subtitle: subtitle,
+      options: options,
+      onSelect: (option: OptionItem): void => {
+        if (option.value === 'stop') {
+          service.stopForwardingFromMenu();
+          this.showToast('已停止 USB 直通');
+          return;
+        }
+        service.startForwardingFromMenu(option.value as string).catch((err: Error): void => {
+          this.showToast(`USB 直通失败：${err.message}`);
+        });
+      }
+    };
   }
 
   /**
@@ -249,7 +267,7 @@ export class StreamMenuManager {
         this.viewModel.toggleController();
         break;
       case 'usb_forwarding':
-        this.handleUsbForwardingAction();
+        this.callbacks.onShowUsbForwardingMenu();
         break;
       case 'disconnect':
         this.callbacks.onDisconnect();

@@ -435,6 +435,7 @@ struct StreamPage {
       onTouchModeChanged: (mode: string) => {
         this.setTouchMode(mode);
       },
+      onShowUsbForwardingMenu: () => this.showUsbForwardingMenu(),
       onShowTouchModeMenu: () => {
         setTimeout(() => {
           this.showTouchModeMenu();
@@ -1050,6 +1051,7 @@ struct StreamPage {
       onSendSuperCmd: (cmdId: string) => {
         this.sendSuperCmd(cmdId);
       },
+      onShowUsbForwardingMenu: () => this.showUsbForwardingMenu(),
       onForceUsbDriver: () => {
         this.forceUsbDriverMode();
       },
@@ -1564,7 +1566,17 @@ struct StreamPage {
   showTouchModeMenu(): void {
     if (!this.menuManager) return;
     
-    this.optionPickerDialogConfig = this.menuManager.getTouchModeMenuConfig();
+    this.openStreamOptionPicker(this.menuManager.getTouchModeMenuConfig());
+  }
+
+  private showUsbForwardingMenu(): void {
+    if (this.menuManager) {
+      this.openStreamOptionPicker(this.menuManager.getUsbForwardingMenuConfig());
+    }
+  }
+
+  private openStreamOptionPicker(config: OptionPickerDialogConfig): void {
+    this.optionPickerDialogConfig = config;
     this.optionPickerDialogController = new CustomDialogController({
       builder: OptionPickerDialog({
         config: this.optionPickerDialogConfig

@@ -42,11 +42,13 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
     ddk->GetConfigDescriptor = [](uint64_t, uint8_t, UsbDdkConfigDescriptor **out) -> int32_t {
         // A second interface ensures endpoint ownership, not just its direction,
         // is checked. IN 4 belongs to interface 3, OUT 3 to interface 0.
-        static UsbDdkEndpointDescriptor endpoints[] = {{{0x03, 3, 64, 1}}, {{0x84, 3, 64, 1}}};
+        static UsbDdkEndpointDescriptor endpoints[] = {{{0x03, 3, 64, 1}}, {{0x84, 3, 64, 1}},
+                                                       {{0x85, 2, 512, 0}}, {{0x06, 2, 512, 0}}};
         static UsbDdkInterfaceDescriptor alts[] = {{{0, 0, 3, 0, 0, 1}, &endpoints[0]},
-                                                   {{3, 0, 3, 0, 0, 1}, &endpoints[1]}};
-        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}};
-        static UsbDdkConfigDescriptor config = {{2}, ifaces};
+                                                   {{3, 0, 3, 0, 0, 1}, &endpoints[1]},
+                                                   {{4, 0, 8, 6, 0x50, 2}, &endpoints[2]}};
+        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}, {1, &alts[2]}};
+        static UsbDdkConfigDescriptor config = {{3}, ifaces};
         *out = &config; return 0;
     };
     ddk->FreeConfigDescriptor = [](UsbDdkConfigDescriptor *) {};
@@ -72,6 +74,19 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
                len == 2 && data[0] == 5 && data[1] == 0xaa ? 0 : -1;
     };
     ddk->SendPipeRequest = [](const UsbRequestPipe *p, UsbDeviceMemMap *m) -> int32_t {
+        if (p->endpoint == 0x85 && p->interfaceHandle == 104) {
+            m->transferedLength = m->bufferLength;
+            std::memset(m->address, m->bufferLength == 65536 ? 0x11 : 0x22, m->bufferLength);
+            return 0;
+        }
+        if (p->endpoint == 0x06 && p->interfaceHandle == 104) {
+            const uint8_t expected = m->bufferLength == 65536 ? 0x11 : 0x22;
+            for (size_t i = 0; i < m->bufferLength; ++i) {
+                if (m->address[i] != expected) return -1;
+            }
+            m->transferedLength = m->bufferLength;
+            return 0;
+        }
         if (p->endpoint == 0x84 && p->interfaceHandle == 103) {
             m->address[0] = 0x01; m->address[1] = 0x7f; m->transferedLength = 2; return 0;
         }
@@ -127,6 +142,7 @@ struct Fixture {
         if (status) throw std::runtime_error("RET_SUBMIT status=" + std::to_string(status));
         const uint32_t actual = read32(pdu.data() + 24);
         require(actual <= length, "reply exceeds requested length");
+        if (direction == 0) require(actual == length, "incomplete OUT transfer");
         std::vector<uint8_t> data(direction == 1 ? actual : 0);
         if (!data.empty()) recvBytes(fd, data.data(), data.size());
         return data;
@@ -153,6 +169,13 @@ int main() {
     });
     test("interrupt OUT endpoint 3 stays address 0x03", [](Fixture &f) {
         f.submit(0, 3, 2, {}, {2,0xaa});
+    });
+    test("mass-storage bulk IN and OUT span multiple mmap chunks", [](Fixture &f) {
+        std::vector<uint8_t> expected(65536, 0x11);
+        expected.resize(65536 + 512, 0x22);
+        const auto data = f.submit(1, 5, expected.size());
+        require(data == expected, "storage read truncated or corrupted");
+        f.submit(0, 6, expected.size(), {}, expected);
     });
     return failures ? 1 : 0;
 }

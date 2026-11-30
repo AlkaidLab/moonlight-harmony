@@ -88,6 +88,7 @@ scripts/test-helpers/*
 !scripts/test-touchpad-zone-geometry.cjs
 !scripts/test-overlay-appearance-save.cjs
 !scripts/test-stream-start-cancellation.cjs
+!scripts/test-usb-forwarding.cjs
 
 # Local release artifacts
 release-symbols/

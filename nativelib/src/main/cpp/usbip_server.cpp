@@ -664,6 +664,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     constexpr uint32_t kControlTimeoutMs = 5000;
     constexpr size_t kMaxControlData = 4096;
     constexpr size_t kMaxPendingIn = 16;
+    constexpr int32_t kMaxPipeTransfer = 1024 * 1024;
 
     // Endpoint address / interface number -> owning interface handle (pipe
     // and class-control requests address a claimed interface, not the device).
@@ -717,6 +718,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         uint32_t endpoint = 0;
         uint64_t handle = 0;
         int32_t length = 0;
+        std::vector<uint8_t> received;
     };
     std::deque<PendingIn> pendingIn;
 
@@ -733,19 +735,25 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             pipe.timeout = kInSliceMs;
             pipe.endpoint = static_cast<uint8_t>(p.endpoint & 0xFF);
             mmap->offset = 0;
-            mmap->bufferLength = static_cast<uint32_t>(
-                p.length > 0 && static_cast<size_t>(p.length) <= mmap->size
-                    ? p.length
-                    : static_cast<int32_t>(mmap->size));
+            const size_t remaining = static_cast<size_t>(p.length) - p.received.size();
+            const size_t chunk = std::min(remaining, mmap->size);
+            mmap->bufferLength = static_cast<uint32_t>(chunk);
             mmap->transferedLength = 0;
             const int32_t rc = ddk_->SendPipeRequest(&pipe, mmap);
 
             if (rc == 0) {
-                return sendRetSubmit(p.seqnum, 0,
-                                     static_cast<int32_t>(mmap->transferedLength),
-                                     mmap->address)
-                           ? Drive::Completed
-                           : Drive::Closed;
+                const size_t got = mmap->transferedLength;
+                if (got > chunk) return Drive::Closed;
+                if (p.received.empty() && (got < chunk || got == remaining)) {
+                    return sendRetSubmit(p.seqnum, 0, static_cast<int32_t>(got), mmap->address)
+                               ? Drive::Completed : Drive::Closed;
+                }
+                // A full mmap is only one part of a large storage read. Keep
+                // previous chunks across time slices until a short packet or EOF.
+                p.received.insert(p.received.end(), mmap->address, mmap->address + got);
+                if (got == chunk && got < remaining) continue;
+                return sendRetSubmit(p.seqnum, 0, static_cast<int32_t>(p.received.size()),
+                                     p.received.data()) ? Drive::Completed : Drive::Closed;
             }
             if (rc == kDdkTimeout) {
                 // Slice expired: answer an UNLINK of this URB, otherwise
@@ -874,6 +882,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             const uint8_t epAddr = static_cast<uint8_t>((endpoint & 0x0F) | (isIn ? 0x80 : 0));
             const uint64_t handle = handleForEp(epAddr);
 
+            if (transferLength < 0 || transferLength > kMaxPipeTransfer) {
+                // An oversized OUT body is still on the wire. Close instead
+                // of interpreting its first bytes as another USB/IP header.
+                return isIn && sendRetSubmit(seqnum, kUsbErrOverflow, 0);
+            }
             if (isIn) {
                 if (pendingIn.size() >= kMaxPendingIn) {
                     return sendRetSubmit(seqnum, kUsbErrIo, 0);
@@ -889,10 +902,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
 
             // OUT: body follows the header; send through the mmap in chunks
             // (HID writes are tiny, but stay correct up to 1 MB).
-            int32_t len = transferLength > 0 ? transferLength : 0;
-            if (len > 1024 * 1024) {
-                return sendRetSubmit(seqnum, kUsbErrOverflow, 0);
-            }
+            const int32_t len = transferLength;
             std::vector<uint8_t> data(static_cast<size_t>(len));
             if (len > 0 && !readAll(clientFd, data.data(), data.size())) {
                 return false;
@@ -914,10 +924,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                     status = (rc == kDdkTimeout) ? kUsbErrTimedout : kUsbErrIo;
                     break;
                 }
-                sent += chunk;
+                if (mmap->transferedLength > chunk) return false;
+                sent += mmap->transferedLength;
+                if (mmap->transferedLength < chunk) break;
             }
-            return sendRetSubmit(seqnum, status,
-                                 status == 0 ? static_cast<int32_t>(data.size()) : 0);
+            return sendRetSubmit(seqnum, status, static_cast<int32_t>(sent));
         }
 
         if (cmd == kCmdUnlink) {

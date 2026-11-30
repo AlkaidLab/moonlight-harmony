@@ -755,6 +755,9 @@ export class UsbDriverService implements UsbDriverListener {
       return;
     }
     
+    // 菜单可能在权限弹窗或读取设置期间把设备交给 USB/IP。
+    if (this.forwardedDeviceKeys.has(deviceKey)) return;
+
     // 打开设备
     let pipe: usbManager.USBDevicePipe;
     try {

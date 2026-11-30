@@ -11,12 +11,12 @@
 /**
  * USB/IP 反向隧道转发服务
  *
- * 把通过 OTG 连接的 USB 手柄经 USB/IP 协议反向隧道直通到 Sunshine 主机：
+ * 把通过 OTG 连接的 USB 外设经 USB/IP 协议反向隧道直通到 Sunshine 主机：
  *   1. 本地 native usbip::Server 在 127.0.0.1 导出设备（USB DDK 实现）
  *   2. GET /api/v1/usb-forwarding（配对客户端证书）拿到隧道端口与一次性令牌
  *   3. usbip::Tunnel 连接 Sunshine TLS 端点（47996），
  *      发送 {"op":"forward","token":...,"busid":...}，之后透传 USB/IP 字节流
- *   4. 主机侧 Sunshine 通过 usbip-win2/vhci 把手柄挂载为原生 USB 设备
+ *   4. 主机侧 Sunshine 通过 usbip-win2/vhci 把外设挂载为原生 USB 设备
  *
  * 与 moonlight-qt UsbForwarding / moonlight-android usbip-backend 同源契约。
  *
@@ -28,11 +28,10 @@ import { usbManager } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { ComputerInfo } from '../../model/ComputerInfo';
-import { SettingsService, SettingsKeys } from '../SettingsService';
+import { SettingsService } from '../SettingsService';
 import { UsbDriverService } from './UsbDriverService';
 import { NvHttp } from '../streaming/NvHttp';
 import { ToastQueue } from '../../utils/ToastQueue';
-import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { CryptoUtil } from '../../utils/CryptoUtil';
 import { StringUtil } from '../../utils/StringUtil';
 import nativeLib from 'libmoonlight_nativelib.so';
@@ -44,7 +43,7 @@ import { Logger } from '../../common/Logger';
  *   disabled  设置开关未启用
  *   no-device 开关已启用但没有可转发的 OTG 手柄
  *   starting  设备已选定，隧道建立中
- *   ready     隧道已建立，主机端手柄已挂载
+ *   ready     隧道已建立，主机端设备已挂载
  *   error     失败（message 携带原因）
  *   idle      停止/未转发状态
  */
@@ -52,6 +51,14 @@ export interface UsbForwardingStatus {
   phase: string;
   deviceName: string;
   message: string;
+}
+
+export interface UsbForwardingDevice {
+  key: string;
+  device: usbManager.USBDevice;
+  name: string;
+  kind: string;
+  isGamepad: boolean;
 }
 
 // ==================== native UsbIp 接口 ====================
@@ -127,7 +134,6 @@ export class UsbForwardingService {
   /** 状态机与展示信息 */
   private phase: string = 'idle';
   private deviceName: string = '';
-  private settingEnabled: boolean = false;
   /** 菜单重试所需上下文（仅当前串流会话内有效） */
   private lastComputer: ComputerInfo | null = null;
   private lastHost: string = '';
@@ -164,6 +170,28 @@ export class UsbForwardingService {
     }
   }
 
+  listAvailableDevices(): UsbForwardingDevice[] {
+    const result: UsbForwardingDevice[] = [];
+    const busy = UsbDriverService.getInstance().getActiveDeviceKeys();
+    try {
+      for (const device of usbManager.getDevices() ?? []) {
+        const key = `${device.vendorId}:${device.productId}:${device.busNum}:${device.devAddress}`;
+        if (busy.has(key)) continue;
+        const storage = device.clazz === 0x08 || device.configs?.some(config =>
+          config.interfaces?.some(iface => iface.clazz === 0x08));
+        const gamepad = storage ? null : UsbDriverService.identifyKnownGamepad(device);
+        const kind = storage ? 'USB 存储' : gamepad ? '手柄' : 'USB 外设';
+        result.push({
+          key: key, device: device, name: device.productName || gamepad || device.name || kind,
+          kind: kind, isGamepad: gamepad !== null
+        });
+      }
+    } catch (err) {
+      Logger.warn('UsbForwardingService', `${TAG} USB 设备枚举失败: ${err}`);
+    }
+    return result;
+  }
+
   /**
    * 串流会话开始：挑选一个 OTG 手柄转发到主机（v1 单设备）
    * 不抛异常、不阻塞会话启动；失败时回退为本地驱动处理。
@@ -172,10 +200,14 @@ export class UsbForwardingService {
     computer: ComputerInfo,
     host: string,
     nvHttp: NvHttp,
-    context?: common.UIAbilityContext
+    context?: common.UIAbilityContext,
+    selectedKey?: string
   ): Promise<void> {
     const gen = ++this.generation;
-    this.active = false;
+    if (this.activeDeviceKey !== '') {
+      this.teardown(false);
+    }
+    this.deviceName = '';
     this.lastMessage = '';
     this.phase = 'idle';
     // 缓存重试上下文（菜单「重试/开启」按最近一次会话参数重新发起）
@@ -185,14 +217,13 @@ export class UsbForwardingService {
     this.lastContext = context ?? null;
 
     try {
-      const settings = await SettingsService.getInstance().getInputSettings();
-      if (gen !== this.generation) {
-        return;
-      }
-      this.settingEnabled = settings.usbForwardingEnabled;
-      if (!settings.usbForwardingEnabled) {
-        this.phase = 'disabled';
-        return;
+      if (selectedKey === undefined) {
+        const settings = await SettingsService.getInstance().getInputSettings();
+        if (gen !== this.generation) return;
+        if (!settings.usbForwardingEnabled) {
+          this.phase = 'disabled';
+          return;
+        }
       }
       if (!usbIp) {
         Logger.warn('UsbForwardingService', `${TAG} native UsbIp 模块不可用，跳过 USB 转发`);
@@ -209,40 +240,21 @@ export class UsbForwardingService {
         return;
       }
 
-      // 入口统一回收上一轮资源：上一轮 begin 可能仍停在 await（权限弹窗、
-      // capability 查询），其代数守卫返回时不会自行 teardown，这里补齐，
-      // 避免旧 USBDevicePipe/native server 泄漏或被新一轮覆盖。
-      if (this.active || this.activeDeviceKey !== '' || this.heldPipe !== null) {
-        this.teardown(false);
-      }
-
-      // 挑选转发目标：第一个未被本地驱动占用的已知手柄
-      const activeKeys = UsbDriverService.getInstance().getActiveDeviceKeys();
-      let target: usbManager.USBDevice | null = null;
-      let devices: Array<usbManager.USBDevice> = [];
-      try {
-        devices = usbManager.getDevices() ?? [];
-      } catch (err) {
-        Logger.warn('UsbForwardingService', `${TAG} usbManager.getDevices 失败: ${err}`);
-      }
-      for (let i = 0; i < devices.length; i++) {
-        const device = devices[i];
-        const key = `${device.vendorId}:${device.productId}:${device.busNum}:${device.devAddress}`;
-        if (activeKeys.has(key)) {
-          continue;
-        }
-        if (UsbDriverService.identifyKnownGamepad(device) !== null) {
-          target = device;
-          break;
-        }
-      }
-      if (!target) {
-        Logger.info('UsbForwardingService', `${TAG} 没有可转发的 OTG 手柄`);
+      // 手动选择后只匹配指定设备，拔出时不可回退到其他外设。
+      const devices = this.listAvailableDevices();
+      const selected = selectedKey === undefined
+        ? devices.find(item => item.isGamepad)
+        : devices.find(item => item.key === selectedKey);
+      if (!selected) {
         this.phase = 'no-device';
+        if (selectedKey !== undefined) {
+          ToastQueue.show({ message: '所选 USB 设备已拔出或被占用，请重新选择', duration: 2500 });
+        }
         return;
       }
-      const deviceKey = `${target.vendorId}:${target.productId}:${target.busNum}:${target.devAddress}`;
-      const deviceName = UsbDriverService.identifyKnownGamepad(target) ?? target.name ?? 'USB 设备';
+      const target = selected.device;
+      const deviceKey = selected.key;
+      const deviceName = selected.name;
       this.deviceName = deviceName;
       this.phase = 'starting';
 
@@ -342,11 +354,13 @@ export class UsbForwardingService {
   /** 串流会话结束：释放隧道、设备与排除标记 */
   endStreamForwarding(): void {
     this.generation++;
-    if (!this.active && this.activeDeviceKey === '' && this.heldPipe === null) {
-      return;
+    this.lastComputer = null;
+    this.lastNvHttp = null;
+    this.lastContext = null;
+    this.lastHost = '';
+    if (this.activeDeviceKey !== '') {
+      this.teardown(false);
     }
-    Logger.info('UsbForwardingService', `${TAG} 结束 USB 转发`);
-    this.teardown(false);
     this.phase = 'idle';
   }
 
@@ -370,31 +384,17 @@ export class UsbForwardingService {
     this.phase = 'idle';
   }
 
-  /**
-   * 菜单「重试/开启」：按最近一次会话参数重新发起转发
-   * @param enableSetting 为 true 时先持久化打开设置开关（从「未启用」状态点进来的场景）
-   */
-  async startForwardingFromMenu(enableSetting: boolean): Promise<void> {
-    if (!this.lastComputer || !this.lastNvHttp || !this.lastHost) {
+  /** 手动选择只在当前串流生效。自动转发手柄仍由设置开关控制。 */
+  async startForwardingFromMenu(key: string): Promise<void> {
+    if (!this.lastComputer || !this.lastNvHttp || !this.lastHost || !this.lastContext) {
       ToastQueue.show({ message: '串流会话信息不足，无法转发', duration: 2500 });
       return;
     }
-    if (enableSetting) {
-      try {
-        await PreferencesUtil.put(SettingsKeys.USB_FORWARDING_ENABLED, true);
-        this.settingEnabled = true;
-      } catch (err) {
-        Logger.warn('UsbForwardingService', `${TAG} 保存设置失败: ${err}`);
-      }
+    if (this.activeDeviceKey !== '') {
+      ToastQueue.show({ message: '请先停止当前设备的直通', duration: 2500 });
+      return;
     }
-    // 若上一轮仍在活动中（例如重试），先回收避免 DDK 接口冲突
-    if (this.active || this.activeDeviceKey !== '') {
-      this.teardown(false);
-    }
-    await this.beginStreamForwarding(
-      this.lastComputer, this.lastHost, this.lastNvHttp,
-      this.lastContext ?? undefined
-    );
+    await this.beginStreamForwarding(this.lastComputer, this.lastHost, this.lastNvHttp, this.lastContext, key);
   }
 
   // ==================== 内部 ====================
@@ -406,11 +406,12 @@ export class UsbForwardingService {
     if (state === 'ready') {
       this.lastMessage = '';
       this.phase = 'ready';
-      Logger.info('UsbForwardingService', `${TAG} USB 直通已建立，主机端手柄已挂载`);
-      ToastQueue.show({ message: 'USB 手柄已直通主机', duration: 2500 });
+      Logger.info('UsbForwardingService', `${TAG} USB 直通已建立，主机端设备已挂载`);
+      ToastQueue.show({ message: `${this.deviceName} 已直通主机`, duration: 2500 });
     } else if (state === 'error') {
       this.failForwarding(gen, message || 'USB 隧道中断', true);
     } else if (state === 'closed') {
+      this.generation++;
       // 主机主动结束（游戏退出/设备移除）：静默回收，允许本地驱动接管
       this.teardown(true);
       this.phase = 'idle';
@@ -421,6 +422,7 @@ export class UsbForwardingService {
     if (gen !== this.generation) {
       return;
     }
+    this.generation++;
     Logger.error('UsbForwardingService', `${TAG} ${message}`);
     this.lastMessage = message;
     this.phase = 'error';
