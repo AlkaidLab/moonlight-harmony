@@ -93,3 +93,35 @@ test('ending the stream invalidates pending USB permission and menu actions', as
   assert.equal(f.added.length, 0);
   assert.match(f.messages.at(-1), /串流会话/);
 });
+
+test('delayed HID rebind waits until USB forwarding releases the device', () => {
+  const pad = device(3, '手柄', 3);
+  pad.configs[0].interfaces[0].id = 2;
+  const calls = [];
+  let timer;
+  const { UsbDriverService } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbDriverService.ets', {
+      usbManager: {
+        getDevices: () => [pad], hasRight: () => true,
+        connectDevice: () => { calls.push('open'); return {}; },
+        getFileDescriptor: () => 12, closePipe: () => calls.push('close')
+      },
+      nativeLib: { UsbHelper: { reattachKernelDriver: (fd, iface) => calls.push([fd, iface]) } },
+      Logger: { info() {}, warn() {} },
+      setTimeout: callback => { timer = callback; return 1; },
+      clearTimeout: () => { timer = undefined; }
+    }, ['UsbDriverService']);
+  const driver = UsbDriverService.getInstance();
+  const key = '7:8:1:3';
+  driver.pendingResetDeviceKeys.add(key);
+  driver.stop();
+  driver.setForwardedDeviceKeys(new Set([key]));
+  timer();
+  assert.deepEqual(calls, []);
+  assert.ok(driver.pendingResetDeviceKeys.has(key));
+  timer = undefined;
+  driver.setForwardedDeviceKeys(new Set());
+  timer();
+  assert.deepEqual(calls, ['open', [12, 2], 'close']);
+  assert.equal(driver.pendingResetDeviceKeys.size, 0);
+});

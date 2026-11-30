@@ -631,19 +631,8 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
     LOGI("[%{public}s] %{public}s imported (%{public}zu interfaces)", LOG_TAG,
          device.busId.c_str(), handles.size());
 
-    UsbDeviceMemMap *mmap = nullptr;
-    const size_t kMmapSize = 64 * 1024;
-    if (ddk_->CreateDeviceMemMap(device.deviceId, kMmapSize, &mmap) != 0 || mmap == nullptr) {
-        LOGE("[%{public}s] CreateDeviceMemMap failed", LOG_TAG);
-        for (uint64_t h : handles) {
-            if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
-        }
-        return false;
-    }
+    PumpUrbLoop(clientFd, device, handles);
 
-    PumpUrbLoop(clientFd, device, handles, mmap);
-
-    ddk_->DestroyDeviceMemMap(mmap);
     for (uint64_t h : handles) {
         if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
     }
@@ -652,7 +641,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
 }
 
 void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                         const std::vector<uint64_t> &handles, UsbDeviceMemMap *mmap) {
+                         const std::vector<uint64_t> &handles) {
     using namespace wire;
 
     // An interrupt/bulk IN URB can wait on the device indefinitely while the
@@ -664,7 +653,26 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     constexpr uint32_t kControlTimeoutMs = 5000;
     constexpr size_t kMaxControlData = 4096;
     constexpr size_t kMaxPendingIn = 16;
-    constexpr int32_t kMaxPipeTransfer = 1024 * 1024;
+    constexpr int32_t kMaxInTransfer = 1024 * 1024;
+    constexpr size_t kChunkSize = 64 * 1024;
+
+    // SendPipeRequest can transfer the entire mapped size even when bufferLength
+    // is smaller. Reuse one exact-size mapping for repeated packets or chunks.
+    std::unique_ptr<UsbDeviceMemMap, decltype(ddk_->DestroyDeviceMemMap)> buffer(
+        nullptr, ddk_->DestroyDeviceMemMap);
+    const auto mapChunk = [&](size_t size) -> UsbDeviceMemMap * {
+        if (!buffer || buffer->size != size) {
+            buffer.reset();
+            UsbDeviceMemMap *allocated = nullptr;
+            if (ddk_->CreateDeviceMemMap(device.deviceId, size, &allocated) != 0) return nullptr;
+            buffer.reset(allocated);
+            if (!buffer || buffer->size != size || !buffer->address) return nullptr;
+        }
+        buffer->offset = 0;
+        buffer->bufferLength = static_cast<uint32_t>(size);
+        buffer->transferedLength = 0;
+        return buffer.get();
+    };
 
     // Endpoint address / interface number -> owning interface handle (pipe
     // and class-control requests address a claimed interface, not the device).
@@ -734,11 +742,10 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             pipe.interfaceHandle = p.handle;
             pipe.timeout = kInSliceMs;
             pipe.endpoint = static_cast<uint8_t>(p.endpoint & 0xFF);
-            mmap->offset = 0;
             const size_t remaining = static_cast<size_t>(p.length) - p.received.size();
-            const size_t chunk = std::min(remaining, mmap->size);
-            mmap->bufferLength = static_cast<uint32_t>(chunk);
-            mmap->transferedLength = 0;
+            const size_t chunk = std::min(remaining, kChunkSize);
+            UsbDeviceMemMap *mmap = mapChunk(chunk);
+            if (!mmap) return Drive::Closed;
             const int32_t rc = ddk_->SendPipeRequest(&pipe, mmap);
 
             if (rc == 0) {
@@ -882,12 +889,10 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             const uint8_t epAddr = static_cast<uint8_t>((endpoint & 0x0F) | (isIn ? 0x80 : 0));
             const uint64_t handle = handleForEp(epAddr);
 
-            if (transferLength < 0 || transferLength > kMaxPipeTransfer) {
-                // An oversized OUT body is still on the wire. Close instead
-                // of interpreting its first bytes as another USB/IP header.
-                return isIn && sendRetSubmit(seqnum, kUsbErrOverflow, 0);
-            }
+            if (transferLength < 0) return false;
+            if (transferLength == 0) return sendRetSubmit(seqnum, 0, 0);
             if (isIn) {
+                if (transferLength > kMaxInTransfer) return sendRetSubmit(seqnum, kUsbErrOverflow, 0);
                 if (pendingIn.size() >= kMaxPendingIn) {
                     return sendRetSubmit(seqnum, kUsbErrIo, 0);
                 }
@@ -900,21 +905,16 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 return true;
             }
 
-            // OUT: body follows the header; send through the mmap in chunks
-            // (HID writes are tiny, but stay correct up to 1 MB).
-            const int32_t len = transferLength;
-            std::vector<uint8_t> data(static_cast<size_t>(len));
-            if (len > 0 && !readAll(clientFd, data.data(), data.size())) {
-                return false;
-            }
+            // Read directly into the mapping. If the device stops early, drain
+            // the rest of this OUT body before reading the next USB/IP header.
+            size_t remaining = static_cast<size_t>(transferLength);
             int32_t status = 0;
             size_t sent = 0;
-            while (sent < data.size()) {
-                const size_t chunk = std::min(data.size() - sent, mmap->size);
-                std::memcpy(mmap->address, data.data() + sent, chunk);
-                mmap->offset = 0;
-                mmap->bufferLength = static_cast<uint32_t>(chunk);
-                mmap->transferedLength = 0;
+            while (remaining > 0) {
+                const size_t chunk = std::min(remaining, kChunkSize);
+                UsbDeviceMemMap *mmap = mapChunk(chunk);
+                if (!mmap || !readAll(clientFd, mmap->address, chunk)) return false;
+                remaining -= chunk;
                 UsbRequestPipe pipe{};
                 pipe.interfaceHandle = handle;
                 pipe.timeout = kControlTimeoutMs;
@@ -927,6 +927,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 if (mmap->transferedLength > chunk) return false;
                 sent += mmap->transferedLength;
                 if (mmap->transferedLength < chunk) break;
+            }
+            while (remaining > 0) {
+                const size_t discard = std::min(remaining, buffer->size);
+                if (!readAll(clientFd, buffer->address, discard)) return false;
+                remaining -= discard;
             }
             return sendRetSubmit(seqnum, status, static_cast<int32_t>(sent));
         }

@@ -553,7 +553,7 @@ export class UsbDriverService implements UsbDriverListener {
         const key = `${device.vendorId}:${device.productId}:${device.busNum}:${device.devAddress}`;
         presentKeys.add(key);
         
-        if (!releasedKeys.has(key)) continue;
+        if (!releasedKeys.has(key) || this.forwardedDeviceKeys.has(key)) continue;
         if (!this.deviceHasHidInterface(device)) continue;
 
         // A new lifecycle may already own this device. Rebinding it here would
@@ -845,7 +845,12 @@ export class UsbDriverService implements UsbDriverListener {
    * 这些设备在本地驱动枚举时被跳过；清空集合后 refreshDevices() 可重新接管
    */
   setForwardedDeviceKeys(keys: Set<string>): void {
+    const releasedPending = Array.from(this.forwardedDeviceKeys).some((key: string): boolean =>
+      !keys.has(key) && this.pendingResetDeviceKeys.has(key));
     this.forwardedDeviceKeys = new Set(keys);
+    if (releasedPending) {
+      this.schedulePendingReset();
+    }
     let listed = '';
     keys.forEach((key: string): void => {
       listed = listed === '' ? key : `${listed}, ${key}`;
