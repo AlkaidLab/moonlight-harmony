@@ -653,7 +653,10 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     constexpr uint32_t kControlTimeoutMs = 5000;
     constexpr size_t kMaxControlData = 4096;
     constexpr size_t kMaxPendingIn = 16;
-    constexpr int32_t kMaxInTransfer = 1024 * 1024;
+    // Windows supports SuperSpeed bulk URBs up to 32 MiB. Allow two
+    // such reads in flight while bounding the total advertised queue length.
+    constexpr int32_t kMaxInTransfer = 32 * 1024 * 1024;
+    constexpr size_t kMaxPendingInBytes = 2 * kMaxInTransfer;
     constexpr size_t kChunkSize = 64 * 1024;
 
     // SendPipeRequest can transfer the entire mapped size even when bufferLength
@@ -700,7 +703,9 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         // start_frame[28] number_of_packets[32] error_count[36]; rest zero.
         // The header reports actual_length regardless; payload bytes exist
         // only when data is provided (OUT replies carry no payload).
-        std::vector<uint8_t> ret(kPduHeaderSize + (actual > 0 && data != nullptr ? actual : 0), 0);
+        const size_t payloadSize = data && actual > 0 ? static_cast<size_t>(actual) : 0;
+        const bool separatePayload = payloadSize > kChunkSize;
+        std::vector<uint8_t> ret(kPduHeaderSize + (separatePayload ? 0 : payloadSize), 0);
         storeU32(ret.data(), kCmdOffset, kRetSubmit);
         storeU32(ret.data(), kSeqnumOffset, seqnum);
         storeI32(ret.data(), kFlagsOrUnlinkTargetOffset, status);
@@ -708,8 +713,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         storeI32(ret.data(), kStartFrameOffset, 0);
         storeI32(ret.data(), kNumPacketsOrErrorOffset, -1); // not isochronous
         storeI32(ret.data(), kErrorCountOffset, 0);
-        if (actual > 0 && data != nullptr) {
-            std::memcpy(ret.data() + kPduHeaderSize, data, static_cast<size_t>(actual));
+        if (separatePayload) {
+            return writeVec(clientFd, ret) && writeAll(clientFd, data, payloadSize);
+        }
+        if (payloadSize > 0) {
+            std::memcpy(ret.data() + kPduHeaderSize, data, payloadSize);
         }
         return writeVec(clientFd, ret);
     };
@@ -757,6 +765,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 }
                 // A full mmap is only one part of a large storage read. Keep
                 // previous chunks across time slices until a short packet or EOF.
+                if (p.received.empty()) p.received.reserve(static_cast<size_t>(p.length));
                 p.received.insert(p.received.end(), mmap->address, mmap->address + got);
                 if (got == chunk && got < remaining) continue;
                 return sendRetSubmit(p.seqnum, 0, static_cast<int32_t>(p.received.size()),
@@ -896,6 +905,9 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 if (pendingIn.size() >= kMaxPendingIn) {
                     return sendRetSubmit(seqnum, kUsbErrIo, 0);
                 }
+                size_t queuedBytes = static_cast<size_t>(transferLength);
+                for (const auto &pending : pendingIn) queuedBytes += static_cast<size_t>(pending.length);
+                if (queuedBytes > kMaxPendingInBytes) return sendRetSubmit(seqnum, kUsbErrOverflow, 0);
                 PendingIn p;
                 p.seqnum = seqnum;
                 p.endpoint = epAddr;

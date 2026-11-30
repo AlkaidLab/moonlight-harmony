@@ -93,6 +93,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
             return 0;
         }
         if (p->endpoint == 0x84 && p->interfaceHandle == 103) {
+            if (m->size == 65536) return 27400004; // idle endpoint for pending-queue tests
             m->address[0] = 0x01; m->address[1] = 0x7f; m->transferedLength = 2; return 0;
         }
         if (p->endpoint == 0x03 && p->interfaceHandle == 100 &&
@@ -131,16 +132,21 @@ struct Fixture {
         require(read32(reply.data() + 4) == 0, "import failed");
     }
     ~Fixture() { if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); } server.Stop(); }
-    std::vector<uint8_t> submit(uint32_t direction, uint32_t ep, uint32_t length,
-                               std::array<uint8_t, 8> setup = {}, std::vector<uint8_t> payload = {},
-                               int32_t expectedOutLength = -1) {
+    void sendSubmit(uint32_t seqnum, uint32_t direction, uint32_t ep, uint32_t length,
+                    std::array<uint8_t, 8> setup = {}) {
         std::array<uint8_t, 48> pdu{};
-        be32(pdu.data(), 1); be32(pdu.data() + 4, 42);
+        be32(pdu.data(), 1); be32(pdu.data() + 4, seqnum);
         be32(pdu.data() + 8, 0x00020002); be32(pdu.data() + 12, direction);
         be32(pdu.data() + 16, ep); be32(pdu.data() + 24, length);
         be32(pdu.data() + 32, 0xffffffff);
         std::memcpy(pdu.data() + 40, setup.data(), setup.size());
         sendBytes(fd, pdu.data(), pdu.size());
+    }
+    std::vector<uint8_t> submit(uint32_t direction, uint32_t ep, uint32_t length,
+                               std::array<uint8_t, 8> setup = {}, std::vector<uint8_t> payload = {},
+                               int32_t expectedOutLength = -1) {
+        sendSubmit(42, direction, ep, length, setup);
+        std::array<uint8_t, 48> pdu{};
         if (!payload.empty()) sendBytes(fd, payload.data(), payload.size());
         recvBytes(fd, pdu.data(), pdu.size());
         require(read32(pdu.data()) == 3 && read32(pdu.data() + 4) == 42, "bad reply header");
@@ -191,6 +197,27 @@ int main() {
         data.resize(data.size() + 512, 0x22);
         f.submit(0, 6, data.size(), {}, data);
         require(f.submit(1, 4, 64).size() == 2, "next request lost");
+    });
+    test("bulk IN over 1 MiB returns every byte including the tail", [](Fixture &f) {
+        std::vector<uint8_t> expected(1024 * 1024, 0x11);
+        expected.resize(expected.size() + 512, 0x22);
+        require(f.submit(1, 5, expected.size()) == expected, "incomplete bulk read");
+    });
+    test("IN limits apply to individual requests and the total pending length", [](Fixture &f) {
+        constexpr uint32_t maxRead = 32 * 1024 * 1024;
+        const auto expectOverflow = [&](uint32_t seqnum) {
+            std::array<uint8_t, 48> reply{};
+            recvBytes(f.fd, reply.data(), reply.size());
+            require(read32(reply.data()) == 3 && read32(reply.data() + 4) == seqnum &&
+                    static_cast<int32_t>(read32(reply.data() + 20)) == -75 &&
+                    read32(reply.data() + 24) == 0, "expected an overflow for this request");
+        };
+        f.sendSubmit(1, 1, 4, maxRead + 1);
+        expectOverflow(1);
+        f.sendSubmit(2, 1, 4, maxRead);
+        f.sendSubmit(3, 1, 4, maxRead);
+        f.sendSubmit(4, 1, 4, 512);
+        expectOverflow(4);
     });
     test("short bulk OUT drains the remaining body before the next request", [](Fixture &f) {
         std::vector<uint8_t> data(2 * 65536 + 512, 0x33);
