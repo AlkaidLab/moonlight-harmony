@@ -51,6 +51,7 @@ export interface GameMenuCallbacks {
   onEditShortcut?: (shortcut: Shortcut) => void;
   onDeleteShortcut?: (shortcut: Shortcut) => void;
   onSendSuperCmd?: (cmdId: string) => void;
+  onShowUsbForwardingMenu?: () => void;
   onForceUsbDriver?: () => void;
   onToggleKeyboard?: () => void;
   onToggleMouseEmulation?: () => void;
@@ -1004,6 +1005,21 @@ export struct GameMenuDialog {
       space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) }
     }) {
       this.DisplayScaleCard()
+      Column() {
+        Text('USB')
+          .fontSize(OV_FONT_LG)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(StreamMenuColors.TextBright)
+        Text('直通主机')
+          .fontSize(OV_FONT_MD)
+          .fontColor(StreamMenuColors.TextBright)
+          .margin({ top: 4 })
+      }
+      .width(BUTTON_CARD_SIZE)
+      .height(BUTTON_CARD_SIZE)
+      .justifyContent(FlexAlign.Center)
+      .cardStyle()
+      .onClick(() => this.callbacks.onShowUsbForwardingMenu?.())
       if (this.viewModel.overlayState.config.isLocked) {
         this.UnlockOverlayCard()
       } else if (!this.viewModel.showOverlay) {

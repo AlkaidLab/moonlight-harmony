@@ -1883,7 +1883,7 @@ struct SettingsPageV2 {
               },
               {
                 title: 'USB 直通主机（实验）',
-                subtitle: '通过 OTG 连接的手柄经 USB/IP 反向隧道直通到 Sunshine 主机，作为原生 USB 设备工作（陀螺仪、触控板完整支持）。需 Sunshine 开启 USB 转发并安装 usbip-win2 驱动，每次串流转发一个手柄',
+                subtitle: '开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动',
                 type: 'toggle',
                 value: this.usbForwardingEnabled,
                 action: () => {

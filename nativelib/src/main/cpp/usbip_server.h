@@ -145,7 +145,7 @@ private:
     bool ReadDescriptors(DeviceInfo *info, std::string *error);
     bool ServeImport(int clientFd, const DeviceInfo &device);
     void PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                     const std::vector<uint64_t> &handles, struct UsbDeviceMemMap *mmap);
+                     const std::vector<uint64_t> &handles);
 
     std::shared_ptr<DdkApi> ddk_;
     int listenFd_ = -1;
