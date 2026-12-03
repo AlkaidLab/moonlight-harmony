@@ -9,7 +9,7 @@
  */
 
 import { ObservableComputer } from '../viewmodel/ComputerViewModel';
-import { formatDisplayAddress } from '../model/ComputerInfo';
+import { formatDisplayAddress, isUsbActiveConnection, NvHttpHost } from '../model/ComputerInfo';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows, StatusColors } from '../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
@@ -67,6 +67,33 @@ export struct ComputerCard {
   }
 
   // ========== 辅助方法 ==========
+
+  /**
+   * 主机当前是否经 USB 共享网络地址连接（活动地址是 USB 地址，且未锁定其他地址）。
+   * 依赖的建立方式见 isUsbActiveConnection：三个字段都要在渲染时读到。
+   */
+  private isUsbActive(): boolean {
+    return isUsbActiveConnection(this.computer, this.computer.isOnline);
+  }
+
+  /**
+   * 第二行地址文本：经 USB 连接时显示 USB 活动地址（手动地址可能是 Wi-Fi 地址，
+   * 与实际链路不符）；否则沿用 formatDisplayAddress 的规则。
+   */
+  private addressText(): string {
+    if (!this.isUsbActive()) {
+      return formatDisplayAddress(this.computer);
+    }
+    const usbHost: NvHttpHost = {
+      address: this.computer.address,
+      localAddress: this.computer.localAddress,
+      remoteAddress: this.computer.remoteAddress,
+      manualAddress: undefined,
+      serverCert: this.computer.serverCert,
+      httpPort: this.computer.httpPort
+    };
+    return formatDisplayAddress(usbHost);
+  }
 
   /**
    * 获取 boxArt 图片源（本地路径需要加 file:// 前缀）
@@ -301,13 +328,27 @@ export struct ComputerCard {
         .width('100%')
 
       // 第二行：IP 地址（优先显示手动地址，保持稳定；否则显示轮询活跃地址；自定义端口时附带 :port）
-      Text(formatDisplayAddress(this.computer))
-        .fontSize(AppSizes.FontBody)
-        .fontColor(AppColors.TextSecondary)
-        .fontFamily('monospace')
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.MARQUEE })
-        .margin({ top: AppSpacing.XSmall })
+      // 经 USB 共享网络连接时改显 USB 活动地址并带 USB 标记
+      Row({ space: AppSpacing.XSmall }) {
+        if (this.isUsbActive()) {
+          Text('USB')
+            .fontSize(AppSizes.FontCaption)
+            .fontColor(AppColors.Primary)
+            .padding({ left: AppSpacing.XSmall, right: AppSpacing.XSmall, top: 1, bottom: 1 })
+            .border({ width: 1, color: AppColors.Primary })
+            .borderRadius(AppSizes.RadiusSmall)
+        }
+        Text(this.addressText())
+          .fontSize(AppSizes.FontBody)
+          .fontColor(AppColors.TextSecondary)
+          .fontFamily('monospace')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.MARQUEE })
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .margin({ top: AppSpacing.XSmall })
 
       // 第三行：状态圆点 + 状态文本
       Row() {

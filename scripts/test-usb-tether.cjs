@@ -1,0 +1,697 @@
+// USB 共享网络（issue #175）：链路探测、网段扫描调度，以及「发现 → 轮询竞速 → 合并守卫」的完整编排。
+// 全部加载生产 ArkTS 模块；设备相关依赖（socket、HTTP、持久化）换成可控的桩，
+// 定时器由测试显式触发，竞速里的 LAN 等待与扫描总超时都不依赖真实时间。
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
+
+const USB_SUBNET = '192.168.11.0/24';
+const USB_GATEWAY = '192.168.11.1';
+const USB = '192.168.11.3';
+const LAN = '192.168.2.20';
+const QUIET = { info() {}, warn() {}, error() {} };
+
+/** 等所有微任务落定：另一个 realm 里的 Promise 反应排在同一个队列 */
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(r => { resolve = r; });
+  return { promise, resolve };
+}
+
+function serverInfo(uniqueId, localAddress) {
+  return {
+    uniqueId, hostname: `PC-${uniqueId}`, localAddress, externalAddress: '',
+    macAddress: '00:11:22:33:44:55', paired: false, currentGame: 0,
+    httpsPort: 47984, httpPort: 47989
+  };
+}
+
+/** setTimeout 的回调由测试显式触发；setInterval 只登记，不自动运行 */
+function manualClock() {
+  let nextId = 1;
+  const timeouts = new Map();
+  const intervals = new Map();
+  return {
+    setTimeout(callback, ms) { const id = nextId++; timeouts.set(id, { callback, ms }); return id; },
+    clearTimeout(id) { timeouts.delete(id); },
+    fireAll() {
+      for (const id of Array.from(timeouts.keys())) {
+        const timer = timeouts.get(id);
+        timeouts.delete(id);
+        timer.callback();
+      }
+    },
+    timeouts,
+    setInterval(callback, ms) { const id = nextId++; intervals.set(id, { callback, ms }); return id; },
+    clearInterval(id) { intervals.delete(id); },
+    intervals
+  };
+}
+
+const NET_EXPORTS = ['isPrivateIPv4', 'isLoopbackIPv4', 'isLinkLocalIPv4', 'isIPv4Address', 'isIPv6Address',
+  'isIPv6LinkLocal', 'isIPv6ULA', 'isIPv6SiteLocal', 'isIPv6_6to4', 'isIPv6Teredo', 'isIPv6Loopback',
+  'isLanAddress', 'isPublicAddress', 'isLanIPv4Address', 'detectAddressType', 'getAddressTypeLabel',
+  'getBestIpv6Address', 'isIPv6Global', 'parseAddressAndPort', 'parseRtspSessionHost', 'formatAddressForUrl'];
+const POLICY_EXPORTS = ['ServerIdentityDisposition', 'classifyServerIdentity', 'collectKnownAddresses',
+  'isAddressInSubnet', 'normalizeUsbSubnet', 'getUsbSubnetGateway', 'isUsbLinkAddress', 'mergeLocalAddress',
+  'PollResultTier', 'classifyPollAddressTier', 'isHigherPollTier', 'listUsbScanTargets',
+  'parseUsbSubnetList', 'parseStoredUsbSubnets'];
+const MODEL_EXPORTS = ['ComputerState', 'PairState', 'ComputerInfoBuilder', 'selectBestAddress', 'isUsbActiveConnection'];
+
+/**
+ * 一套隔离的网络环境：
+ * - held：本机持有的网关地址（tether 网卡存在 ⇔ 网关地址可以 bind）
+ * - polls / identify：轮询、主机识别各自看到的「地址 → serverinfo」；'refuse' 立即失败，
+ *   传入 Promise 则由测试决定何时应答，未登记的地址视为连不上
+ * - bindGates：依次让每次 socket bind 等待，用于制造探测重叠
+ */
+async function fixture() {
+  const held = new Set();
+  const polls = new Map();
+  const identify = new Map();
+  const pollRequests = [];
+  const identifyRequests = [];
+  const bindGates = [];
+  const prefs = new Map();
+  const saved = [];
+  const clock = manualClock();
+
+  const net = loadArkTsModule('entry/src/main/ets/utils/NetHelper.ets', {}, NET_EXPORTS);
+  const constants = loadArkTsModule('entry/src/main/ets/common/NetworkConstants.ets', {},
+    ['DEFAULT_HTTP_PORT', 'DEFAULT_HTTPS_PORT', 'MAX_PORT']);
+  const model = loadArkTsModule('entry/src/main/ets/model/ComputerInfo.ets', { ...constants, ...net },
+    MODEL_EXPORTS);
+  const policy = loadArkTsModule('entry/src/main/ets/service/network/ComputerNetworkPolicy.ets', net,
+    POLICY_EXPORTS);
+  const socket = {
+    constructTCPSocketInstance: () => ({
+      async bind({ address }) {
+        const gate = bindGates.shift();
+        if (gate) {
+          await gate;
+        }
+        if (!held.has(address)) {
+          throw new Error('bind failed: address not available');
+        }
+      },
+      close() {}
+    })
+  };
+  const preferences = {
+    init() {},
+    get: async (key, fallback) => prefs.has(key) ? prefs.get(key) : fallback,
+    put: async (key, value) => { prefs.set(key, value); }
+  };
+  const { UsbTetherMonitor } = loadArkTsModule('entry/src/main/ets/service/network/UsbTetherMonitor.ets', {
+    socket, PreferencesUtil: preferences, parseAddressAndPort: net.parseAddressAndPort, Logger: QUIET,
+    SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
+    getUsbSubnetGateway: policy.getUsbSubnetGateway, isAddressInSubnet: policy.isAddressInSubnet,
+    normalizeUsbSubnet: policy.normalizeUsbSubnet, parseStoredUsbSubnets: policy.parseStoredUsbSubnets,
+    ...clock
+  }, ['UsbTetherMonitor']);
+  const { UsbHostScanner } = loadArkTsModule('entry/src/main/ets/service/network/UsbHostScanner.ets', {
+    socket, DEFAULT_HTTPS_PORT: constants.DEFAULT_HTTPS_PORT, Logger: QUIET,
+    listUsbScanTargets: policy.listUsbScanTargets, ...clock
+  }, ['UsbHostScanner']);
+
+  async function serve(address, requests, behaviors) {
+    requests.push(address);
+    const behavior = behaviors.get(address);
+    if (behavior === undefined || behavior === 'refuse') {
+      throw new Error(`connection refused: ${address}`);
+    }
+    const info = await behavior;
+    if (!info) {
+      throw new Error(`unrecognized host: ${address}`);
+    }
+    return info;
+  }
+  // 发现用构造函数创建（kind=identify），轮询与 mDNS 验证用 fromAddress 创建（kind=poll）：
+  // 两者看到的网络可以不同
+  class NvHttp {
+    constructor(address) { this.address = address; this.kind = 'identify'; }
+    static fromAddress(address) { return Object.assign(new NvHttp(address), { kind: 'poll' }); }
+    getServerInfo() {
+      const polling = this.kind === 'poll';
+      return serve(this.address, polling ? pollRequests : identifyRequests, polling ? polls : identify);
+    }
+    getServerInfoRobust() { return this.getServerInfo(); }
+  }
+  NvHttp.DEFAULT_HTTP_PORT = constants.DEFAULT_HTTP_PORT;
+  NvHttp.DEFAULT_HTTPS_PORT = constants.DEFAULT_HTTPS_PORT;
+  const { ComputerManager } = loadArkTsModule('entry/src/main/ets/service/ComputerManager.ets', {
+    ...model, ...net, ...policy,
+    NvHttp, PairingManager: class {}, PMPairState: {},
+    MdnsDiscovery: class { setOnComputerFoundListener() {} },
+    ComputerPersistence: {
+      loadComputers: async () => new Map(),
+      cloneComputer: computer => ({ ...computer }),
+      saveComputers: async computers => { saved.push(computers.size); }
+    },
+    PreferencesUtil: preferences, CryptoUtil: {}, WakeOnLan: {},
+    connection: {
+      getAddressesByName: async () => [],
+      createNetConnection: () => ({ on() {}, register() {}, unregister() {} })
+    },
+    UsbTetherMonitor, UsbHostScanner, Logger: QUIET, ...clock
+  }, ['ComputerManager']);
+
+  let notified = 0;
+  const manager = ComputerManager.getInstance();
+  await manager.init({}); // 与应用启动一致：注册链路监听
+  manager.isPollingActive = true;
+  manager.setOnComputerListChangedListener(() => { notified++; });
+
+  function addComputer(overrides = {}) {
+    const computer = {
+      uuid: 'A', name: 'PC-A', address: LAN, localAddress: LAN, remoteAddress: '',
+      manualAddress: undefined, ipv6Address: undefined, preferredAddress: undefined, usbAddress: undefined,
+      macAddress: '', state: model.ComputerState.ONLINE, pairState: model.PairState.NOT_PAIRED,
+      runningGameId: 0, serverCert: '', pairName: '', gpuType: '',
+      maxSupportedResolution: { width: 1920, height: 1080 }, isNvidiaSoftware: false, boxArtUrl: '',
+      httpPort: undefined, httpsPort: undefined, ...overrides
+    };
+    manager.computers.set(computer.uuid, computer);
+    return computer;
+  }
+  return {
+    held, polls, identify, pollRequests, identifyRequests, bindGates, prefs, preferences, saved, clock, model, policy,
+    monitor: manager.usbTetherMonitor, UsbHostScanner, manager, addComputer, notified: () => notified,
+    host: () => manager.computers.get('A'),
+    /** 让网段扫描直接返回给定命中，取代真实的 TCP 探测 */
+    stubScan(hits) { UsbHostScanner.scan = async () => hits.slice(); }
+  };
+}
+
+/** 链路在线、上线边沿触发的发现已完成（无命中）、两侧都应答 */
+async function usbOnline(f) {
+  f.stubScan([]);
+  f.held.add(USB_GATEWAY);
+  f.polls.set(LAN, serverInfo('A', LAN));
+  f.polls.set(USB, serverInfo('A', USB));
+  await f.monitor.probe();
+  await f.manager.discoverUsbHosts();
+  await settle(); // 发现结束后立即发起的那次轮询
+  return f;
+}
+
+// ───────────── 链路探测 ─────────────
+
+test('probe reports the link online only while the device holds the subnet gateway, notifying on edges only', async () => {
+  const f = await fixture();
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(`${link.online}/${link.subnet}`));
+  await f.monitor.probe();
+  assert.deepEqual(events, []);
+  assert.equal(f.monitor.getLinkState().online, false);
+
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe();
+  assert.deepEqual(events, [`true/${USB_SUBNET}`]);
+  assert.equal(f.monitor.isUsbTransport(`${USB}:47989`), true);
+  assert.equal(f.monitor.isUsbTransport(LAN), false);
+
+  await f.monitor.probe();
+  assert.equal(events.length, 1, 'an unchanged state must not notify again');
+
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe();
+  assert.deepEqual(events, [`true/${USB_SUBNET}`, 'false/']);
+  assert.equal(f.monitor.isUsbTransport(USB), false, 'link offline: subnet addresses are plain LAN again');
+});
+
+test('custom subnets are validated, persisted, probed and reloaded from preferences', async () => {
+  const f = await fixture();
+  f.held.add('10.0.0.1');
+  const savedList = await f.monitor.setExtraSubnets(['192.168.50.5/24', 'bad', '192.168.50.9/24', '10.0.0.0/8']);
+  assert.deepEqual([...savedList], ['192.168.50.0/24', '10.0.0.0/8']);
+  assert.equal(f.prefs.get('settings_usb_tether_subnets'), '["192.168.50.0/24","10.0.0.0/8"]');
+  assert.deepEqual([...f.monitor.getCandidates()], ['192.168.50.0/24', '10.0.0.0/8', USB_SUBNET]);
+  assert.equal(f.monitor.getLinkState().subnet, '10.0.0.0/8', 'saving re-probes immediately');
+
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
+  f.held.add('192.168.77.1');
+  await f.monitor.reloadExtraSubnets();
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24',
+    'a restored backup takes effect without a restart');
+
+  f.prefs.set('settings_usb_tether_subnets', 'not json');
+  f.held.delete('192.168.77.1');
+  await f.monitor.reloadExtraSubnets();
+  assert.equal(f.monitor.getLinkState().online, false);
+  assert.deepEqual([...f.monitor.getExtraSubnets()], [], 'corrupted data falls back to the built-in subnet');
+});
+
+test('a probe requested while another one is still binding queues behind it and is not lost', async () => {
+  const f = await fixture();
+  const gates = [deferred(), deferred(), deferred(), deferred()];
+  f.bindGates.push(...gates.map(gate => gate.promise));
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(link.online));
+
+  const first = f.monitor.probe();
+  await settle(); // 第一轮卡在 bind 上
+  let queuedDone = false;
+  const queued = f.monitor.probe().then(() => { queuedDone = true; }); // 探测进行中：排到它后面
+  gates[0].resolve();
+  await settle();
+  await settle();
+  assert.deepEqual(events, [], 'the first round saw the link before tethering was turned on');
+  assert.equal(queuedDone, false, 'the queued caller waits for a round of its own');
+  f.held.add(USB_GATEWAY);
+  gates[1].resolve();
+  await Promise.all([first, queued]);
+  assert.deepEqual(events, [true], 'the queued round re-read the interfaces and saw the link come up');
+  assert.equal(f.monitor.getLinkState().online, true, 'a caller that awaits probe() sees the state after its own round');
+
+  // 链路在排队的那一轮开始前才变化：排队者等到了变化后的状态
+  const inFlight = f.monitor.probe();
+  await settle();
+  const behind = f.monitor.probe();
+  gates[2].resolve(); // 进行中的这一轮看到的仍是旧状态
+  await settle();
+  await settle();
+  assert.equal(f.monitor.getLinkState().online, true);
+  f.held.delete(USB_GATEWAY);
+  gates[3].resolve();
+  await Promise.all([inFlight, behind]);
+  assert.deepEqual(events, [true, false], 'the queued round picks up a change the in-flight round missed');
+});
+
+test('a failed read of the custom subnets is retried by the next probe', async () => {
+  const f = await fixture();
+  const read = f.preferences.get;
+  let failing = true;
+  f.preferences.get = async (key, fallback) => {
+    if (failing) {
+      failing = false;
+      throw new Error('preferences not ready');
+    }
+    return read(key, fallback);
+  };
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
+  f.held.add('192.168.77.1');
+  await f.monitor.probe();
+  assert.equal(f.monitor.getLinkState().online, false);
+  await f.monitor.probe();
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24', 'the saved subnets are not lost until a restart');
+});
+
+test('subnets saved while the first preference read is still pending are not overwritten by that read', async () => {
+  const f = await fixture();
+  const read = f.preferences.get;
+  let first = true;
+  const slowRead = deferred();
+  f.preferences.get = async (key, fallback) => {
+    if (first) {
+      first = false;
+      return slowRead.promise; // 探测发起的那次读取
+    }
+    return read(key, fallback);
+  };
+  const probing = f.monitor.probe();
+  await settle();
+  const saving = f.monitor.setExtraSubnets(['10.0.0.0/24']);
+  await settle();
+  assert.deepEqual([...f.monitor.getCandidates()], ['10.0.0.0/24', USB_SUBNET]);
+  slowRead.resolve('["192.168.77.0/24"]');
+  await Promise.all([probing, saving]);
+  assert.deepEqual([...f.monitor.getCandidates()], ['10.0.0.0/24', USB_SUBNET],
+    'the late answer of the older read must not bring back the previous list');
+});
+
+// ───────────── 网段扫描调度 ─────────────
+
+const targets = count => Array.from({ length: count }, (_value, index) => `10.0.0.${index + 1}`);
+
+function fakeProbe(options) {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const calls = [];
+  const probe = async address => {
+    calls.push(address);
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    const index = Number(address.split('.')[3]);
+    try {
+      await Promise.resolve(); // 让出一次，模拟真实的网络往返
+      if (options.hang?.includes(index)) {
+        return await new Promise(() => {});
+      }
+      if (options.throwOn?.includes(index)) {
+        throw new Error('probe failed');
+      }
+      return options.hits?.includes(index) ?? false;
+    } finally {
+      inFlight--;
+    }
+  };
+  return { probe, calls, maxInFlight: () => maxInFlight };
+}
+
+test('scanTargets caps concurrency and reports hits in target order', async () => {
+  const f = await fixture();
+  const probe = fakeProbe({ hits: [200, 3] });
+  const hits = await f.UsbHostScanner.scanTargets(targets(253), probe.probe, 32, 4000);
+  assert.deepEqual([...hits], ['10.0.0.3', '10.0.0.200'], 'hits are listed in address order');
+  assert.equal(probe.maxInFlight(), 32);
+  assert.equal(probe.calls.length, 253);
+  assert.equal(f.clock.timeouts.size, 0, 'the total-timeout timer is cleared once every probe finished');
+});
+
+test('scanTargets returns at the total timeout with the hits found so far and launches nothing new', async () => {
+  const f = await fixture();
+  const probe = fakeProbe({ hits: [1, 2], hang: Array.from({ length: 38 }, (_value, i) => i + 3) });
+  let done = false;
+  const scanning = f.UsbHostScanner.scanTargets(targets(40), probe.probe, 6, 4000)
+    .then(result => { done = true; return result; });
+  await settle();
+  assert.equal(done, false, 'hung probes keep the scan pending');
+  assert.equal(probe.calls.length, 8, 'the two workers that found a host each pick one more target');
+  f.clock.fireAll();
+  assert.deepEqual([...await scanning], ['10.0.0.1', '10.0.0.2']);
+  assert.equal(probe.calls.length, 8, 'no new probe is launched after the timeout');
+  assert.equal(f.clock.timeouts.size, 0);
+});
+
+test('throwing probes count as misses and an empty target list resolves immediately', async () => {
+  const f = await fixture();
+  const probe = fakeProbe({ hits: [2], throwOn: [1, 3] });
+  assert.deepEqual([...await f.UsbHostScanner.scanTargets(targets(4), probe.probe, 8, 4000)], ['10.0.0.2']);
+  assert.deepEqual([...await f.UsbHostScanner.scanTargets([], async () => true, 32, 4000)], []);
+  assert.equal(f.clock.timeouts.size, 0);
+});
+
+test('scan probes every host of the gateway /24, skipping the network and gateway addresses', async () => {
+  const f = await fixture();
+  const probed = [];
+  f.UsbHostScanner.probeTcpPort = async address => { probed.push(address); return address === USB; };
+  assert.deepEqual([...await f.UsbHostScanner.scan(USB_SUBNET)], [USB]);
+  assert.equal(probed.length, 253);
+  assert.equal(probed[0], '192.168.11.2');
+  assert.equal(probed.at(-1), '192.168.11.254');
+  assert.equal(probed.includes(USB_GATEWAY), false);
+});
+
+// ───────────── 发现 → 竞速 → 合并守卫 ─────────────
+
+test('a saved host found on the USB subnet is polled over USB and keeps its LAN address', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.stubScan([USB, '192.168.11.4', '192.168.11.5']);
+  f.identify.set(USB, serverInfo('A', USB));
+  f.identify.set('192.168.11.4', serverInfo('STRANGER', '192.168.11.4'));
+  f.identify.set('192.168.11.5', 'refuse'); // 端口开着，但不是 Sunshine
+  f.polls.set(LAN, serverInfo('A', LAN));
+  const usbAnswer = deferred();
+  f.polls.set(USB, usbAnswer.promise);
+
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 上线边沿：发现完成后立即轮询
+  const result = await f.manager.discoverUsbHosts();
+  assert.equal(`${result.linkOnline}/${result.matched}`, 'true/1');
+  assert.deepEqual(f.identifyRequests, [USB, '192.168.11.4', '192.168.11.5'],
+    'identification is requested for TCP hits only');
+  assert.equal(f.manager.computers.size, 1, 'a stranger on the USB subnet is never added');
+  const pc = f.host();
+  assert.equal(pc.usbAddress, USB);
+  assert.equal(f.saved.length, 1);
+
+  // LAN 已应答而 USB 未答：竞速在等 USB，活动地址还没有改写
+  await settle();
+  assert.equal(f.clock.timeouts.size, 1, 'the LAN result is held back for the pending USB candidate');
+  assert.equal(pc.address, LAN);
+  usbAnswer.resolve(serverInfo('A', USB));
+  await settle();
+  assert.equal(f.clock.timeouts.size, 0, 'the USB win releases the held LAN result at once');
+  assert.equal(pc.address, USB);
+  assert.equal(pc.localAddress, LAN, 'the USB transport must not overwrite the LAN address');
+  assert.equal(f.model.selectBestAddress(pc), USB, 'streaming follows the verified USB address');
+  assert.equal(f.model.isUsbActiveConnection(pc, true), true);
+  assert.equal(f.notified() > 0, true);
+});
+
+test('a refused USB candidate hands the active address back to LAN in the same poll', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  f.polls.set(USB, 'refuse');
+  let done = false;
+  const polling = f.manager.refreshAllComputers().then(() => { done = true; });
+  await settle();
+  assert.equal(done, true, 'no LAN wait is needed once every USB candidate has failed');
+  assert.equal(f.clock.timeouts.size, 0);
+  await polling;
+  const pc = f.host();
+  assert.equal(pc.address, LAN);
+  assert.equal(pc.usbAddress, USB, 'the cached USB address survives for the next time the link is used');
+  assert.equal(f.model.isUsbActiveConnection(pc, true), false);
+});
+
+test('a silent USB candidate holds the LAN result for the LAN wait, then LAN wins', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  f.polls.set(USB, new Promise(() => {}));
+  let done = false;
+  const polling = f.manager.refreshAllComputers().then(() => { done = true; });
+  await settle();
+  assert.equal(done, false);
+  assert.equal(f.clock.timeouts.size, 1);
+  f.clock.fireAll();
+  await polling;
+  assert.equal(f.host().address, LAN);
+  assert.equal(f.clock.timeouts.size, 0);
+});
+
+test('a USB answer that lands after the link went offline still counts as USB transport', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  await f.manager.refreshAllComputers();
+  await settle();
+  assert.equal(f.host().address, USB);
+
+  const lateUsbAnswer = deferred();
+  f.polls.set(USB, lateUsbAnswer.promise);
+  const polling = f.manager.refreshAllComputers();
+  await settle(); // LAN 已应答，竞速在等 USB
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe(); // 下线边沿：立即重新轮询，这一次由 LAN 胜出
+  await settle();
+  assert.equal(f.host().address, LAN);
+  lateUsbAnswer.resolve(serverInfo('A', USB));
+  await polling;
+  assert.equal(f.host().localAddress, LAN, 'the late answer still came over the USB NIC: its LocalIP is no LAN address');
+  assert.equal(f.host().usbAddress, USB);
+});
+
+test('mDNS reports never move a USB address into localAddress', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB, address: USB, localAddress: '192.168.2.19' });
+  f.polls.set(USB, serverInfo('A', USB));
+  await f.manager.handleDiscoveredComputer({ name: 'PC-A', address: USB, port: 47989 });
+  await settle();
+  assert.equal(f.host().localAddress, '192.168.2.19', 'the Wi-Fi fallback survives an mDNS report carrying the USB address');
+  assert.equal(f.host().address, USB);
+});
+
+test('a host added by its USB address alone gets its Wi-Fi address from a later mDNS report', async () => {
+  const f = await usbOnline(await fixture());
+  f.identify.set(USB, serverInfo('A', USB));
+  const added = await f.manager.addComputer(USB);
+  assert.equal(added.usbAddress, USB, 'the USB address is cached for the next time the link is used');
+  assert.equal(added.localAddress, USB, 'with no LAN address known yet the entry keeps its conventional fallback');
+
+  f.identify.set(LAN, serverInfo('A', LAN));
+  await f.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 });
+  await settle();
+  assert.equal(f.manager.computers.size, 1);
+  assert.equal(f.host().localAddress, LAN, 'the Wi-Fi address arrives later without being overridden by the USB side');
+  f.held.delete(USB_GATEWAY);
+  f.polls.set(LAN, serverInfo('A', LAN));
+  f.polls.delete(USB);
+  await f.monitor.probe();
+  await settle();
+  assert.equal(f.host().address, LAN, 'tethering off falls back to the Wi-Fi address learned from mDNS');
+});
+
+test('leaving the page before the entry probe returns starts no USB discovery', async () => {
+  const f = await fixture();
+  f.addComputer();
+  let scans = 0;
+  f.UsbHostScanner.scan = async () => { scans++; return []; };
+  const gate = deferred();
+  f.bindGates.push(gate.promise);
+  f.held.add(USB_GATEWAY);
+
+  f.manager.stopPolling(); // 夹具默认视为正在轮询，这里从进入页面开始走真实流程
+  f.manager.startPolling();
+  f.manager.stopPolling();
+  gate.resolve();
+  await settle();
+  await settle();
+  assert.equal(f.manager.isUsbLinkOnline(), true, 'the probe itself still completes');
+  assert.equal(scans, 0);
+
+  f.manager.startPolling();
+  await settle();
+  await settle();
+  assert.equal(scans, 1, 'the page is open: the link that was already up gets its one discovery');
+});
+
+test('link offline: the USB address is not a candidate and polling matches a host that never used USB', async () => {
+  const f = await fixture();
+  f.addComputer({ usbAddress: USB });
+  f.polls.set(LAN, serverInfo('A', LAN));
+  await f.monitor.probe();
+  assert.equal(f.manager.isUsbLinkOnline(), false);
+  await f.manager.refreshAllComputers();
+  assert.equal(f.host().address, LAN);
+  assert.deepEqual(f.pollRequests, [LAN], 'only the LAN address is polled');
+  const plain = { ...f.host(), usbAddress: undefined };
+  assert.equal(f.policy.collectKnownAddresses(f.host()).join(), f.policy.collectKnownAddresses(plain).join(),
+    'candidate order and contents are unchanged for the offline case');
+  assert.equal(f.model.isUsbActiveConnection(f.host(), true), false);
+});
+
+test('link edges switch the active address without waiting for the next poll', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  await f.manager.refreshAllComputers();
+  await settle();
+  assert.equal(f.host().address, USB);
+
+  f.held.delete(USB_GATEWAY);
+  f.polls.delete(USB); // 共享网络关闭后 USB 地址不再可达
+  await f.monitor.probe();
+  await settle();
+  assert.equal(f.host().address, LAN, 'tethering off falls back to Wi-Fi at once');
+
+  f.stubScan([USB]);
+  f.identify.set(USB, serverInfo('A', USB));
+  f.polls.set(USB, serverInfo('A', USB));
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe();
+  await f.manager.discoverUsbHosts();
+  await settle();
+  await settle();
+  assert.equal(f.host().address, USB, 'tethering on wins USB back after discovery');
+});
+
+test('mDNS re-discovery does not displace the USB active address', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  await f.manager.refreshAllComputers();
+  await settle();
+  assert.equal(f.host().address, USB);
+
+  f.pollRequests.length = 0;
+  await f.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 });
+  await settle();
+  assert.equal(f.host().address, USB, 'the mDNS LAN address must not become the active address');
+  assert.deepEqual([...f.pollRequests].sort(), [LAN, USB].sort(), 'verification races every known address');
+
+  const offline = await fixture();
+  offline.addComputer({ usbAddress: USB, address: USB });
+  offline.polls.set(LAN, serverInfo('A', LAN));
+  await offline.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 });
+  assert.deepEqual(offline.pollRequests, [LAN], 'without a live link the mDNS quick verification is unchanged');
+  assert.equal(offline.host().address, LAN);
+
+  offline.polls.set(LAN, 'refuse');
+  offline.pollRequests.length = 0;
+  await offline.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 });
+  assert.equal(offline.pollRequests.length, 2, 'a failed quick verification still falls back to a full poll');
+  assert.equal(offline.manager.offlineCount.get('A'), 1);
+});
+
+test('discovery is skipped without saved hosts and survives a failing scan', async () => {
+  const f = await fixture();
+  let scans = 0;
+  f.UsbHostScanner.scan = async () => { scans++; throw new Error('scan failed'); };
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe();
+  assert.equal((await f.manager.discoverUsbHosts()).matched, 0);
+  await settle();
+  assert.equal(scans, 0, 'nothing can match, so the subnet is not scanned');
+
+  f.addComputer();
+  f.polls.set(LAN, serverInfo('A', LAN));
+  const result = await f.manager.refreshAllComputersWithUsbDiscovery();
+  assert.equal(`${result.linkOnline}/${result.matched}`, 'true/0');
+  assert.equal(scans, 1);
+  assert.equal(f.manager.usbDiscoveryFlight, null, 'a failed scan does not block later discoveries');
+  assert.equal(f.host().address, LAN, 'hosts are still polled after a failed scan');
+});
+
+test('without USB the race keeps its historical behaviour between LAN and domain answers', async () => {
+  const f = await fixture();
+  const DOMAIN = 'pc.example.com';
+  f.addComputer({ manualAddress: DOMAIN });
+  f.polls.set(DOMAIN, serverInfo('A', LAN));
+  const lanAnswer = deferred();
+  f.polls.set(LAN, lanAnswer.promise);
+
+  // 域名先应答：结果暂存，等待局域网
+  let done = false;
+  const polling = f.manager.refreshAllComputers().then(() => { done = true; });
+  await settle();
+  assert.equal(done, false);
+  assert.equal(f.clock.timeouts.size, 1);
+  lanAnswer.resolve(serverInfo('A', LAN));
+  await polling;
+  assert.equal(f.host().address, LAN, 'the LAN answer replaces the held domain result without waiting');
+  assert.equal(f.clock.timeouts.size, 0);
+
+  // 局域网始终不应答：等待到期后使用域名结果
+  f.polls.set(LAN, new Promise(() => {}));
+  const waiting = f.manager.refreshAllComputers();
+  await settle();
+  assert.equal(f.host().address, LAN, 'the previous winner stays active while the poll is pending');
+  f.clock.fireAll();
+  await waiting;
+  assert.equal(f.host().address, DOMAIN);
+  assert.equal(f.host().localAddress, LAN);
+});
+
+test('an mDNS address merged into an existing host is followed by a race while USB is live', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB, localAddress: '192.168.2.19' });
+  f.identify.set('192.168.2.21', serverInfo('A', '192.168.2.21'));
+  f.polls.set('192.168.2.21', serverInfo('A', '192.168.2.21'));
+  await f.manager.handleDiscoveredComputer({ name: 'PC-A', address: '192.168.2.21', port: 47989 });
+  await settle();
+  assert.equal(f.host().address, USB);
+  assert.equal(f.host().localAddress, '192.168.2.21', 'the Wi-Fi fallback follows the new LAN address');
+});
+
+test('the low-frequency link recheck runs only while USB is relevant', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.polls.set(LAN, serverInfo('A', LAN));
+  await f.manager.refreshAllComputers();
+  assert.equal(f.clock.intervals.size, 0, 'no probe overhead for hosts that never used USB');
+
+  f.host().usbAddress = USB;
+  await f.manager.refreshAllComputers();
+  assert.equal(f.clock.intervals.size, 1, 'a saved USB address keeps watching for tethering to come back');
+
+  f.polls.set(USB, serverInfo('A', USB));
+  f.held.add(USB_GATEWAY);
+  await f.manager.refreshAllComputersWithUsbDiscovery();
+  assert.equal(f.clock.intervals.size, 1);
+
+  f.manager.stopPolling();
+  assert.equal(f.clock.intervals.size, 0, 'leaving the page stops the recheck');
+});
+
+test('a lock on another address keeps the poll winner but the connection no longer counts as USB', async () => {
+  const f = await fixture();
+  const pc = f.addComputer({ address: USB, usbAddress: USB, preferredAddress: LAN });
+  assert.equal(f.model.isUsbActiveConnection(pc, true), false);
+  assert.equal(f.model.selectBestAddress(pc), LAN, 'the lock decides the actual connection target');
+  pc.preferredAddress = `${USB}:47989`;
+  assert.equal(f.model.isUsbActiveConnection(pc, true), true);
+  assert.equal(f.model.isUsbActiveConnection({ ...pc, usbAddress: undefined }, true), false);
+  assert.equal(f.model.isUsbActiveConnection(pc, false), false);
+});

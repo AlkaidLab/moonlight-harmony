@@ -12,7 +12,7 @@ import { AppNav } from '../common/AppNav';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
 import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
-import { ComputerManager } from '../service/ComputerManager';
+import { ComputerManager, UsbDiscoveryResult } from '../service/ComputerManager';
 import { ComputerCard } from '../components/ComputerCard';
 import { ComputerListViewModel, ObservableComputer, ComputerDataSource } from '../viewmodel/ComputerViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
@@ -992,7 +992,7 @@ struct PcListPageV2 {
   }
 
   /**
-   * 手动刷新：重新轮询所有已知主机的在线状态（不发起 mDNS 发现）。
+   * 手动刷新：USB 共享网络在线时先在网段内发现主机，再重新轮询所有已知主机的在线状态。
    * 局域网内的新主机由 startBackgroundScan 持续自动发现；
    * 这里若改调 mdnsDiscovery.discover() 会反过来 stopDiscovery() 把后台扫描杀掉
    * （见 MdnsDiscovery.discover 的实现），因此按钮只做状态刷新。
@@ -1004,15 +1004,33 @@ struct PcListPageV2 {
 
     this.isScanning = true;
     try {
-      await this.computerManager.refreshAllComputers();
+      const usb = await this.computerManager.refreshAllComputersWithUsbDiscovery();
       this.syncViewModelFromManager();
-      ToastQueue.show({ message: '刷新完成' });
+      // 一台主机都没添加时不存在「未发现已添加的主机」
+      const noUsbHost = usb.linkOnline && usb.matched === 0 && this.viewModel.computers.length > 0;
+      ToastQueue.show({
+        message: this.describeRefreshResult(usb, noUsbHost),
+        duration: noUsbHost ? 3500 : 2000
+      });
     } catch (err) {
       Logger.error('PcListPageV2', '刷新失败', err);
       ToastQueue.show({ message: '刷新失败' });
     } finally {
       this.isScanning = false;
     }
+  }
+
+  /** 刷新结果提示：USB 链路在线但没扫到已添加的主机时，提示用户检查 PC 侧 */
+  private describeRefreshResult(usb: UsbDiscoveryResult, noUsbHost: boolean): string {
+    if (!usb.linkOnline) {
+      return '刷新完成';
+    }
+    if (usb.matched > 0) {
+      return `刷新完成，USB 链路已连接 ${usb.matched} 台主机`;
+    }
+    return noUsbHost
+      ? '刷新完成。USB 共享网络已开启，但未发现已添加的主机，请确认电脑已连接并运行 Sunshine'
+      : '刷新完成';
   }
 
   private showComputerMenu(computer: ObservableComputer): void {

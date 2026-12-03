@@ -89,6 +89,7 @@ scripts/test-helpers/*
 !scripts/test-overlay-appearance-save.cjs
 !scripts/test-stream-start-cancellation.cjs
 !scripts/test-usb-forwarding.cjs
+!scripts/test-usb-tether.cjs
 
 # Local release artifacts
 release-symbols/

@@ -11,16 +11,17 @@ flowchart TD
     IPV6[IPv6 地址]
     ACTIVE[最近轮询胜出的活动地址]
     PREFERRED[用户锁定地址]
+    USB[USB 共享网络地址<br/>仅链路在线时参与轮询]
   end
 
   subgraph Availability[可用性平面：ComputerManager]
     COLLECT[收集并去重所有已知地址]
-    POLL[并行 serverinfo 轮询<br/>LAN 成功优先]
+    POLL[并行 serverinfo 轮询<br/>USB 链路地址 &gt; LAN 优先]
     IDENTITY{返回 UUID 是否匹配}
     TEMP{是否 discovered-* 临时条目}
     RECONCILE[归一为真实 UUID]
     REJECT[拒绝错误主机候选]
-    MERGE[合并 ServerInfo<br/>活动地址 / 端口 / 游戏状态]
+    MERGE[合并 ServerInfo<br/>活动地址 / 端口 / 游戏状态<br/>USB 传输不改写局域网地址]
     ONLINE[任一地址成功 → ONLINE]
     OFFLINE[连续失败达到阈值 → OFFLINE]
   end
@@ -47,6 +48,7 @@ flowchart TD
   REMOTE --> COLLECT
   IPV6 --> COLLECT
   ACTIVE --> COLLECT
+  USB --> COLLECT
   COLLECT --> POLL --> IDENTITY
   IDENTITY -->|匹配| MERGE
   IDENTITY -->|不匹配| TEMP
@@ -89,6 +91,8 @@ flowchart TD
 
 `NvHttp.fromAddress` 只负责为已经选定的目标构造客户端，并根据目标与活动地址的 HTTP 端口是否一致决定能否复用缓存 HTTPS 端口；它不执行地址回退。`ConnectionPathService.pickTargetAddress` 只在目标主机完成 DNS 解析后选择与 LAN/WAN 路径分类匹配的解析结果，也不属于上述主机地址回退链。
 
+`usbAddress`（主机在 USB 共享网络网段上的地址）不在上述选择链中。它由手动添加或 USB 网段扫描（`UsbHostScanner`，仅接受 UUID 与已保存主机匹配的结果）写入，只在 USB 链路在线时作为轮询候选参与竞速，并以最高层级胜出成为 `address`；链路离线后下一轮轮询由局域网地址重新胜出。详见 `USB_TETHER_STREAMING_DESIGN.md`。
+
 ## 不变量
 
 - 网络诊断不修改电脑的在线状态、活动地址、游戏状态或缓存端口。
@@ -97,3 +101,7 @@ flowchart TD
 - 缺少 UUID 的响应和已删除条目返回的陈旧轮询结果不会进入合并路径。
 - 只有 `discovered-*` 临时条目可以在首次验证后归一为服务器返回的真实 UUID。
 - 缓存 HTTPS 端口仅在目标 HTTP 端口与活动地址端口一致时复用，保持与 Sunshine 端口偏移及 Android Moonlight 一致。
+- 经电脑 USB 地址（在线 USB 链路上的地址，或该电脑已缓存的 `usbAddress`）取得的 serverinfo 不改写 `localAddress`，不论响应到达时链路是否仍在线；服务器自报的 USB 网卡地址只缓存到 `usbAddress`。
+- `usbAddress` 只在 USB 链路在线时进入轮询候选；链路离线时候选集合与竞速规则与不含 USB 地址时完全一致。
+- USB 链路在线本身不构成连接目标的选择依据：连接目标始终是用户锁定地址或竞速验证过的活动地址。
+- mDNS 只带回局域网地址，不决定 USB 与局域网地址谁是活动地址：USB 链路在线且电脑保存过 `usbAddress` 时，mDNS 验证与 mDNS 地址合并都改由全地址竞速确定活动地址，单地址合并不得把 USB 活动地址挤回局域网地址。

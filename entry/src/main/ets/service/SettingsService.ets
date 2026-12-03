@@ -178,6 +178,8 @@ export class SettingsKeys {
   static readonly ENABLE_ESC_MENU: string = 'settings_enable_esc_menu';
   static readonly ESC_MENU_KEY: string = 'settings_esc_menu_key';
   static readonly ENABLE_BACKGROUND_TASK: string = 'settings_enable_background_task';  // 后台保活
+  // USB 共享网络的自定义候选网段（JSON 字符串数组，CIDR；由 UsbTetherMonitor 读写）
+  static readonly USB_TETHER_SUBNETS: string = 'settings_usb_tether_subnets';
 
   // UI 设置
   static readonly SMALL_ICON_MODE: string = 'settings_small_icon_mode';

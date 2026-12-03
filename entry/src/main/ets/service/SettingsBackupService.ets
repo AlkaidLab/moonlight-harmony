@@ -510,6 +510,9 @@ export class SettingsBackupService {
       const mgr = ComputerManager.getInstance();
       await mgr.reloadFromPersistence();
 
+      // 3. USB 共享网络的自定义网段由 UsbTetherMonitor 缓存在内存，重读并重新探测链路
+      await mgr.getUsbTetherMonitor().reloadExtraSubnets();
+
       Logger.info('SettingsBackupService', `${TAG} 内存状态已重新加载`);
     } catch (e) {
       Logger.warn('SettingsBackupService', `${TAG} 重新加载内存状态失败: ${JSON.stringify(e)}`);

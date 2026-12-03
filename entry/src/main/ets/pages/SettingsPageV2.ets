@@ -47,6 +47,9 @@ import { DevKeyVerifier } from '../utils/DevKeyVerifier';
 import { DeveloperUnlockResult, DeveloperUnlockService, DeveloperUnlockStatus } from '../service/DeveloperUnlockService';
 import { GitHubDeviceCode } from '../utils/GitHubStarVerifier';
 import { ToastQueue } from '../utils/ToastQueue';
+import { ComputerManager } from '../service/ComputerManager';
+import { parseStoredUsbSubnets, parseUsbSubnetList } from '../service/network/ComputerNetworkPolicy';
+import { UsbTetherMonitor } from '../service/network/UsbTetherMonitor';
 import { METERED_BANDWIDTH_PROBE_MAX_BYTES } from '../service/network/BandwidthProbeService';
 import { GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX } from '../service/input/GyroAssistService';
 import { Logger } from '../common/Logger';
@@ -284,6 +287,8 @@ struct SettingsPageV2 {
   @State latencyToast: boolean = false;
   @State disableWarnings: boolean = false;
   @State enableStun: boolean = false;
+  // USB 共享网络的自定义候选网段（逗号分隔的 CIDR），空串表示只用内置默认网段
+  @State usbSubnetsText: string = '';
   @State enableEscMenu: boolean = true;
   @State escMenuKey: string = 'ESC';
   @State enableBackgroundTask: boolean = true;  // 后台保活，默认开启
@@ -691,6 +696,8 @@ struct SettingsPageV2 {
       this.latencyToast = await this.loadBoolean(SettingsKeys.LATENCY_TOAST, false);
       this.disableWarnings = await this.loadBoolean(SettingsKeys.DISABLE_WARNINGS, false);
       this.enableStun = await this.loadBoolean(SettingsKeys.ENABLE_STUN, false);
+      this.usbSubnetsText = parseStoredUsbSubnets(
+        await PreferencesUtil.get<string>(SettingsKeys.USB_TETHER_SUBNETS, '')).join(', ');
       this.enableEscMenu = await this.loadBoolean(SettingsKeys.ENABLE_ESC_MENU, true);
       this.escMenuKey = await PreferencesUtil.get<string>(SettingsKeys.ESC_MENU_KEY, 'ESC');
       this.enableBackgroundTask = await this.loadBoolean(SettingsKeys.ENABLE_BACKGROUND_TASK, true);
@@ -779,6 +786,43 @@ struct SettingsPageV2 {
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
       this.showToast('保存设置失败');
+    }
+  }
+
+  /** USB 网段设置项副标题：未自定义时说明当前使用的是哪个内置网段 */
+  private getUsbSubnetsSubtitle(): string {
+    const extra = parseUsbSubnetList(this.usbSubnetsText).valid;
+    if (extra.length === 0) {
+      return `默认 ${UsbTetherMonitor.getDefaultSubnets().join(', ')}`;
+    }
+    return extra.join(', ');
+  }
+
+  private showUsbSubnetsInput(): void {
+    this.textInputTitle = 'USB 共享网络网段';
+    this.textInputPlaceholder = '如 192.168.11.0/24，多个用逗号分隔；留空恢复默认';
+    this.textInputValue = this.usbSubnetsText;
+    this.textInputCallback = (value: string) => {
+      this.applyUsbSubnets(value);
+    };
+    this.bottomSheetType = 'text';
+    this.showTextInputDialog = true;
+  }
+
+  private async applyUsbSubnets(value: string): Promise<void> {
+    const parsed = parseUsbSubnetList(value);
+    try {
+      // 以探测器规范化、去重后的结果回显，保证输入框与实际生效的列表一致
+      const saved = await ComputerManager.getInstance().getUsbTetherMonitor().setExtraSubnets(parsed.valid);
+      this.usbSubnetsText = saved.join(', ');
+      SettingsBackupService.scheduleAutoSave();
+    } catch (error) {
+      Logger.error('SettingsPageV2', 'Failed to save USB subnets:', error);
+      this.showToast('保存 USB 共享网络网段失败');
+      return;
+    }
+    if (parsed.invalid.length > 0) {
+      this.showToast(`已忽略无法识别的网段：${parsed.invalid.join('、')}`);
     }
   }
   
@@ -2167,6 +2211,14 @@ struct SettingsPageV2 {
                   this.enableStun = !this.enableStun;
                   this.saveSetting(SettingsKeys.ENABLE_STUN, this.enableStun);
                 }
+              },
+              {
+                title: 'USB 共享网络网段',
+                subtitle: this.getUsbSubnetsSubtitle(),
+                tooltip: '平板开启「USB 共享网络」后，自动在该网段发现已添加的主机，并优先经 USB 线串流；关闭后自动回到 Wi-Fi。' +
+                  '留空使用内置默认网段；其他机型的网段不同时在此填写，多个网段用逗号分隔',
+                type: 'select',
+                action: () => this.showUsbSubnetsInput()
               }
             ]
           })

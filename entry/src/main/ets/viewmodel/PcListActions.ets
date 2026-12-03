@@ -329,10 +329,12 @@ export class PcListActions {
     const computerInfo = computer.toComputerInfo();
     const context = UI.get().getHostContext() as common.UIAbilityContext;
 
-    // 诊断包含锁定地址，但过滤服务器自报的 127.x 回环地址。
+    // 诊断包含锁定地址，但过滤服务器自报的 127.x 回环地址；
+    // USB 链路在线时一并测试主机的 USB 地址（离线时必然不可达，测了只是白等超时）。
     const addresses = collectKnownAddresses(computerInfo, {
       includePreferred: true,
-      excludeLoopbackIPv4: true
+      excludeLoopbackIPv4: true,
+      includeUsb: this.computerManager.isUsbLinkOnline()
     });
     const addressSet = new Set<string>(addresses);
 
@@ -494,6 +496,13 @@ export class PcListActions {
       lines.push(`📌 已锁定: ${currentPreferred}`);
     }
 
+    // USB 共享网络链路：在线时说明当前走的是有线网段
+    const usbLink = this.computerManager.getUsbTetherMonitor().getLinkState();
+    if (usbLink.online) {
+      lines.push('');
+      lines.push(`USB 共享网络: 在线 (${usbLink.subnet})`);
+    }
+
     // 显示结果后提供锁定/解锁操作
     if (reachableResults.length > 0) {
       this.ui.showInfoDialog({
@@ -568,6 +577,12 @@ export class PcListActions {
 
   /** 根据地址匹配返回易读标签 */
   private getAddressLabel(address: string, computerInfo: ComputerInfo): string {
+    // 手动添加的 USB 地址同时是 manualAddress，优先按 USB 标注更能说明链路类型。
+    // 其余网段内的地址只在链路在线时才算 USB：离线时它只是普通局域网地址（家用 Wi-Fi 可能与默认网段相同）
+    const usbTetherMonitor = this.computerManager.getUsbTetherMonitor();
+    if (address === computerInfo.usbAddress || usbTetherMonitor.isUsbTransport(address)) {
+      return `USB (${address})`;
+    }
     if (address === computerInfo.manualAddress) return `手动 (${address})`;
     if (address === computerInfo.localAddress) return `局域网 (${address})`;
     if (address === computerInfo.remoteAddress) return `远程 (${address})`;
@@ -586,6 +601,7 @@ export class PcListActions {
     const notLoopback = (a: string | undefined) => a && !isLoopbackIPv4(a);
     if (notLoopback(info.manualAddress)) { addressLines.push(`手动地址: ${info.manualAddress}`); }
     if (notLoopback(info.localAddress)) { addressLines.push(`本地地址: ${info.localAddress}`); }
+    if (info.usbAddress) { addressLines.push(`USB 地址: ${info.usbAddress}`); }
     if (notLoopback(info.remoteAddress)) { addressLines.push(`远程地址: ${info.remoteAddress}`); }
     if (notLoopback(info.address) && info.address !== info.localAddress && info.address !== info.remoteAddress && info.address !== info.manualAddress) {
       addressLines.push(`当前地址: ${info.address}`);

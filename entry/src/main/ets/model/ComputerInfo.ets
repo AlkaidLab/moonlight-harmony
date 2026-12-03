@@ -44,6 +44,12 @@ export interface AddressHolder {
   manualAddress?: string;
   ipv6Address?: string;
   preferredAddress?: string;
+  /**
+   * 主机在 USB 共享网络网段上的地址。
+   * 仅在 USB 链路在线时作为轮询候选参与竞速，不进入 selectBestAddress 回退链——
+   * 连接目标始终是竞速验证过的 address。
+   */
+  usbAddress?: string;
 }
 
 /**
@@ -155,6 +161,21 @@ export function formatDisplayAddress(computer: NvHttpHost): string {
 }
 
 /**
+ * 主机当前是否经 USB 共享网络地址连接：在线、活动地址就是 USB 地址，且没有把连接
+ * 锁定到其他地址（锁定地址会跳过竞速直接作为连接目标，此时串流不走 USB）。
+ *
+ * 先读完全部字段再判定：界面按渲染时实际读取的属性建立依赖，若按某一条件提前短路，
+ * 条件其余部分之后变化时不会触发刷新。
+ */
+export function isUsbActiveConnection(computer: AddressHolder, online: boolean): boolean {
+  const usbAddress = computer.usbAddress ?? '';
+  const address = computer.address;
+  const preferred = parseAddressAndPort(computer.preferredAddress ?? '').host;
+  return online && usbAddress !== '' && address === usbAddress &&
+    (preferred === '' || preferred === usbAddress);
+}
+
+/**
  * 判断计算机是否有可用的 LAN 地址
  */
 export function hasLanAddress(computer: ComputerInfo): boolean {
@@ -176,6 +197,7 @@ export class ComputerInfoBuilder {
       manualAddress: undefined,
       ipv6Address: undefined,
       preferredAddress: undefined,
+      usbAddress: undefined,
       macAddress: '',
       state: ComputerState.UNKNOWN,
       pairState: PairState.NOT_PAIRED,
@@ -228,6 +250,11 @@ export class ComputerInfoBuilder {
 
   setPreferredAddress(preferredAddress: string | undefined): ComputerInfoBuilder {
     this.info.preferredAddress = preferredAddress;
+    return this;
+  }
+
+  setUsbAddress(usbAddress: string | undefined): ComputerInfoBuilder {
+    this.info.usbAddress = usbAddress;
     return this;
   }
 
@@ -301,6 +328,7 @@ export class ComputerInfoBuilder {
       manualAddress: this.info.manualAddress,
       ipv6Address: this.info.ipv6Address,
       preferredAddress: this.info.preferredAddress,
+      usbAddress: this.info.usbAddress,
       macAddress: this.info.macAddress,
       state: this.info.state,
       pairState: this.info.pairState,
