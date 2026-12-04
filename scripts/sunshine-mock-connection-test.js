@@ -11,12 +11,15 @@
  * This is intentionally a Node-side protocol contract test. HarmonyOS Kit
  * modules cannot run in plain Node, so the client below mirrors the connection
  * model used by NvHttp/PairingManager without importing ArkTS runtime modules.
+ * The transient-error classifier is the exception: it is loaded from the
+ * production NvHttp.ets so it cannot drift from what the app really does.
  */
 
 const assert = require('assert');
 const http = require('http');
 const net = require('net');
 const { URL } = require('url');
+const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 
 const DEFAULT_HTTP_PORT = 47989;
 const DEFAULT_HTTPS_PORT = 47984;
@@ -108,25 +111,21 @@ function parseAppList(xml) {
   return apps;
 }
 
-function isTimeoutError(message) {
-  const lower = String(message).toLowerCase();
-  return lower.includes('timeout') || lower.includes('timed out');
-}
+// Only the static classifier is called, so the kit bindings below are inert
+// placeholders (same approach as test-display-scale.cjs).
+const { NvHttp } = loadArkTsModule('entry/src/main/ets/service/streaming/NvHttp.ets', {
+  DEFAULT_HTTP_PORT,
+  DEFAULT_HTTPS_PORT,
+  Logger: { debug() {}, info() {}, warn() {}, error() {} },
+  StringUtil: { generateUUID: () => 'request-uuid' },
+  fileIo: { accessSync: () => true },
+  formatAddressForUrl: (address) => address,
+  parseAddressAndPort: (address) => ({ host: address, port: undefined }),
+  HttpClient: {}
+}, ['NvHttp']);
 
 function isTransientNetworkError(error) {
-  const lower = String(error instanceof Error ? error.message : error).toLowerCase();
-  return isTimeoutError(lower) ||
-    lower.includes('refused') ||
-    lower.includes('unreachable') ||
-    lower.includes('dns') ||
-    lower.includes('getaddrinfo') ||
-    lower.includes('connect failed') ||
-    lower.includes('connection reset') ||
-    lower.includes('econnreset') ||
-    lower.includes('reset by peer') ||
-    lower.includes('canceled') ||
-    lower.includes('cancelled') ||
-    lower.includes('1007900003');
+  return NvHttp.isTransientNetworkError(error instanceof Error ? error : String(error));
 }
 
 function delay(ms, value) {
@@ -1209,10 +1208,33 @@ async function testRobustRetryAndHardErrors() {
     assert.strictEqual(info.hostname, 'Foundation Sunshine Mock');
     assert.strictEqual(mock.requests.filter((r) => r.path === '/serverinfo').length, 2);
 
-    assert.strictEqual(isTransientNetworkError('Connection timeout'), true);
-    assert.strictEqual(isTransientNetworkError('getaddrinfo ENOTFOUND'), true);
-    assert.strictEqual(isTransientNetworkError('HTTP 401 Unauthorized'), false);
-    assert.strictEqual(isTransientNetworkError('Certificate verification failed'), false);
+    // rcp reports libcurl / rcp error-table wording verbatim, without the numeric
+    // code in the message, so pin the classifier to those real strings.
+    for (const [message, expected] of [
+      ['Connection timeout', true],
+      ['getaddrinfo ENOTFOUND', true],
+      ['Timeout was reached', true],
+      ["Couldn't resolve host name", true],
+      ["Couldn't connect to server", true],
+      ['Error in the HTTP2 framing layer', true],
+      ['Server returned nothing (no headers, no data)', true],
+      ['Failed sending data to the peer', true],
+      ['Failure when receiving data from the peer', true],
+      ['Request is canceled', true],
+      ['获取服务器信息失败: Error: HTTP 请求失败: Timeout was reached', true],
+      ['HTTP 401 Unauthorized', false],
+      ['HTTP 404 Not Found', false],
+      ['Certificate verification failed', false],
+      ['SSL connect error', false],
+      ['SSL peer certificate or SSH remote key was not OK', false],
+      ["Couldn't resolve proxy name", false],
+      ['URL using bad/illegal format or missing URL', false],
+      ['Sessions number reached limit', false],
+      ['', false]
+    ]) {
+      assert.strictEqual(isTransientNetworkError(message), expected, message);
+    }
+    assert.strictEqual(isTransientNetworkError(new Error("Couldn't connect to server")), true);
   } finally {
     await mock.stop();
   }

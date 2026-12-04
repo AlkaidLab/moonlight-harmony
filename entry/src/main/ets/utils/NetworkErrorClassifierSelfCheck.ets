@@ -85,18 +85,25 @@ const TRANSIENT_CASES: ClassifierCase[] = [
   // 必须算瞬时（应 retry）
   { msg: 'Connection timeout', expected: true, reason: 'timeout 是典型瞬时错误' },
   { msg: 'request timed out', expected: true, reason: 'timeout 变体' },
+  { msg: 'Timeout was reached', expected: true, reason: '超时：rcp 实际抛出的措辞（1007900028）' },
   { msg: 'Error code: 1007900028', expected: true, reason: 'rcp Timeout 错误码' },
   { msg: 'Connection refused', expected: true, reason: 'TCP refused 是连接级瞬时' },
   { msg: 'Network unreachable', expected: true, reason: '网络层不可达' },
+  { msg: "Couldn't connect to server", expected: true, reason: '连不上：rcp 实际抛出的措辞（1007900007）' },
   { msg: 'Could not resolve host: example.com', expected: true, reason: 'DNS 失败' },
   { msg: "Couldn't resolve host name", expected: true, reason: 'DNS 失败：rcp 实际抛出的措辞（1007900006）' },
   { msg: 'getaddrinfo ENOTFOUND', expected: true, reason: 'DNS 失败变体' },
   { msg: 'connect failed', expected: true, reason: 'rcp connect 失败' },
+  // 以下四条是连接被对端或中间设备掐断时 rcp 抛出的原话
+  { msg: 'Error in the HTTP2 framing layer', expected: true, reason: 'HTTP/2 帧层出错（1007900016）' },
+  { msg: 'Server returned nothing (no headers, no data)', expected: true, reason: '空响应（1007900052）' },
+  { msg: 'Failed sending data to the peer', expected: true, reason: '发送中断（1007900055）' },
+  { msg: 'Failure when receiving data from the peer', expected: true, reason: '接收中断（1007900056）' },
   { msg: 'Connection reset by peer', expected: true, reason: 'TCP RST 应走 retry 自愈' },
   { msg: 'ECONNRESET', expected: true, reason: 'TCP RST 变体' },
   { msg: 'Request was canceled', expected: true, reason: '被 session.close() 级联取消' },
   { msg: 'Operation cancelled', expected: true, reason: '英式拼写变体' },
-  { msg: 'Error code: 1007900003', expected: true, reason: 'rcp Canceled 错误码' },
+  { msg: 'Error code: 1007900992', expected: true, reason: 'rcp 取消错误码（Request is canceled）' },
   // 大小写边界
   { msg: 'TIMEOUT', expected: true, reason: '全大写应被 lowercase 后匹配' },
 
@@ -105,7 +112,9 @@ const TRANSIENT_CASES: ClassifierCase[] = [
   { msg: 'HTTP 404 Not Found', expected: false, reason: '资源不存在' },
   { msg: 'HTTP 500 Internal Server Error', expected: false, reason: '服务端真实错误' },
   { msg: 'Certificate verification failed', expected: false, reason: '证书错误必须暴露' },
+  { msg: 'SSL connect error', expected: false, reason: "TLS 握手失败不是瞬时，措辞又和 Couldn't connect to server 很像" },
   { msg: 'Invalid response format', expected: false, reason: '协议层错误' },
+  { msg: 'Error code: 1007900003', expected: false, reason: 'rcp URL 格式错误码：地址拼错，重试没有意义' },
   // 边界：空消息不应被算瞬时（避免无消息时疯狂重试）
   { msg: '', expected: false, reason: '空字符串不匹配任何关键词' },
 ];
