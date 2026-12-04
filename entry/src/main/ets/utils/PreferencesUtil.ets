@@ -65,14 +65,33 @@ export class PreferencesUtil {
    */
   static async get<T>(key: string, defaultValue: T): Promise<T> {
     const prefs = await PreferencesUtil.getPreferences();
-    let value: preferences.ValueType;
     try {
-      value = await prefs.get(key, defaultValue as preferences.ValueType);
+      return await PreferencesUtil.readValue(prefs, key, defaultValue);
     } catch (e) {
       // 读取失败按默认值处理，保持调用方拿到可用的兜底值
       return defaultValue;
     }
-    
+  }
+
+  /**
+   * 与 get 的区别：读取失败时上抛，不返回默认值。
+   * 供需要区分「存的就是默认值」和「读取失败」的调用方使用。
+   */
+  static async getStrict<T>(key: string, defaultValue: T): Promise<T> {
+    const prefs = await PreferencesUtil.getPreferences();
+    return PreferencesUtil.readValue(prefs, key, defaultValue);
+  }
+
+  /** 读一个值；只有读取本身失败时才上抛 */
+  private static async readValue<T>(prefs: preferences.Preferences, key: string,
+    defaultValue: T): Promise<T> {
+    let value: preferences.ValueType;
+    try {
+      value = await prefs.get(key, defaultValue as preferences.ValueType);
+    } catch (e) {
+      // 读取失败照旧上抛，由调用方决定：get 吞成默认值，getStrict 交给调用方处理
+      throw new Error(`PreferencesUtil: get(${key}) 失败: ${e}`);
+    }
     // 如果期望返回数字但得到字符串，尝试转换
     if (typeof defaultValue === 'number' && typeof value === 'string') {
       const parsed = Number(value);
@@ -80,7 +99,6 @@ export class PreferencesUtil {
         return parsed as T;
       }
     }
-    
     return value as T;
   }
 

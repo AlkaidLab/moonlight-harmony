@@ -42,8 +42,9 @@ export enum AddressType {
 /**
  * 将点分十进制的 IPv4 地址字符串解析为 4 字节数组。
  * 返回 null 表示格式无效。
+ * 导出给网段匹配（ComputerNetworkPolicy）共用：地址分类与 CIDR 匹配必须对同一输入给出一致结果。
  */
-function parseIPv4(address: string): number[] | null {
+export function parseIPv4(address: string): number[] | null {
   const parts = address.split('.');
   if (parts.length !== 4) {
     return null;

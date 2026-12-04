@@ -37,6 +37,7 @@ interface SavedComputerData {
   manualAddress?: string;
   ipv6Address?: string;
   preferredAddress?: string;
+  usbAddress?: string;
   macAddress: string;
   serverCert: string;
   pairState: string;
@@ -80,6 +81,7 @@ export class ComputerPersistence {
       manualAddress: computer.manualAddress,
       ipv6Address: computer.ipv6Address,
       preferredAddress: computer.preferredAddress,
+      usbAddress: computer.usbAddress,
       macAddress: computer.macAddress,
       state: computer.state,
       pairState: computer.pairState,
@@ -127,6 +129,7 @@ export class ComputerPersistence {
           manualAddress: computer.manualAddress,
           ipv6Address: computer.ipv6Address,
           preferredAddress: computer.preferredAddress,
+          usbAddress: computer.usbAddress,
           macAddress: computer.macAddress,
           serverCert: computer.serverCert,
           pairState: pairStateStr,
@@ -195,6 +198,7 @@ export class ComputerPersistence {
           .setManualAddress(saved.manualAddress)
           .setIpv6Address(saved.ipv6Address)
           .setPreferredAddress(saved.preferredAddress)
+          .setUsbAddress(saved.usbAddress)
           .setMacAddress(saved.macAddress || '')
           .setServerCert(saved.serverCert || '')
           .setState(ComputerState.UNKNOWN)

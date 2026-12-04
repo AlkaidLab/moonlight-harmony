@@ -47,6 +47,9 @@ import { DevKeyVerifier } from '../utils/DevKeyVerifier';
 import { DeveloperUnlockResult, DeveloperUnlockService, DeveloperUnlockStatus } from '../service/DeveloperUnlockService';
 import { GitHubDeviceCode } from '../utils/GitHubStarVerifier';
 import { ToastQueue } from '../utils/ToastQueue';
+import { ComputerManager } from '../service/ComputerManager';
+import { parseStoredUsbSubnets, parseUsbSubnetList } from '../service/network/ComputerNetworkPolicy';
+import { UsbTetherMonitor } from '../service/network/UsbTetherMonitor';
 import { METERED_BANDWIDTH_PROBE_MAX_BYTES } from '../service/network/BandwidthProbeService';
 import { GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX } from '../service/input/GyroAssistService';
 import { Logger } from '../common/Logger';
@@ -284,6 +287,12 @@ struct SettingsPageV2 {
   @State latencyToast: boolean = false;
   @State disableWarnings: boolean = false;
   @State enableStun: boolean = false;
+  // USB 共享网络的自定义候选网段（逗号分隔的 CIDR），空串表示只用内置默认网段
+  @State usbSubnetsText: string = '';
+  // 已存的网段是否读到过：页面刚打开、读取还没完成时，输入框里的值不是从存储读出来的
+  private usbSubnetsLoaded: boolean = false;
+  // USB 网段最近一次读取失败：此时显示的值不可信，不可编辑，点按重试
+  @State usbSubnetsReadFailed: boolean = false;
   @State enableEscMenu: boolean = true;
   @State escMenuKey: string = 'ESC';
   @State enableBackgroundTask: boolean = true;  // 后台保活，默认开启
@@ -691,6 +700,7 @@ struct SettingsPageV2 {
       this.latencyToast = await this.loadBoolean(SettingsKeys.LATENCY_TOAST, false);
       this.disableWarnings = await this.loadBoolean(SettingsKeys.DISABLE_WARNINGS, false);
       this.enableStun = await this.loadBoolean(SettingsKeys.ENABLE_STUN, false);
+      await this.loadUsbSubnetsText(); // 自己处理读取失败，不影响其余设置项的加载
       this.enableEscMenu = await this.loadBoolean(SettingsKeys.ENABLE_ESC_MENU, true);
       this.escMenuKey = await PreferencesUtil.get<string>(SettingsKeys.ESC_MENU_KEY, 'ESC');
       this.enableBackgroundTask = await this.loadBoolean(SettingsKeys.ENABLE_BACKGROUND_TASK, true);
@@ -779,6 +789,84 @@ struct SettingsPageV2 {
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
       this.showToast('保存设置失败');
+    }
+  }
+
+  /**
+   * 读取「USB 共享网络网段」。这一项不能像其他设置那样把读取失败当成空值：
+   * 输入框会显示为空，用户一保存就把已存的网段覆盖掉。
+   * 失败时保留上一次读到的值并标记为读取失败，设置项改为点按重试。返回是否读取成功。
+   */
+  private async loadUsbSubnetsText(): Promise<boolean> {
+    try {
+      const stored = await PreferencesUtil.getStrict<string>(SettingsKeys.USB_TETHER_SUBNETS, '');
+      this.usbSubnetsText = parseStoredUsbSubnets(stored).join(', ');
+      this.usbSubnetsLoaded = true;
+      this.usbSubnetsReadFailed = false;
+      return true;
+    } catch (error) {
+      Logger.warn('SettingsPageV2', 'Failed to load USB subnets:', error);
+      this.usbSubnetsReadFailed = true;
+      return false;
+    }
+  }
+
+  /** 输入框里的网段是否来自最近一次成功的读取；否则拿它去保存会覆盖已存的网段 */
+  private usbSubnetsTextIsStored(): boolean {
+    return this.usbSubnetsLoaded && !this.usbSubnetsReadFailed;
+  }
+
+  /** USB 网段设置项副标题：未自定义时说明当前使用的是哪个内置网段 */
+  private getUsbSubnetsSubtitle(): string {
+    if (this.usbSubnetsReadFailed) {
+      return '读取失败，点按重试';
+    }
+    const extra = parseUsbSubnetList(this.usbSubnetsText).valid;
+    if (extra.length === 0) {
+      return `默认 ${UsbTetherMonitor.getDefaultSubnets().join(', ')}`;
+    }
+    return extra.join(', ');
+  }
+
+  private async showUsbSubnetsInput(): Promise<void> {
+    // 页面刚打开还没读完、或上次读取失败：输入框里的值不是已存的网段，保存会把它覆盖掉。先读一次，读不到就不打开输入框
+    if (!this.usbSubnetsTextIsStored() && !(await this.loadUsbSubnetsText())) {
+      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      return;
+    }
+    // 等待读取期间用户已经离开，或者打开了别的底部输入框：不把它换成这一个，否则正在编辑的内容会丢
+    if (!this.settingsPageVisible || this.showTextInputDialog) {
+      return;
+    }
+    this.textInputTitle = 'USB 共享网络网段';
+    this.textInputPlaceholder = '如 192.168.11.0/24，多个用逗号分隔；留空恢复默认';
+    this.textInputValue = this.usbSubnetsText;
+    this.textInputCallback = (value: string) => {
+      this.applyUsbSubnets(value);
+    };
+    this.bottomSheetType = 'text';
+    this.showTextInputDialog = true;
+  }
+
+  private async applyUsbSubnets(value: string): Promise<void> {
+    if (!this.usbSubnetsTextIsStored()) {
+      // 输入框打开之后设置被重新加载且读取失败：显示的值不可信，不拿它覆盖已存的网段
+      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      return;
+    }
+    const parsed = parseUsbSubnetList(value);
+    try {
+      // 以探测器规范化、去重后的结果回显，保证输入框与实际生效的列表一致
+      const saved = await ComputerManager.getInstance().getUsbTetherMonitor().setExtraSubnets(parsed.valid);
+      this.usbSubnetsText = saved.join(', ');
+      SettingsBackupService.scheduleAutoSave();
+    } catch (error) {
+      Logger.error('SettingsPageV2', 'Failed to save USB subnets:', error);
+      this.showToast('保存 USB 共享网络网段失败');
+      return;
+    }
+    if (parsed.invalid.length > 0) {
+      this.showToast(`已忽略无法识别的网段：${parsed.invalid.join('、')}`);
     }
   }
   
@@ -2167,6 +2255,16 @@ struct SettingsPageV2 {
                   this.enableStun = !this.enableStun;
                   this.saveSetting(SettingsKeys.ENABLE_STUN, this.enableStun);
                 }
+              },
+              {
+                title: 'USB 共享网络网段',
+                subtitle: this.getUsbSubnetsSubtitle(),
+                tooltip: '平板开启「USB 共享网络」后，自动在该网段发现已添加的主机，并优先经 USB 线串流；关闭后自动回到 Wi-Fi。' +
+                  '留空使用内置默认网段；其他机型的网段不同时在此填写，多个网段用逗号分隔',
+                type: 'select',
+                action: () => {
+                  this.showUsbSubnetsInput();
+                }
               }
             ]
           })
@@ -2593,8 +2691,12 @@ struct SettingsPageV2 {
                 title: '导入设置',
                 subtitle: '从备份文件恢复全部设置（需重启应用）',
                 type: 'action',
-                action: () => {
-                  SettingsBackupService.importFromFile();
+                action: async () => {
+                  if (await SettingsBackupService.importFromFile()) {
+                    // 其余设置项重启后才生效；USB 网段这里顺手重读，否则副标题和输入框里还是导入前的列表，
+                    // 再保存一次就把导入的网段盖掉
+                    await this.loadUsbSubnetsText();
+                  }
                 }
               } as SettingItem,
               {
@@ -3600,8 +3702,12 @@ struct SettingsPageV2 {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
             this.appearanceSettingsReady = false;
             const appearance: OverlayAppearanceValues = { padding: 12, fontSize: 12 };
-            await this.appearanceSettingsWriter.replacePreferences((): Promise<void> => PreferencesUtil.clear(context),
-              appearance);
+            // 清空排进 USB 网段的写入队列（withSubnetsReplaced）：在途的网段保存先落盘再被清空，
+            // 清空期间新提交的保存排在还原之后生效。空值不写入：偏好已经清空，
+            // 键不在就是默认网段；多写一次只会在存储失败时让已经还原成功的设置仍显示旧值
+            await this.appearanceSettingsWriter.replacePreferences((): Promise<void> =>
+              ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
+                (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
             this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {

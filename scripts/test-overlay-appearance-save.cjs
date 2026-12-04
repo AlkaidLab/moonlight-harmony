@@ -262,17 +262,41 @@ test('backup import restores files and shortcuts when appearance reads fail afte
     async put(key, value) { shortcuts[key] = value; },
     async flush() { shortcutFlushed = true; }
   };
+  const restored = [];
+  const order = [];
+  const originalClear = prefs.clear.bind(prefs);
+  prefs.clear = async () => { order.push('clear'); await originalClear(); };
   const { SettingsBackupService } = loadArkTsModule('entry/src/main/ets/service/SettingsBackupService.ets', {
     PreferencesUtil: prefsUtil,
     AppearanceSettingsWriter: ProductionWriter,
     OVERLAY_PADDING_KEY, OVERLAY_FONT_SIZE_KEY,
     preferences: { getPreferences: async () => shortcutPrefs },
+    ComputerManager: {
+      getInstance: () => ({
+        // 排队与写入本身由 scripts/test-usb-tether.cjs 覆盖；这里只看导入把清空交给监视器的那一步
+        getUsbTetherMonitor: () => ({
+          async withSubnetsReplaced(replace, storedValue) {
+            order.push('replace in the subnet queue');
+            await replace();
+            order.push('restore USB subnets');
+            restored.push(storedValue);
+            if (storedValue) {
+              await prefs.put('settings_usb_tether_subnets', storedValue);
+            }
+          }
+        })
+      })
+    },
+    SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
     Logger: { info() {}, warn() {}, error() {} }
   }, ['SettingsBackupService']);
   SettingsBackupService.writeFileText = (path, content) => files.push([path, content]);
   const backup = { version: 2, settings: { flag: true }, clientCert: 'cert', clientKey: 'key',
     uniqueId: 'id', shortcutConfig: { shortcut: 'Ctrl+A' } };
   assert.equal(await SettingsBackupService.importAll(JSON.stringify(backup)), 1);
+  assert.deepEqual(restored, [''], 'a backup without USB subnets still goes through the monitor, as an empty restore');
+  assert.deepEqual(order, ['replace in the subnet queue', 'clear', 'restore USB subnets'],
+    'the preferences are cleared inside the step the monitor queues behind the subnet saves in flight');
   assert.deepEqual(files, [['/files/client_cert.pem', 'cert'], ['/files/client_key.pem', 'key'],
     ['/files/unique_id.txt', 'id']]);
   assert.deepEqual(shortcuts, { shortcut: 'Ctrl+A' });

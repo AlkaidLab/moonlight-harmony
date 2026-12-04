@@ -31,6 +31,7 @@ export class ObservableComputer implements NvHttpHost {
   manualAddress: string = '';  // 用户手动输入的地址（如域名），轮询时最优先尝试
   ipv6Address: string = '';     // IPv6 地址
   preferredAddress: string = ''; // 用户锁定的优先地址
+  usbAddress: string = '';       // USB 共享网络网段上的地址（仅链路在线时参与轮询）
   pairName: string = '';
   gpuType: string = '';
   isNvidiaSoftware: boolean = false;
@@ -83,6 +84,7 @@ export class ObservableComputer implements NvHttpHost {
     this.manualAddress = info.manualAddress || '';
     this.ipv6Address = info.ipv6Address || '';
     this.preferredAddress = info.preferredAddress || '';
+    this.usbAddress = info.usbAddress || '';
     this.pairName = info.pairName;
     this.gpuType = info.gpuType;
     this.isNvidiaSoftware = info.isNvidiaSoftware;
@@ -131,6 +133,7 @@ export class ObservableComputer implements NvHttpHost {
       manualAddress: this.manualAddress || undefined,
       ipv6Address: this.ipv6Address || undefined,
       preferredAddress: this.preferredAddress || undefined,
+      usbAddress: this.usbAddress || undefined,
       pairName: this.pairName,
       gpuType: this.gpuType,
       maxSupportedResolution: { width: 1920, height: 1080 },

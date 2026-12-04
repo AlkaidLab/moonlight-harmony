@@ -29,6 +29,7 @@ import { promptAction } from '@kit.ArkUI';
 import { CryptoService } from './CryptoService';
 import { NvHttp } from './streaming/NvHttp';
 import { ComputerManager } from './ComputerManager';
+import { SettingsKeys } from './SettingsService';
 import { ToastQueue } from '../utils/ToastQueue';
 import { StringUtil } from '../utils/StringUtil';
 import { Logger } from '../common/Logger';
@@ -183,37 +184,50 @@ export class SettingsBackupService {
       
       let count = 0;
       await AppearanceSettingsWriter.getInstance().replacePreferences(async (): Promise<void> => {
-        // 保留内部 key 的值
-        const preserved: Record<string, string | number | boolean> = {};
-        for (const key of INTERNAL_KEYS) {
-          try {
-            const val = await prefs.get(key, undefined);
-            if (val !== undefined) {
-              preserved[key] = val as string | number | boolean;
+        // 备份里的 USB 网段：清空之后由 withSubnetsReplaced 写回，值要在排进队列之前定下来
+        const importedSubnets = backup.settings[SettingsKeys.USB_TETHER_SUBNETS];
+
+        // 清空与写回整体排进 USB 网段的写入队列：在途的网段保存先落盘再被清空，不会把导入前的网段写回来；
+        // 导入期间到来的保存排在它之后落盘，不会落在清空之后、恢复之前。备份里没有网段时传空串——
+        // 不写入（偏好已经清空，键不在就是默认网段），只作废探测器内存里的列表
+        await ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(async (): Promise<void> => {
+          // 保留内部 key 的值
+          const preserved: Record<string, string | number | boolean> = {};
+          for (const key of INTERNAL_KEYS) {
+            try {
+              const val = await prefs.get(key, undefined);
+              if (val !== undefined) {
+                preserved[key] = val as string | number | boolean;
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
           }
-        }
-      
-        // 清除所有旧数据再导入，避免残留 key 产生混合数据
-        await prefs.clear();
-      
-        // 恢复内部 key
-        const preservedKeys = Object.keys(preserved);
-        for (let i = 0; i < preservedKeys.length; i++) {
-          await prefs.put(preservedKeys[i], preserved[preservedKeys[i]]);
-        }
-      
-        const settingKeys = Object.keys(backup.settings);
-        for (let i = 0; i < settingKeys.length; i++) {
-          const key = settingKeys[i];
-          const value = backup.settings[key];
-          if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-            await prefs.put(key, value);
-            count++;
+
+          // 清除所有旧数据再导入，避免残留 key 产生混合数据
+          await prefs.clear();
+
+          // 恢复内部 key
+          const preservedKeys = Object.keys(preserved);
+          for (let i = 0; i < preservedKeys.length; i++) {
+            await prefs.put(preservedKeys[i], preserved[preservedKeys[i]]);
           }
-        }
+
+          const settingKeys = Object.keys(backup.settings);
+          for (let i = 0; i < settingKeys.length; i++) {
+            const key = settingKeys[i];
+            const value = backup.settings[key];
+            if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+              if (key === SettingsKeys.USB_TETHER_SUBNETS) {
+                // 网段不在这里写：由 withSubnetsReplaced 在这一步的最后写回
+                count++;
+                continue;
+              }
+              await prefs.put(key, value);
+              count++;
+            }
+          }
+        }, typeof importedSubnets === 'string' ? importedSubnets : '');
 
         await prefs.flush();
       }, appearance);
@@ -337,11 +351,12 @@ export class SettingsBackupService {
         } else {
           json = StringUtil.uint8ArrayToString(rawData);
         }
-        const count = await SettingsBackupService.importAll(json);
+        // 导入会整表替换主机表：从写入存储到内存换表完成之间不保存主机表，
+        // 否则轮询结果、USB 发现等会把内存里的旧表写回去，盖掉刚导入的那份
+        const count = await ComputerManager.getInstance().withHostTableReplaced(
+          (): Promise<number> => SettingsBackupService.importThenReloadInMemory(json));
 
         if (count >= 0) {
-          // 重新加载内存状态，避免 ComputerManager 轮询覆盖已恢复的数据
-          await SettingsBackupService.reloadInMemoryState();
           ToastQueue.show({ message: `已导入 ${count} 项设置`, duration: 2000 });
           return true;
         } else {
@@ -497,9 +512,20 @@ export class SettingsBackupService {
   }
 
   /**
+   * 导入设置；成功后重新加载内存状态，避免后台轮询用旧的内存状态覆盖已恢复的持久化数据。
+   * 由 ComputerManager.withHostTableReplaced 包着调用。
+   */
+  private static async importThenReloadInMemory(json: string): Promise<number> {
+    const count = await SettingsBackupService.importAll(json);
+    if (count >= 0) {
+      await SettingsBackupService.reloadInMemoryState();
+    }
+    return count;
+  }
+
+  /**
    * 导入后重新加载内存状态
-   * 清除 NvHttp 缓存、重新加载 ComputerManager 的电脑列表，
-   * 避免后台轮询用旧的内存状态覆盖已恢复的持久化数据。
+   * 清除 NvHttp 缓存、重新加载 ComputerManager 的电脑列表。
    */
   private static async reloadInMemoryState(): Promise<void> {
     try {
@@ -509,6 +535,9 @@ export class SettingsBackupService {
       // 2. 重新加载 ComputerManager 的电脑列表
       const mgr = ComputerManager.getInstance();
       await mgr.reloadFromPersistence();
+
+      // USB 共享网络的自定义网段不用在这里重读：importAll 经 UsbTetherMonitor.withSubnetsReplaced 写入，
+      // 写入后它已经按存储里的新值重读并重新探测链路
 
       Logger.info('SettingsBackupService', `${TAG} 内存状态已重新加载`);
     } catch (e) {
