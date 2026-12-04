@@ -719,12 +719,15 @@ export class NvHttp {
   }
 
   /**
-   * 判断错误是否属于「可重试的矬时网络错误」
-   * 覆盖：超时 / 连接拒绝 / 不可达 / DNS 解析失败 / TCP RST
+   * 判断错误是否属于「可重试的瞬时网络错误」
+   * 覆盖：超时 / 连接拒绝 / 不可达 / DNS 解析失败 / TCP RST / 收发中断 / HTTP2 帧层出错
    * 不覆盖：证书错误 / 401 / 4xx / 其它协议类错误（避免掩盖真实问题）
    *
    * 实现上 HarmonyOS 错误消息始终为英文（即使中文设备），
    * 不需担心本地化误判
+   *
+   * rcp 抛给 JS 的 message 是 curl_easy_strerror 或 rcp 错误表的英文原话，不带数字码；
+   * HttpClient 又只转发 message，所以数字码规则目前命不中，只是防御
    */
   static isTransientNetworkError(err: Error | string): boolean {
     const lower = (typeof err === 'string' ? err : err.message).toLowerCase();
@@ -740,7 +743,21 @@ export class NvHttp {
       // 被 session.close() 级联取消的 in-flight 请求（并发超时场景常见）
       lower.includes('canceled') ||
       lower.includes('cancelled') ||
-      lower.includes('1007900003');
+      // rcp 取消错误码。1007900003 不是取消码，是 URL 格式错误（地址拼错了），不重试
+      lower.includes('1007900992') ||
+      // rcp 超时错误码（1007900000 + curl 28）
+      lower.includes('1007900028') ||
+      // 以下是 rcp message 的原话（curl_easy_strerror，不带数字码）
+      // DNS 解析失败；could not resolve host 是 curl error buffer 的另一种措辞
+      lower.includes('could not resolve host') ||
+      lower.includes("couldn't resolve host") ||
+      // TCP 连不上（拒绝 / 不可达）
+      lower.includes("couldn't connect to server") ||
+      // 连接被对端或中间设备掐断：HTTP2 帧层出错、空响应、收发数据失败
+      lower.includes('error in the http2 framing layer') ||
+      lower.includes('server returned nothing (no headers, no data)') ||
+      lower.includes('failed sending data to the peer') ||
+      lower.includes('failure when receiving data from the peer');
   }
 
   /**
