@@ -289,7 +289,9 @@ struct SettingsPageV2 {
   @State enableStun: boolean = false;
   // USB 共享网络的自定义候选网段（逗号分隔的 CIDR），空串表示只用内置默认网段
   @State usbSubnetsText: string = '';
-  // USB 网段上一次读取失败：此时显示的值不是从存储读出来的，不可编辑，点按重试
+  // 已存的网段是否读到过：页面刚打开、读取还没完成时，输入框里的值不是从存储读出来的
+  private usbSubnetsLoaded: boolean = false;
+  // USB 网段最近一次读取失败：此时显示的值不可信，不可编辑，点按重试
   @State usbSubnetsReadFailed: boolean = false;
   @State enableEscMenu: boolean = true;
   @State escMenuKey: string = 'ESC';
@@ -799,6 +801,7 @@ struct SettingsPageV2 {
     try {
       const stored = await PreferencesUtil.getStrict<string>(SettingsKeys.USB_TETHER_SUBNETS, '');
       this.usbSubnetsText = parseStoredUsbSubnets(stored).join(', ');
+      this.usbSubnetsLoaded = true;
       this.usbSubnetsReadFailed = false;
       return true;
     } catch (error) {
@@ -806,6 +809,11 @@ struct SettingsPageV2 {
       this.usbSubnetsReadFailed = true;
       return false;
     }
+  }
+
+  /** 输入框里的网段是否来自最近一次成功的读取；否则拿它去保存会覆盖已存的网段 */
+  private usbSubnetsTextIsStored(): boolean {
+    return this.usbSubnetsLoaded && !this.usbSubnetsReadFailed;
   }
 
   /** USB 网段设置项副标题：未自定义时说明当前使用的是哪个内置网段 */
@@ -821,8 +829,8 @@ struct SettingsPageV2 {
   }
 
   private async showUsbSubnetsInput(): Promise<void> {
-    // 上次读取失败：输入框里的值不是从存储读出来的，保存会覆盖已存的网段。先重读，读不到就不打开输入框
-    if (this.usbSubnetsReadFailed && !(await this.loadUsbSubnetsText())) {
+    // 页面刚打开还没读完、或上次读取失败：输入框里的值不是已存的网段，保存会把它覆盖掉。先读一次，读不到就不打开输入框
+    if (!this.usbSubnetsTextIsStored() && !(await this.loadUsbSubnetsText())) {
       this.showToast('读取 USB 共享网络网段失败，请稍后重试');
       return;
     }
@@ -837,7 +845,7 @@ struct SettingsPageV2 {
   }
 
   private async applyUsbSubnets(value: string): Promise<void> {
-    if (this.usbSubnetsReadFailed) {
+    if (!this.usbSubnetsTextIsStored()) {
       // 输入框打开之后设置被重新加载且读取失败：显示的值不可信，不拿它覆盖已存的网段
       this.showToast('读取 USB 共享网络网段失败，请稍后重试');
       return;
