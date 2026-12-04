@@ -52,6 +52,8 @@ export class UsbTetherMonitor {
   private extraSubnetsLoaded: boolean = false;
   /** 每次换一份配置（保存、导入备份、还原默认设置）时递增：之前的读取不写回，之前开始的探测不发布 */
   private extraSubnetsGeneration: number = 0;
+  /** 换配置（导入备份、还原默认设置）之前已经在写入的那次网段保存；重读前要等它落盘 */
+  private extraSubnetsSaveFlight: Promise<void> | null = null;
   /** 进行中的探测连同其后排队的补测；期间到达的调用共用它 */
   private probeFlight: Promise<void> | null = null;
   private reprobeRequested: boolean = false;
@@ -124,8 +126,9 @@ export class UsbTetherMonitor {
 
   /**
    * 覆盖保存自定义候选网段（设置页入口）：逐个校验规范化并去重，非法项丢弃。
-   * 先写入存储，成功后才采用新列表，并立即重新探测——新网段可能正是当前链路所在的网段。
+   * 写入排队串行，写成功后才采用新列表，并立即重新探测——新网段可能正是当前链路所在的网段。
    * 写入失败时上抛，调用方据此提示；内存里不采用新列表，下一次探测按存储里现在的值重新读取。
+   * 写入期间配置被导入备份 / 还原默认设置接管时，不采用新列表，返回存储里现在生效的列表。
    */
   async setExtraSubnets(subnets: string[]): Promise<string[]> {
     // 可能还有一次首次读取没回来：等它结束，免得它和下面的写入交错
@@ -138,8 +141,11 @@ export class UsbTetherMonitor {
       }
     }
     const generation = this.extraSubnetsGeneration;
+    const prev = this.extraSubnetsSaveFlight ?? Promise.resolve();
+    this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(():
+      Promise<void> => PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next)));
     try {
-      await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next));
+      await this.extraSubnetsSaveFlight;
     } catch (err) {
       // 存储里现在是哪个值并不确定（put 成功、flush 失败时偏好缓存里已是新值）：
       // 内存里的列表不再当作已加载，下一次探测重新读取
@@ -147,6 +153,7 @@ export class UsbTetherMonitor {
       await this.probe();
       throw err as Error;
     }
+    let replaced = false;
     if (generation === this.extraSubnetsGeneration) {
       this.extraSubnets = next;
       this.extraSubnetsLoaded = true;
@@ -154,17 +161,21 @@ export class UsbTetherMonitor {
       this.extraSubnetsGeneration++;
     } else {
       // 写入期间配置被导入备份 / 还原默认设置接管：以存储里现在的值为准，重新读取
+      replaced = true;
       this.extraSubnetsLoaded = false;
     }
     await this.probe();
-    return next.slice();
+    // 被接管时返回现在真正生效的列表，设置页显示的才与存储一致
+    return (replaced ? this.getExtraSubnets() : next).slice();
   }
 
   /**
    * 备份恢复后重新读取自定义网段并立即重新探测：
-   * 内存中的列表否则会一直沿用到重启。
+   * 内存中的列表否则会一直沿用到重启。已经在写入的保存先等它落盘，
+   * 否则它的写入会落在恢复之后，把恢复的网段盖回去。
    */
   async reloadExtraSubnets(): Promise<void> {
+    await (this.extraSubnetsSaveFlight ?? Promise.resolve()).catch((): void => { });
     this.extraSubnetsGeneration++;
     this.extraSubnetsLoaded = false;
     this.extraSubnets = [];

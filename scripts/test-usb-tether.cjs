@@ -507,6 +507,29 @@ test('a backup import that lands while a save is being written takes precedence 
     'the monitor ends on the imported list, not on the one that was being saved');
 });
 
+test('a subnet reload that starts while a save is still writing waits for it', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  const write = f.rawPrefs.put;
+  const writing = deferred();
+  f.rawPrefs.put = async (key, value) => {
+    if (key === KEY && value.includes('10.2.0.0/24')) {
+      await writing.promise; // 保存卡在写入上
+    }
+    await write(key, value);
+  };
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']);
+  await settle();
+  let reloadDone = false;
+  const reloading = f.monitor.reloadExtraSubnets().then(() => { reloadDone = true; });
+  await settle();
+  assert.equal(reloadDone, false, 'the reload waits for the save that is still writing');
+  writing.resolve();
+  await Promise.all([saving, reloading]);
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.2.0.0/24'],
+    'the save lands first and the reload ends on it, not on a value read before it');
+});
+
 test('a probe that started before the subnets were replaced does not publish a result', async () => {
   const f = await fixture();
   f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]');
@@ -621,8 +644,12 @@ test('closing the recheck while the subnet read is still failing schedules the r
     }
     return read(key, fallback);
   };
-  // 一台主机缓存过 USB 地址：链路离线时复查定时器也开着
+  // 一台主机缓存过 USB 地址：链路离线时复查定时器也开着；另一台没缓存过，留到重试成功后发现
   f.addComputer({ usbAddress: USB, address: USB, localAddress: USB });
+  const B_USB = '192.168.11.5';
+  f.addComputer({ uuid: 'B', name: 'PC-B', address: '192.168.2.21', localAddress: '192.168.2.21' });
+  f.stubScan([B_USB]);
+  f.identify.set(B_USB, serverInfo('B', B_USB));
   f.held.delete(USB_GATEWAY); // 链路离线
   const delays = () => Array.from(f.clock.timeouts.values(), timer => timer.ms);
   const firePollingTick = () => {
@@ -662,6 +689,10 @@ test('closing the recheck while the subnet read is still failing schedules the r
   await settle();
   await settle();
   assert.equal(f.monitor.getLinkState().online, true, 'the recovered preferences are picked up on the retry');
+  await settle();
+  await settle();
+  assert.equal(f.manager.computers.get('B').usbAddress, B_USB,
+    'the host without a cached USB address is discovered on the recovered link');
   f.manager.stopPolling();
 });
 
@@ -1037,6 +1068,32 @@ test('a discovery round overtaken by a link change commits nothing and starts no
   assert.equal(f.pollRequests.filter(address => address === LAN).length, 1,
     'the overtaken round starts no poll; only the rescan does');
   assert.equal(f.host().address, NEW_USB);
+});
+
+test('a discovery that started before the page was left does not commit after the link changed subnet', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.stubScan([USB]);
+  const answer = deferred();
+  f.identify.set(USB, answer.promise);
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 在列表页上线，边沿触发发现
+  await settle();
+  const discovering = f.manager.discoverUsbHosts(); // 识别卡在半路
+  await settle();
+
+  f.manager.stopPolling(); // 用户离开列表页
+  f.held.delete(USB_GATEWAY);
+  f.held.add('10.1.0.1');
+  f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]');
+  await f.monitor.probe(); // 离开页面后链路换到另一个网段：边沿不递增代次
+  await settle();
+  answer.resolve(serverInfo('A', USB)); // 旧网段的识别这时才回来
+  await discovering;
+  await settle();
+  assert.equal(f.manager.computers.get('A').usbAddress, undefined, 'the stale subnet result is not committed');
+  assert.equal(f.saved.length, 0, 'nothing is saved for the stale result');
+  assert.deepEqual(f.pollRequests, [], 'no poll is started while the page is hidden');
 });
 
 test('a discovery that commits while a backup import is replacing the host table cannot write the old table back', async () => {

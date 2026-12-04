@@ -1142,8 +1142,8 @@ export class ComputerManager {
         }
       }
       // 扫描和识别期间链路变过（掉线，或换了网段）：认出的地址属于旧网段，写进缓存要等下一次发现才能纠正。
-      // 这一轮不写入、不计数，也不发起发现后的轮询；链路仍在线时外层会按当前网段重扫
-      if (epoch !== this.usbLinkEpoch) {
+      // 离开列表页后的边沿不递增代次，这里再比对一次网段兜住；这一轮不写入、不计数，也不发起发现后的轮询
+      if (epoch !== this.usbLinkEpoch || this.usbTetherMonitor.getLinkState().subnet !== subnet) {
         Logger.info('ComputerManager', `ComputerManager: USB 主机发现期间链路已变化 subnet=${subnet}，本轮结果不写入`);
         return { linkOnline: this.usbTetherMonitor.getLinkState().online, matched: 0 };
       }
