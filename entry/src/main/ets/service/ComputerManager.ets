@@ -16,7 +16,7 @@ import { ComputerPersistence } from './ComputerPersistence';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { CryptoUtil } from '../utils/CryptoUtil';
 import { WakeOnLan } from './network/WakeOnLan';
-import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLoopbackIPv4, parseAddressAndPort } from '../utils/NetHelper';
+import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort } from '../utils/NetHelper';
 import {
   classifyPollAddressTier,
   classifyServerIdentity,
@@ -668,8 +668,8 @@ export class ComputerManager {
     this.computers.set(result.uuid, result);
     await this.saveComputers();
 
-    // 添加的是已保存主机的局域网地址、而 USB 竞速已启用：上面的合并没有改活动地址（见 addComputerInternal），
-    // 手动添加没有人发起竞速，这里补一次，活动地址由它决定
+    // 添加的是已保存主机的非 USB 地址（局域网地址、域名、公网地址），而 USB 竞速已启用：上面的合并没有改
+    // 活动地址（见 addComputerInternal），手动添加没有人发起竞速，这里补一次，活动地址由它决定
     if (this.isUsbRaceActive(result) && !this.isUsbTransportOf(result, parsed.host)) {
       await this.pollComputer(result);
     }
@@ -795,9 +795,11 @@ export class ComputerManager {
           !(usbTransportAtRequest || this.isUsbTransportOf(existing, address));
         this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
           raceDecidesAddress);
-        if (raceDecidesAddress && !isIPv6Address(address)) {
-          // 这个 IPv4 地址刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它
-          //（IPv6 字面量由上面的合并记进 ipv6Address，同样在候选里）
+        if (raceDecidesAddress && isLanIPv4Address(address) && !isLoopbackIPv4(address)) {
+          // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
+          // 只写局域网 IPv4：localAddress 是关闭共享网络后的回退依据，写进域名、公网地址或回环地址
+          //（127.x 的规则见 mergeLocalAddress）会把原来的 Wi-Fi 地址盖掉。手动添加的域名和公网地址
+          // 记在 manualAddress 里，IPv6 字面量由上面的合并记进 ipv6Address，都参与竞速
           existing.localAddress = address;
         }
 

@@ -2098,6 +2098,24 @@ test('re-adding a host by its LAN address while its USB race is active keeps USB
     'when USB does not answer the race, the active address follows the LAN address that was added');
 });
 
+test('re-adding a host by a domain, a public address or a loopback address while its USB race is active leaves the LAN fallback alone', async () => {
+  for (const BY of ['pc.example.com', '203.0.113.7', '127.0.0.1']) {
+    const f = await usbOnline(await fixture());
+    f.addComputer({ usbAddress: USB, address: USB, localAddress: '192.168.2.19' });
+    f.identify.set(BY, serverInfo('A', LAN)); // 主机自报的 Wi-Fi 地址换成了 LAN
+    const usbAnswer = deferred();
+    f.polls.set(USB, usbAnswer.promise); // 竞速的 USB 应答迟迟不到
+    const adding = f.manager.addComputer(BY);
+    await settle();
+    assert.equal(f.host().address, USB, `${BY}: the active address stays on USB while the race is still running`);
+    assert.equal(f.host().localAddress, LAN, `${BY}: the fallback is the Wi-Fi address the host reported`);
+    usbAnswer.resolve(serverInfo('A', USB));
+    assert.equal((await adding).address, USB);
+    assert.equal(f.host().localAddress, LAN, `${BY}: the fallback is unchanged after the race`);
+    assert.equal(f.host().manualAddress, BY, `${BY}: what was typed is kept as the manual address`);
+  }
+});
+
 test('the low-frequency link recheck runs only while USB is relevant', async () => {
   const f = await fixture();
   f.addComputer();
