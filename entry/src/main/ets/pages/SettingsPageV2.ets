@@ -2691,8 +2691,12 @@ struct SettingsPageV2 {
                 title: '导入设置',
                 subtitle: '从备份文件恢复全部设置（需重启应用）',
                 type: 'action',
-                action: () => {
-                  SettingsBackupService.importFromFile();
+                action: async () => {
+                  if (await SettingsBackupService.importFromFile()) {
+                    // 其余设置项重启后才生效；USB 网段这里顺手重读，否则副标题和输入框里还是导入前的列表，
+                    // 再保存一次就把导入的网段盖掉
+                    await this.loadUsbSubnetsText();
+                  }
                 }
               } as SettingItem,
               {
@@ -3702,7 +3706,8 @@ struct SettingsPageV2 {
             await ComputerManager.getInstance().getUsbTetherMonitor().waitUntilSubnetsSaved();
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> => PreferencesUtil.clear(context),
               appearance);
-            // 清空存储后经 UsbTetherMonitor 写回空值并重读
+            // 清空存储后作废探测器内存里的网段并重新探测（空值不写入：偏好已经清空，键不在就是默认网段；
+            // 多写一次只会在存储失败时让已经还原成功的设置仍显示旧值）
             await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets('');
             this.loadSettings();
             this.showToast('已还原默认设置');

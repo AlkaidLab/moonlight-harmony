@@ -437,6 +437,8 @@ export class ComputerManager {
    *
    * usbTransportAtRequest：请求发出时地址是否在 USB 链路上（手动添加的请求带重试、耗时较长，
    * 响应回来时链路状态可能已经变了）。不传或为 false 时按合并时刻的规则判定。
+   * keepActiveAddress：USB 竞速已启用时为 true——活动地址由随后的全地址竞速决定，这次合并不改
+   * address（调用方把这次验证过的局域网地址记为候选），竞速出结果前发起的串流才不会从 USB 掉回 Wi-Fi。
    */
   private mergeServerInfo(
     target: ComputerInfo,
@@ -444,15 +446,18 @@ export class ComputerManager {
     address: string,
     httpPort?: number,
     discoveredIpv6?: string,
-    usbTransportAtRequest?: boolean
+    usbTransportAtRequest?: boolean,
+    keepActiveAddress?: boolean
   ): void {
     // 名称：仅在新值非空时覆盖
     if (info.hostname) {
       target.name = info.hostname;
     }
 
-    // 当前活动地址：始终更新为本次成功连接的地址
-    target.address = address;
+    // 当前活动地址：始终更新为本次成功连接的地址；交给竞速决定的那一次除外
+    if (!keepActiveAddress) {
+      target.address = address;
+    }
 
     // USB 传输：Sunshine 自报的 LocalIP 是 PC 的 USB 网卡地址，不能写进 localAddress
     //（Wi-Fi 局域网地址是关闭共享网络后的回退依据），改为缓存到 usbAddress，
@@ -617,6 +622,9 @@ export class ComputerManager {
    */
   async addComputer(addressInput: string): Promise<ComputerInfo> {
     const parsed = parseAddressAndPort(addressInput);
+    // 自定义网段可能还没读进内存（应用刚启动，或上次读取失败后还没重试成功）：先读一次再判断。
+    // 否则自定义网段里的地址会被当成普通地址添加，合并守卫认不出 USB 传输，localAddress 会被写成 USB 地址
+    await this.usbTetherMonitor.ensureExtraSubnetsLoaded();
     // 输入的是 USB 共享网络网段地址：先确认链路状态，合并守卫才能识别出 USB 传输
     if (this.usbTetherMonitor.isCandidateAddress(parsed.host)) {
       await this.usbTetherMonitor.probe();
@@ -659,6 +667,12 @@ export class ComputerManager {
     // 保存更新后的电脑信息
     this.computers.set(result.uuid, result);
     await this.saveComputers();
+
+    // 添加的是已保存主机的局域网地址、而 USB 竞速已启用：上面的合并没有改活动地址（见 addComputerInternal），
+    // 手动添加没有人发起竞速，这里补一次，活动地址由它决定
+    if (this.isUsbRaceActive(result) && !this.isUsbTransportOf(result, parsed.host)) {
+      await this.pollComputer(result);
+    }
 
     this.notifyListChanged();
     return result;
@@ -774,7 +788,18 @@ export class ComputerManager {
       if (existing) {
         // 合并更新：保留已有的配对信息，更新地址和状态
         // 所有合并守卫（ZERO_MAC、127.x、HTTP paired 等）集中在 mergeServerInfo
-        this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest);
+        // 经局域网地址重新认出一台 USB 竞速已启用（链路在线且缓存过 USB 地址）的已保存主机——mDNS 从新的
+        // Wi-Fi 地址重新发现它，或者手动添加它的 Wi-Fi 地址：活动地址由随后的全地址竞速决定。合并时先不改
+        // address，把这次验证过的局域网地址记为候选；保存和竞速期间活动地址保持不变，不会先掉回 Wi-Fi 再切回来
+        const raceDecidesAddress = this.isUsbRaceActive(existing) &&
+          !(usbTransportAtRequest || this.isUsbTransportOf(existing, address));
+        this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
+          raceDecidesAddress);
+        if (raceDecidesAddress && !isIPv6Address(address)) {
+          // 这个 IPv4 地址刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它
+          //（IPv6 字面量由上面的合并记进 ipv6Address，同样在候选里）
+          existing.localAddress = address;
+        }
 
         Logger.info('ComputerManager', `ComputerManager: 合并更新已有电脑 ${existing.name} (${existing.uuid}), 保留配对信息`);
         this.computers.set(existing.uuid, existing);
@@ -1051,6 +1076,9 @@ export class ComputerManager {
     }
     // 每次边沿代次加一：边沿之前开始的轮询和扫描据此判定自己已经过时
     this.usbLinkEpoch++;
+    // 失败计数也从头累计，与进入列表页、网络可用 / 丢失时一致：链路换了，旧链路状态下的失败不算数，
+    // 否则之前已失败两次的主机在新链路状态下失败一次就会被标成离线
+    this.offlineCount.clear();
     if (this.usbTetherMonitor.getLinkState().online) {
       // 上线：先发现网段内主机的 USB 地址，发现流程结束时统一轮询
       this.discoverUsbHosts().catch((err: Error) => {

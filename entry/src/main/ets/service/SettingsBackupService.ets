@@ -225,7 +225,8 @@ export class SettingsBackupService {
             count++;
           }
         }
-        // 备份里没有这一项时也要走一遍：清空之后，在途的网段保存会把它写回来
+        // 备份里没有这一项时也要走一遍：作废探测器内存里的列表。空值不写入——偏好已经清空，
+        // 键不在就是默认网段；清空之前在途的网段保存已经等完，不会把它写回来
         await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets(usbSubnets ?? '');
 
         await prefs.flush();

@@ -188,20 +188,38 @@ export class UsbTetherMonitor {
   }
 
   /**
-   * 导入备份 / 还原默认设置写自定义网段的入口（恢复值按存储里的原样传入，没有就传空串）。
-   * 与设置页的保存共用同一条写入队列：恢复值排在已经在写入的保存之后落盘，
-   * 延迟的旧保存盖不掉它；调用时立即换配置代次，在途的保存不再采用自己写的列表，
-   * 在途的读取与探测不写回、不发布。落盘后重新探测，内存里的列表按存储里的新值重读。
+   * 导入备份 / 还原默认设置处理自定义网段的入口（恢复值按存储里的原样传入，没有就传空串）。
+   * 恢复值非空时写入，与设置页的保存共用同一条写入队列：恢复值排在已经在写入的保存之后落盘，
+   * 延迟的旧保存盖不掉它。调用时立即换配置代次，在途的保存不再采用自己写的列表，
+   * 在途的读取与探测不写回、不发布。
+   * 恢复值为空时不写入：调用方已经清空过偏好，键不在就是默认网段；多写一次空值只会多一种失败——
+   * 还原默认设置会因此提示失败，导入没有这一项的旧备份会因此中断。这时同样只作废内存里的列表。
+   * 等到没有在途写入之后再作废一次并重新探测：等待期间开始的读取可能读到落盘之前的值。
    */
   async restoreSubnets(storedValue: string): Promise<void> {
     this.extraSubnetsGeneration++;
     this.extraSubnetsLoaded = false;
     this.extraSubnets = [];
     const prev = this.extraSubnetsSaveFlight ?? Promise.resolve();
-    this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(():
-      Promise<void> => PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, storedValue));
+    this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(async (): Promise<void> => {
+      if (storedValue) {
+        await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, storedValue);
+      }
+    });
     await this.extraSubnetsSaveFlight;
+    this.extraSubnetsGeneration++;
+    this.extraSubnetsLoaded = false;
+    this.extraSubnets = [];
     await this.probe();
+  }
+
+  /**
+   * 确保自定义网段已读进内存，已读过则立即返回。返回候选列表是否完整：读取失败时为 false，
+   * 此时候选只有内置网段，下一次探测会重试读取。
+   * 手动添加主机前调用：候选网段没读进来时，自定义网段里的地址认不出是 USB 地址。
+   */
+  async ensureExtraSubnetsLoaded(): Promise<boolean> {
+    return this.loadExtraSubnets();
   }
 
   /**
