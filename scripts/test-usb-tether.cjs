@@ -611,6 +611,60 @@ test('leaving the list page cancels a pending subnet read retry', async () => {
   assert.equal(attempts, 1, 'no probe runs once the page is gone');
 });
 
+test('closing the recheck while the subnet read is still failing schedules the retry', async () => {
+  const f = await fixture();
+  const read = f.rawPrefs.get;
+  let failing = false;
+  f.rawPrefs.get = async (key, fallback) => {
+    if (failing) {
+      throw new Error('preferences not ready');
+    }
+    return read(key, fallback);
+  };
+  // 一台主机缓存过 USB 地址：链路离线时复查定时器也开着
+  f.addComputer({ usbAddress: USB, address: USB, localAddress: USB });
+  f.held.delete(USB_GATEWAY); // 链路离线
+  const delays = () => Array.from(f.clock.timeouts.values(), timer => timer.ms);
+  const firePollingTick = () => {
+    for (const timer of f.clock.intervals.values()) {
+      if (timer.ms === 5000) {
+        timer.callback();
+      }
+    }
+  };
+
+  f.manager.stopPolling(); // fixture 默认把轮询标成进行中；这里要走真实的 startPolling
+  f.manager.startPolling();
+  await settle();
+  await settle();
+  assert.equal(f.monitor.getLinkState().online, false);
+  assert.equal(Array.from(f.clock.intervals.values()).filter(timer => timer.ms === 15_000).length, 1,
+    'the recheck interval is on while a host has a USB address');
+  assert.deepEqual(delays(), [], 'a successful read schedules no retry');
+
+  failing = true;
+  await f.monitor.reloadExtraSubnets(); // 备份恢复之类的重读赶在偏好坏掉之后：这一轮读不到，复查开着，探测器不另设重试
+  await settle();
+  assert.equal(Array.from(f.clock.intervals.values()).filter(timer => timer.ms === 15_000).length, 1);
+  assert.deepEqual(delays(), [], 'the monitor does not double-schedule while the recheck is running');
+
+  f.manager.removeComputer('A'); // 最后一台缓存 USB 地址的主机被移走
+  await settle();
+  firePollingTick(); // 下一轮轮询关掉复查
+  await settle();
+  assert.equal(Array.from(f.clock.intervals.values()).filter(timer => timer.ms === 15_000).length, 0,
+    'the recheck is off');
+  assert.deepEqual(delays(), [15_000], 'the retry is picked up once the recheck is off');
+
+  failing = false;
+  f.held.add(USB_GATEWAY);
+  f.clock.fireAll();
+  await settle();
+  await settle();
+  assert.equal(f.monitor.getLinkState().online, true, 'the recovered preferences are picked up on the retry');
+  f.manager.stopPolling();
+});
+
 // ───────────── 网段扫描调度 ─────────────
 
 const targets = count => Array.from({ length: count }, (_value, index) => `10.0.0.${index + 1}`);
@@ -1029,6 +1083,34 @@ test('saves resume after a host table replacement that failed', async () => {
   }), /import failed/);
   await f.manager.saveComputers();
   assert.deepEqual(stored, ['A']);
+});
+
+test('the import waits for a host table save that started before it', async () => {
+  const f = await fixture();
+  await f.addComputer();
+  const saveGate = deferred();
+  const baseSave = f.persistence.saveComputers;
+  let gated = true;
+  f.persistence.saveComputers = async computers => {
+    if (gated) {
+      await saveGate.promise; // 这次保存卡在写入上
+    }
+    return baseSave(computers);
+  };
+  const saving = f.manager.saveComputers(); // 换表前已经开始的保存
+  await settle();
+  let imported = false;
+  const importing = f.manager.withHostTableReplaced(async () => {
+    imported = true;
+    return 1;
+  });
+  await settle();
+  assert.equal(imported, false, 'the import waits for the save that is still writing');
+  saveGate.resolve();
+  gated = false;
+  await saving;
+  await importing;
+  assert.equal(imported, true);
 });
 
 test('a backup restore in the middle of USB discovery keeps the addresses identified before it', async () => {

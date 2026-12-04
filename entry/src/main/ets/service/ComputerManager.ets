@@ -1706,24 +1706,34 @@ export class ComputerManager {
   // 持久化（委托给 ComputerPersistence）
   // ═══════════════════════════════════════════════════════════
 
+  /** 换表开始前已经在写入的那次主机表保存；导入前要等它落盘 */
+  private saveFlight: Promise<void> | null = null;
+
   /**
-   * 保存电脑列表到持久化存储
+   * 保存电脑列表到持久化存储。并发的保存按开始先后串行（put 与 flush 的落盘顺序因此与调用顺序一致）；
+   * 主机表正在被整表替换时跳过，见 withHostTableReplaced。
    */
   async saveComputers(): Promise<void> {
     if (this.hostTableReplacing) {
       return;
     }
-    await ComputerPersistence.saveComputers(this.computers);
+    const prev = this.saveFlight ?? Promise.resolve();
+    this.saveFlight = prev.catch((): void => { }).then(async (): Promise<void> => {
+      await ComputerPersistence.saveComputers(this.computers);
+    });
+    await this.saveFlight;
   }
 
   /**
-   * 导入备份会整表替换主机表。callback 里改写存储并重新加载内存中的表，期间保存主机表一律跳过：
-   * 内存里还是旧表（轮询结果、USB 发现、mDNS 发现到的主机都写在它上面），保存会把它写回去，
-   * 盖掉刚导入的那份。换表之后的第一次改动照常保存。callback 失败时同样结束，之后照常保存。
+   * 导入备份会整表替换主机表。先把已经在写入的那次保存等完（否则它的旧表可能在导入写入之后才落盘，
+   * 盖掉刚导入的那份），再执行 callback：期间保存主机表一律跳过——内存里还是旧表（轮询结果、
+   * USB 发现、mDNS 发现到的主机都写在它上面），保存会把它写回去。换表之后的第一次改动照常保存。
+   * callback 失败时同样结束，之后照常保存。
    */
   async withHostTableReplaced<T>(callback: () => Promise<T>): Promise<T> {
     this.hostTableReplacing = true;
     try {
+      await (this.saveFlight ?? Promise.resolve()).catch((): void => { });
       return await callback();
     } finally {
       this.hostTableReplacing = false;

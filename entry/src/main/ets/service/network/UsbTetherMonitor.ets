@@ -275,6 +275,11 @@ export class UsbTetherMonitor {
         clearInterval(this.recheckTimerId);
         this.recheckTimerId = -1;
       }
+      // 复查本来会带来的下一次探测没有了。自定义网段还没读成功的话，把重试的责任交回给探测器，
+      // 否则偏好恢复过来也没有途径发现 USB 主机（典型：移除最后一台缓存过 USB 地址的主机）
+      if (!this.extraSubnetsLoaded) {
+        this.scheduleConfigRetry();
+      }
       return;
     }
     if (this.recheckTimerId === -1) {
