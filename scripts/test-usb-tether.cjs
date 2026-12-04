@@ -50,7 +50,7 @@ function manualClock() {
   };
 }
 
-const NET_EXPORTS = ['isPrivateIPv4', 'isLoopbackIPv4', 'isLinkLocalIPv4', 'isIPv4Address', 'isIPv6Address',
+const NET_EXPORTS = ['parseIPv4', 'isPrivateIPv4', 'isLoopbackIPv4', 'isLinkLocalIPv4', 'isIPv4Address', 'isIPv6Address',
   'isIPv6LinkLocal', 'isIPv6ULA', 'isIPv6SiteLocal', 'isIPv6_6to4', 'isIPv6Teredo', 'isIPv6Loopback',
   'isLanAddress', 'isPublicAddress', 'isLanIPv4Address', 'detectAddressType', 'getAddressTypeLabel',
   'getBestIpv6Address', 'isIPv6Global', 'parseAddressAndPort', 'parseRtspSessionHost', 'formatAddressForUrl'];

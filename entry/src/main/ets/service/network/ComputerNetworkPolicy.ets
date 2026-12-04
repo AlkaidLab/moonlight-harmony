@@ -9,7 +9,7 @@
  */
 
 import { AddressHolder } from '../../model/ComputerInfo';
-import { isLanAddress, isLoopbackIPv4, parseAddressAndPort } from '../../utils/NetHelper';
+import { isLanAddress, isLoopbackIPv4, parseAddressAndPort, parseIPv4 } from '../../utils/NetHelper';
 
 export enum ServerIdentityDisposition {
   MATCH = 0,
@@ -85,7 +85,7 @@ export interface UsbLinkState {
   subnet: string;
 }
 
-/** 解析十进制数字串，非数字或超过 3 位返回 -1 */
+/** 解析十进制数字串，非数字或超过 3 位返回 -1（用于 CIDR 前缀；地址部分统一走 NetHelper.parseIPv4） */
 function parseDigits(text: string): number {
   if (text.length === 0 || text.length > 3) {
     return -1;
@@ -101,23 +101,6 @@ function parseDigits(text: string): number {
   return value;
 }
 
-/** 把 IPv4 点分字符串拆成 4 个八位组，非法输入返回 null */
-function parseIpv4Octets(address: string): number[] | null {
-  const parts = address.split('.');
-  if (parts.length !== 4) {
-    return null;
-  }
-  const octets: number[] = [];
-  for (const part of parts) {
-    const value = parseDigits(part);
-    if (value < 0 || value > 255) {
-      return null;
-    }
-    octets.push(value);
-  }
-  return octets;
-}
-
 /**
  * 判断 IPv4 地址是否落在 CIDR 子网内。
  * 任一参数非法（非 IPv4、缺 `/`、前缀不在 0–32）一律返回 false。
@@ -127,9 +110,9 @@ export function isAddressInSubnet(address: string, subnet: string): boolean {
   if (slash <= 0) {
     return false;
   }
-  const base = parseIpv4Octets(subnet.substring(0, slash));
+  const base = parseIPv4(subnet.substring(0, slash));
   const prefix = parseDigits(subnet.substring(slash + 1));
-  const target = parseIpv4Octets(address);
+  const target = parseIPv4(address);
   if (!base || !target || prefix < 0 || prefix > 32) {
     return false;
   }
@@ -158,7 +141,7 @@ export function normalizeUsbSubnet(subnet: string): string | null {
   if (slash <= 0) {
     return null;
   }
-  const base = parseIpv4Octets(text.substring(0, slash));
+  const base = parseIPv4(text.substring(0, slash));
   const prefix = parseDigits(text.substring(slash + 1));
   if (!base || prefix < 8 || prefix > 30) {
     return null;
@@ -187,7 +170,7 @@ export function getUsbSubnetGateway(subnet: string): string {
   if (!normalized) {
     return '';
   }
-  const base = parseIpv4Octets(normalized.substring(0, normalized.indexOf('/')));
+  const base = parseIPv4(normalized.substring(0, normalized.indexOf('/')));
   if (!base) {
     return '';
   }
@@ -270,7 +253,7 @@ export function listUsbScanTargets(subnet: string): string[] {
     return targets;
   }
   const slash = normalized.indexOf('/');
-  const network = parseIpv4Octets(normalized.substring(0, slash));
+  const network = parseIPv4(normalized.substring(0, slash));
   const prefix = parseDigits(normalized.substring(slash + 1));
   if (!network || prefix < 0) {
     return targets;
