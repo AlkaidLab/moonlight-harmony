@@ -133,8 +133,8 @@ export class ComputerManager {
   private usbDiscoveryPoll: Promise<void> | null = null;
   /** 轮询开始时、以及轮询期间 USB 链路每发生一次上线 / 下线 / 换网段就递增：之前的轮询和扫描据此判定自己已经过时 */
   private usbLinkEpoch: number = 0;
-  /** 主机表正在被整表替换（导入备份）：换表完成前不保存，见 withHostTableReplaced */
-  private hostTableReplacing: boolean = false;
+  /** 排队中和进行中的整表替换个数（导入备份）：大于 0 时不保存，见 withHostTableReplaced */
+  private hostTableReplacing: number = 0;
   /** 进行中的整表替换（连同排在它后面的）：重叠的导入按开始先后依次执行 */
   private hostTableReplaceFlight: Promise<void> | null = null;
   /** 离线轮询计数：连续失败次数，达到 INITIAL_POLL_TRIES/OFFLINE_POLL_TRIES 阈值后才标 OFFLINE */
@@ -1190,13 +1190,15 @@ export class ComputerManager {
     } catch (err) {
       Logger.warn('ComputerManager', 'ComputerManager: USB 主机发现失败', err);
     }
-    // 发现期间（含等保存落盘的那段时间）链路可能已断开。断开前认出并写入的地址保留；
-    // 返回值如实反映当前链路，刷新提示才不会说「USB 链路上发现了 N 台」
+    // 发现期间（含等保存落盘的那段时间）链路可能已断开，或者断开后又回到同一个网段：离开列表页后的
+    // 边沿不递增代次，外层不会补扫。断开前认出并写入的地址保留；返回值如实反映当前链路，
+    // 边沿之后这一轮的命中数不再可信，刷新提示才不会说「USB 链路上发现了 N 台」
     const linkOnline = this.usbTetherMonitor.getLinkState().online;
+    const stale = epoch !== this.usbLinkEpoch || edgeSeq !== this.usbTetherMonitor.getLinkEdgeSeq();
     // 发现期间链路可能已断开；仍在线才重新轮询，让 USB 地址参与竞速并胜出
     this.startPostDiscoveryPoll();
     this.updateUsbRecheck();
-    return { linkOnline: linkOnline, matched: linkOnline ? matched : 0 };
+    return { linkOnline: linkOnline, matched: linkOnline && !stale ? matched : 0 };
   }
 
   /** 发现结束后立即全量轮询，让刚记录的 USB 地址参与竞速并胜出；链路已断开或已离开列表页时不轮询 */
@@ -1751,10 +1753,10 @@ export class ComputerManager {
 
   /**
    * 保存电脑列表到持久化存储。并发的保存按开始先后串行（put 与 flush 的落盘顺序因此与调用顺序一致）；
-   * 主机表正在被整表替换时跳过，见 withHostTableReplaced。
+   * 主机表正在被整表替换、或有导入在排队时跳过，见 withHostTableReplaced。
    */
   async saveComputers(): Promise<void> {
-    if (this.hostTableReplacing) {
+    if (this.hostTableReplacing > 0) {
       return;
     }
     const prev = this.saveFlight ?? Promise.resolve();
@@ -1771,9 +1773,11 @@ export class ComputerManager {
    * callback 失败时同样结束，之后照常保存。
    *
    * 重叠的换表（上一次导入还没结束又发起一次）按开始先后依次执行：并发的话，先结束的那次会让保存恢复，
-   * 把它留在内存里的主机表写回存储，盖掉后一次导入刚写入的那份。
+   * 把它留在内存里的主机表写回存储，盖掉后一次导入刚写入的那份。后一次一调用就计入，
+   * 两次换表之间保存也不恢复。
    */
   async withHostTableReplaced<T>(callback: () => Promise<T>): Promise<T> {
+    this.hostTableReplacing++;
     const prev = this.hostTableReplaceFlight ?? Promise.resolve();
     const run = prev.then((): Promise<T> => this.replaceHostTable(callback));
     this.hostTableReplaceFlight = run.then((): void => { }, (): void => { });
@@ -1781,12 +1785,11 @@ export class ComputerManager {
   }
 
   private async replaceHostTable<T>(callback: () => Promise<T>): Promise<T> {
-    this.hostTableReplacing = true;
     try {
       await (this.saveFlight ?? Promise.resolve()).catch((): void => { });
       return await callback();
     } finally {
-      this.hostTableReplacing = false;
+      this.hostTableReplacing--;
     }
   }
 }
