@@ -3654,6 +3654,8 @@ struct SettingsPageV2 {
             const appearance: OverlayAppearanceValues = { padding: 12, fontSize: 12 };
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> => PreferencesUtil.clear(context),
               appearance);
+            // 自定义 USB 网段由 UsbTetherMonitor 缓存在内存，清空存储后要重读，否则仍按旧网段探测链路
+            await ComputerManager.getInstance().getUsbTetherMonitor().reloadExtraSubnets();
             this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {

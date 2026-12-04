@@ -1026,7 +1026,8 @@ struct PcListPageV2 {
       return '刷新完成';
     }
     if (usb.matched > 0) {
-      return `刷新完成，USB 链路已连接 ${usb.matched} 台主机`;
+      // matched 是在 USB 网段内认出的已添加主机数；主机锁定了别的地址时实际连接并不走 USB
+      return `刷新完成，USB 链路上发现 ${usb.matched} 台已添加的主机`;
     }
     return noUsbHost
       ? '刷新完成。USB 共享网络已开启，但未发现已添加的主机，请确认电脑已连接并运行 Sunshine'

@@ -85,6 +85,25 @@ export class PreferencesUtil {
   }
 
   /**
+   * 与 get 的区别：读取失败时上抛，不返回默认值。
+   * 供需要区分「存的就是默认值」和「读取失败」的调用方使用。
+   */
+  static async getStrict<T>(key: string, defaultValue: T): Promise<T> {
+    const prefs = await PreferencesUtil.getPreferences();
+    const value = await prefs.get(key, defaultValue as preferences.ValueType);
+
+    // 如果期望返回数字但得到字符串，尝试转换
+    if (typeof defaultValue === 'number' && typeof value === 'string') {
+      const parsed = Number(value);
+      if (!isNaN(parsed)) {
+        return parsed as T;
+      }
+    }
+
+    return value as T;
+  }
+
+  /**
    * 通用设置方法
    */
   static async put(key: string, value: preferences.ValueType): Promise<void> {

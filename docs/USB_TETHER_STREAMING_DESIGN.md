@@ -42,6 +42,7 @@
 - **候选网段**：内置默认 `192.168.11.0/24`（实测值）+ 设置页填写的自定义网段（Preferences 键 `settings_usb_tether_subnets`，JSON 字符串数组，上限 8 个，自定义的排在前面探测）。`normalizeUsbSubnet` 负责校验与规范化（IPv4 CIDR，前缀 8–30，主机位归零）。
 - **触发时机**：`startPolling`；`netAvailable` / `netLost` 回调；用户手动刷新（同步等待）；手动添加 USB 网段地址之前（保证合并守卫能识别出 USB 传输）；设置页保存网段之后；低频复查（15 s，仅在「链路在线」或「有主机保存过 `usbAddress`」时启用，其余完全静默——tether 网卡变化不触发系统网络事件，开关共享网络只能靠轮询感知）。
 - **并发**：探测进行中再次调用时排到其后执行，期间的多次调用合并为一次补测。`await probe()` 返回时一定已完成一轮开始于本次调用之后的探测——添加主机、手动刷新要在探测返回后立即按链路状态行事，不能拿到进行中那一轮的旧状态。
+- **读取自定义网段**（`loadExtraSubnets`）：用 `PreferencesUtil.getStrict` 读取。`get` 会把读取失败吞成默认值，失败的那一次会被当成「没有自定义网段」缓存到重启；`getStrict` 读取失败时上抛，这一轮不标记为已加载，由下一次探测重试。等待期间设置页写入了新列表，或者备份恢复 / 还原默认设置重置了列表（代次递增），迟到的旧读取不覆盖。
 - **状态**：`{ online, subnet }`；首次探测无论结果都记一行日志（`USB 共享网络链路在线/离线`），之后只在变化时记录并回调一次，由 ComputerManager 触发主机发现与重新轮询。
 
 ### 3.2 UsbHostScanner（`service/network/UsbHostScanner.ets`）
@@ -53,6 +54,7 @@
 - **探针端口**：Sunshine 默认 HTTPS 端口 47984。自定义了端口偏移的主机扫不到，需手动添加其 USB 地址（添加后同样自动切换）。
 - **触发**：链路上线的边沿；进入轮询时链路已在线（没有状态变化边沿，补做一次；探测返回时已经离开列表页则不做）；用户手动刷新。不做后台周期扫描。没有任何已保存的主机时不扫描（发现只匹配已保存的主机，扫描无从匹配）。
 - **并发合并**：进行中的发现共用同一个 Promise，多个触发点同时到来只扫描一次。
+- **扫描期间链路换网段**：扫描（含识别）最长约 4 s，期间链路掉线后在另一个网段上线、或快速开关共享网络时，边沿触发的发现会并入进行中的这一次，而边沿不会再来。每次链路边沿让代次（`usbLinkEpoch`）递增；一轮扫描结束后若链路仍在线且代次变了，就按当前网段再扫一遍（`scanAcrossLinkChanges`），直到扫的是链路当前所在的网段。
 
 ### 3.3 ComputerManager / ComputerNetworkPolicy
 
@@ -67,7 +69,9 @@ target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, 
 // USB 传输 → localAddress 保持原值；否则维持历史行为（服务器自报值覆盖 + 127.x 过滤/清理）
 ```
 
-`isUsbTransportOf` = 在线 USB 链路上的地址（`isUsbTransport`：链路在线**且**地址落在在线网段内），**或**该主机缓存过的 `usbAddress`。后者覆盖链路状态还没感知到开关的情况：USB 轮询的响应晚于链路下线才到，或者链路刚恢复而 15 s 复查尚未发现——同一个地址上的响应仍然来自 PC 的 USB 网卡，自报的 `LocalIP` 不是 Wi-Fi 地址。`mergeDiscoveredInfo` 写 `localAddress` 之前做同样的判断。
+`isUsbTransportOf` = 在线 USB 链路上的地址（`isUsbTransport`：链路在线**且**地址落在在线网段内），**或**该主机缓存过的 `usbAddress`。后者覆盖链路状态还没感知到开关的情况：链路刚恢复而 15 s 复查尚未发现——同一个地址上的响应仍然来自 PC 的 USB 网卡，自报的 `LocalIP` 不是 Wi-Fi 地址。`mergeDiscoveredInfo` 写 `localAddress` 之前做同样的判断。手动添加走的是带重试的请求，是否经 USB 链路以**发请求时**为准（`usbTransportAtRequest`）：已保存主机的 USB 地址尚未缓存时，链路在等待期间下线会让合并时刻的判定失准。
+
+**链路下线后到达的旧轮询结果不写入**（`updateComputerFromPoll`）：竞速按开始时的链路快照分层。下线边沿之前发出的那一轮若在边沿之后才返回 USB 结果，写入会把活动地址改回已经不可达的 USB 地址，直到下一轮轮询才恢复。下线边沿本身已经触发了新一轮轮询，所以「竞速开始时在 USB 链路上、写入时链路已经不在」的结果直接丢弃；链路没有变化时，正常的 USB 胜出照常写入。
 
 经 USB 地址手动添加一台已保存的主机时，合并守卫同样生效，`localAddress` 保持为原 Wi-Fi 地址。经 USB 地址添加一台全新的主机时没有 Wi-Fi 地址可保留：`usbAddress` 被缓存，`localAddress` 按惯例以该地址兜底（持久化加载对空的 `localAddress` 也是这样回填），之后 mDNS 发现到它的 Wi-Fi 地址才改写。
 
@@ -78,7 +82,7 @@ target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, 
 
 链路离线或主机没有 USB 地址时，两条路径保持原行为（包括验证失败回退轮询）。
 
-**主机发现**（`discoverUsbHosts`）：扫描命中的地址逐个走 HTTP `getServerInfo`（不带客户端证书，走默认 HTTP 端口 47989——已配对的 Sunshine 在该端口同样响应 `serverinfo`，应用解析 HTTPS 端口时也依赖这一点；发现只需要主机 UUID，不需要配对状态），按返回的 UUID 匹配**已保存**的主机，写入其 `usbAddress` 并持久化；未保存的主机只记日志、不自动添加。发现结束时若链路仍在线则立即轮询，让 USB 地址以层级 0 胜出。主机身份始终由 UUID 校验，网段内其他设备不会被误认。
+**主机发现**（`discoverUsbHosts`）：扫描命中的地址逐个走 HTTP `getServerInfo`（不带客户端证书，走默认 HTTP 端口 47989——已配对的 Sunshine 在该端口同样响应 `serverinfo`，应用解析 HTTPS 端口时也依赖这一点；发现只需要主机 UUID，不需要配对状态），按返回的 UUID 匹配**已保存**的主机，写入其 `usbAddress` 并持久化；未保存的主机只记日志、不自动添加。发现结束时若链路仍在线且仍在列表页则立即轮询，让 USB 地址以层级 0 胜出；手动刷新接着等这次轮询返回，不再另起一轮（否则每个候选地址会被请求两次）。主机身份始终由 UUID 校验，网段内其他设备不会被误认。
 
 **候选收集**（`collectKnownAddresses` 的 `includeUsb` 选项）：仅链路在线时把 `usbAddress` 加入轮询候选；离线时该地址必然不可达，不作为候选，避免每次轮询多等一个超时。
 
@@ -98,13 +102,13 @@ target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, 
 
 - **主机卡片**（`ComputerCard`）：主机在线、活动地址等于其 `usbAddress`，且用户没有把连接锁定到其他地址时（`isUsbActiveConnection`），显示 USB 活动地址并带 `USB` 边框标记；否则保持原规则（优先手动地址，其次轮询活跃地址）。手动地址可能是 Wi-Fi 地址，与实际链路不符，所以 USB 时不沿用它。锁定地址会跳过竞速直接作为串流目标，锁定 Wi-Fi 地址时即使轮询由 USB 胜出，实际串流也不走 USB，此时不显示标记。判定只读取视图模型字段（`isOnline` / `usbAddress` / `address` / `preferredAddress`）且先读完再比较：ArkUI 按渲染时实际读取的属性建立依赖，若在判定里按某一条件提前短路，链路上线前渲染的卡片在活动地址切到 USB 后不会刷新（模拟器上复现并修正）。
 - **网络测试**（`PcListActions.testNetwork`）：链路在线时一并测试主机的 USB 地址；主机的 USB 地址以及链路在线时网段内的地址标注 `USB (x.x.x.x)`（链路离线时网段内的地址只是普通局域网地址——家用 Wi-Fi 可能与默认网段相同——不标注）；报告末尾显示「USB 共享网络: 在线 (网段)」。主机详情增加「USB 地址」一行。
-- **手动刷新**（`PcListPageV2`）：链路在线时先扫描再轮询；提示语区分三种情况——链路离线（「刷新完成」）、扫到已添加主机（「刷新完成，USB 链路已连接 N 台主机」）、链路在线但未发现主机（提示确认电脑已连接并运行 Sunshine，覆盖 APIPA、防火墙、端口偏移等场景；一台主机都没添加时不存在这种情况，只提示「刷新完成」）。
-- **设置页**（「主机」分组 →「USB 共享网络网段」）：文本输入，多个网段用逗号分隔，留空恢复内置默认；无法识别的片段以 Toast 回显。备份与恢复沿用 Preferences 全量备份，无需额外处理。
+- **手动刷新**（`PcListPageV2`）：链路在线时先扫描再轮询；提示语区分三种情况——链路离线（「刷新完成」）、在网段内认出已添加主机（「刷新完成，USB 链路上发现 N 台已添加的主机」。N 是认出的主机数：主机锁定了别的地址时实际连接并不走 USB，所以不说「已连接」）、链路在线但未发现主机（提示确认电脑已连接并运行 Sunshine，覆盖 APIPA、防火墙、端口偏移等场景；一台主机都没添加时不存在这种情况，只提示「刷新完成」）。
+- **设置页**（「主机」分组 →「USB 共享网络网段」）：文本输入，多个网段用逗号分隔，留空恢复内置默认；无法识别的片段以 Toast 回显。备份与恢复沿用 Preferences 全量备份，无需额外处理；导入备份与还原默认设置之后都会让 `UsbTetherMonitor` 重读内存中的列表。
 
 ### 3.5 持久化
 
 - `ComputerInfo.usbAddress?: string`（可选）：`ComputerPersistence.SavedComputerData`、`cloneComputer`、`ComputerInfoBuilder`、`ObservableComputer` 同步透传，旧数据无该字段时按空处理。
-- `SettingsKeys.USB_TETHER_SUBNETS`（`settings_usb_tether_subnets`）：自定义候选网段列表。随 Preferences 全量备份；导入备份后 `UsbTetherMonitor.reloadExtraSubnets` 重读内存中的列表并重新探测（否则缓存的旧列表会沿用到重启）。
+- `SettingsKeys.USB_TETHER_SUBNETS`（`settings_usb_tether_subnets`）：自定义候选网段列表。随 Preferences 全量备份；导入备份后、还原默认设置后 `UsbTetherMonitor.reloadExtraSubnets` 都会重读内存中的列表并重新探测（否则缓存的旧列表会沿用到重启）。
 
 ## 4. 数据流示例
 
@@ -138,6 +142,8 @@ USB 在线时再次进入列表页（后台 mDNS 扫描重启并重新上报主�
 - mDNS 只负责带回局域网地址，不决定 USB 与局域网地址谁是活动地址：USB 链路在线且主机保存过 `usbAddress` 时，mDNS 验证与 mDNS 地址合并都改由全地址竞速确定活动地址。
 - 链路离线时轮询行为与改动前完全一致（候选集合、竞速规则均不变）。
 - 只有 UUID 与已保存主机匹配的扫描结果才会写入 `usbAddress`；陌生主机不会被自动添加。
+- 链路发生边沿之后才返回、写入时已经不在链路上的 USB 轮询结果不得改写活动地址（边沿本身已经触发了新一轮轮询）；链路没有变化时，正常的 USB 胜出照常写入。
+- 链路稳定在某个网段上时，这个网段一定会被扫描一次——边沿落在扫描窗口内也不漏。
 
 ## 6. 测试
 
@@ -155,15 +161,15 @@ USB 在线时再次进入列表页（后台 mDNS 扫描重启并重新上报主�
 
 **Node 测试**（`scripts/test-usb-tether.cjs`，随 `npm run check` 运行）
 
-用仓库的 `loadArkTsModule` 加载真实的 `ComputerManager`、`UsbTetherMonitor`、`UsbHostScanner`、策略与模型模块，socket、HTTP、持久化换成可控的桩，定时器由测试显式触发（竞速里的 300 ms 等待与扫描总超时不依赖真实时间）。共 24 个用例：
+用仓库的 `loadArkTsModule` 加载真实的 `ComputerManager`、`UsbTetherMonitor`、`UsbHostScanner`、`PreferencesUtil`、策略与模型模块，socket、HTTP 与底层 preferences 存储换成可控的桩，定时器由测试显式触发（竞速里的 300 ms 等待与扫描总超时不依赖真实时间）。共 29 个用例：
 
-- 链路探测：只有本机持有网关地址时才在线、只在状态变化时回调；自定义网段的校验、持久化、保存后立即探测、备份恢复后重读；探测进行中的调用排到其后、`await` 到的是自己那一轮的结果；读取自定义网段失败由下一次探测重试；保存与首次读取交错时迟到的旧读取不覆盖新列表。
+- 链路探测：只有本机持有网关地址时才在线、只在状态变化时回调；自定义网段的校验、持久化、保存后立即探测、备份恢复后重读；探测进行中的调用排到其后、`await` 到的是自己那一轮的结果；底层读取失败不会被当成空配置缓存、由下一次探测重试；保存与首次读取交错时迟到的旧读取不覆盖新列表；恢复前发起的读取不覆盖恢复后的列表。
 - 扫描调度：并发上限 32、结果保持地址顺序、总超时后带着已有命中返回且不再发起新探测、探针抛异常按未命中、空目标、`scan(subnet)` 覆盖 /24 且跳过网络地址与网关。
 - 发现 → 竞速 → 合并守卫（完整走 `ComputerManager`）：按 UUID 匹配已保存主机并只识别 TCP 命中、陌生主机不添加；LAN 先应答时 USB 仍胜出且立即释放暂存结果；USB 拒绝时同一轮内回到 LAN；USB 不应答时等满等待时间后 LAN 胜出；链路离线时候选与未用过 USB 的主机完全一致；链路边沿立即切换活动地址。
 - mDNS 路径：USB 在线时重新发现不改写活动地址，新地址合并进已有条目后补竞速；链路离线时单地址验证与失败回退轮询不变。
 - 无 USB 时的历史行为：域名先应答时等待 LAN，LAN 不应答时到期使用域名结果。
-- 合并守卫的边界：USB 响应晚于链路下线才到达、mDNS 带回主机的 USB 地址时都不写 `localAddress`；只经 USB 地址添加的主机由后续 mDNS 补上 Wi-Fi 地址，关闭共享网络后回退到它。
-- 复查定时器只在 USB 相关时运行；锁定其他地址时不算 USB 连接；没有已保存主机时不扫描、扫描失败不阻塞后续发现；离开列表页后才返回的入口探测不触发扫描。
+- 合并守卫的边界与旧轮询结果：手动添加 USB 地址时链路在响应之前下线、链路状态滞后时经缓存的 USB 地址得到响应、mDNS 带回主机的 USB 地址，都不写 `localAddress`；只经 USB 地址添加的主机由后续 mDNS 补上 Wi-Fi 地址，关闭共享网络后回退到它；下线之前发出、下线之后才返回的 USB 轮询结果被丢弃，不挤掉局域网胜者。
+- 复查定时器只在 USB 相关时运行；锁定其他地址时不算 USB 连接；没有已保存主机时不扫描、扫描失败不阻塞后续发现；离开列表页后才返回的入口探测不触发扫描；手动刷新只轮询一次；扫描期间链路换网段时新网段也会被扫描。
 
 开发过程中另有一个把源码转成可跑脚本的临时测试台，抓到过两个真 bug（`normalizeUsbSubnet` 未清 8 位对齐前缀的主机位；LAN 先成功后 USB 候选失败时 LAN 被扣到 300 ms 定时器），均已修复并由上面的用例覆盖。
 
@@ -175,7 +181,18 @@ USB 在线时再次进入列表页（后台 mDNS 扫描重启并重新上报主�
 - 只经 USB 地址添加的新主机 `localAddress` 留空，但持久化加载时会用 `address` 回填，重启前后不一致 → 统一为按惯例兜底。
 - 读取自定义网段失败后不再重试（缺失到重启），且保存网段与首次读取交错时迟到的旧读取会覆盖新列表 → 失败由下一次探测重试，迟到读取不覆盖。
 
-评审指出但未改的两点：轮询结果之间极窄的交错（没有 USB 候选的旧一轮晚于 USB 胜者返回时，活动地址会被写回 Wi-Fi 至多一个轮询周期，下一轮自愈）；平板自己开热点且网段恰为候选网段时会误判链路在线（见 §8，需真机确认）。
+评审指出但未改的两点：轮询结果之间极窄的交错（没有 USB 候选的旧一轮晚于 USB 胜者返回时，活动地址会被写回 Wi-Fi 至多一个轮询周期，下一轮自愈；反方向——下线之后才返回的 USB 结果——在 PR 评审后处理，见下）；平板自己开热点且网段恰为候选网段时会误判链路在线（见 §8，需真机确认）。
+
+PR 提交后 CodeRabbit 的自动评审又指出 8 处，均已修正；除页面代码那一处外都有用例把守：
+
+- 手动添加 USB 地址时链路在响应之前下线，合并守卫按合并时刻判定会把 PC 的 USB 地址写进 `localAddress` → 手动添加以发请求时的判定为准（`usbTransportAtRequest`）。
+- 手动刷新在链路在线时把全部主机轮询了两遍（发现结束后一次、刷新自身一次）→ 刷新等发现结束时发起的那次轮询返回。
+- 扫描期间链路换了网段，新网段不会被扫描，直到下一次边沿、手动刷新或重新进入页面 → 按链路代次补扫。
+- 链路下线后到达的旧 USB 轮询结果会把活动地址改回不可达的 USB 地址，直到下一轮轮询 → 丢弃。
+- `PreferencesUtil.get` 把读取失败吞成默认值，「失败后重试」实际上不会发生 → 改用 `getStrict`。
+- 备份恢复前发起的读取在恢复后才返回，会把旧列表写回 → 读取结果按代次写回。
+- 还原默认设置只清空了存储，探测器内存里的自定义网段沿用到重启 → 还原后同样重读（页面代码，靠构建与模拟器确认）。
+- 刷新提示「USB 链路已连接 N 台主机」把锁定了 Wi-Fi 的主机也算了进去 → 改为「USB 链路上发现 N 台已添加的主机」。
 
 **模拟器验证**（HarmonyOS 6.1.1(24) x86_64 模拟器，最终构建）
 
@@ -191,7 +208,7 @@ USB 在线时再次进入列表页（后台 mDNS 扫描重启并重新上报主�
 - 锁定：在网络测试里锁定 Wi-Fi 地址后，轮询仍由 USB 胜出但卡片不再显示 USB 标记；解除锁定后标记恢复。
 - 手动刷新与网络测试的提示文案：链路在线但未发现已添加的主机时给出检查 PC 侧的提示，没有任何已添加的主机时只提示「刷新完成」；网络测试末尾显示 `USB 共享网络: 在线 (网段)`。
 
-以上各项在评审修正后的最终构建上重新确认了一遍。
+以上各项在评审修正后的最终构建上重新确认了一遍。PR 自动评审修正后的构建上又确认了：自定义网段的严格读取不产生告警；链路在线时手动添加已保存主机的 USB 地址立即以 USB 胜出；手动刷新后只跟随一次轮询；还原默认设置后探测器立即按默认网段重新探测（日志 `USB 共享网络链路离线`），设置项副标题回到默认。
 
 模拟器验证发现并修正了一个问题：卡片原先通过 `ComputerManager` 读取链路状态并在判定里提前短路，链路离线时渲染的卡片在活动地址切到 USB 后不刷新；改为只读视图模型字段并先读完再比较（见 §3.4）。
 
@@ -218,20 +235,21 @@ USB 在线时再次进入列表页（后台 mDNS 扫描重启并重新上报主�
 
 ## 7. 实施状态
 
-两步均已实现：应用内自测、Node 测试（`npm run check`，24 个用例）、独立评审与模拟器验证通过，**待真机验证**（清单见 §6）。全部在 ArkTS entry 层，无 native 改动，与 USB 设备直通（#194，host 模式）代码路径不重叠。
+两步均已实现：应用内自测、Node 测试（`npm run check`，29 个用例）、独立评审、PR 自动评审与模拟器验证通过，**待真机验证**（清单见 §6）。全部在 ArkTS entry 层，无 native 改动，与 USB 设备直通（#194，host 模式）代码路径不重叠。
 
 | 文件 | 改动 |
 | --- | --- |
 | `service/network/ComputerNetworkPolicy.ets` | 子网匹配/规范化/网关推导、`isUsbLinkAddress`、`mergeLocalAddress`、轮询层级、`listUsbScanTargets`、`parseUsbSubnetList`、`parseStoredUsbSubnets`；`collectKnownAddresses` 增加 `includeUsb` |
-| `service/network/UsbTetherMonitor.ets`（新） | 链路探测、候选网段与自定义网段持久化、低频复查、备份恢复后重读网段 |
+| `service/network/UsbTetherMonitor.ets`（新） | 链路探测、候选网段与自定义网段持久化、低频复查、备份恢复 / 还原默认设置后重读网段 |
 | `service/network/UsbHostScanner.ets`（新） | 网段扫描调度与 TCP 探针 |
-| `service/ComputerManager.ets` | 合并守卫与 `usbAddress` 缓存、候选收集、竞速层级、主机发现与触发点、mDNS 路径在 USB 在线时改走竞速、对外暴露链路状态 |
+| `service/ComputerManager.ets` | 合并守卫与 `usbAddress` 缓存、候选收集、竞速层级、主机发现与触发点、丢弃链路下线后的旧轮询结果、mDNS 路径在 USB 在线时改走竞速、对外暴露链路状态 |
 | `model/ComputerInfo.ets`、`service/ComputerPersistence.ets`、`viewmodel/ComputerViewModel.ets` | `usbAddress` 字段透传与持久化；`isUsbActiveConnection` |
 | `service/SettingsService.ets`、`service/SettingsBackupService.ets` | `SettingsKeys.USB_TETHER_SUBNETS`；导入备份后重读 USB 网段 |
 | `components/ComputerCard.ets` | USB 标记与 USB 活动地址显示 |
 | `viewmodel/PcListActions.ets` | 诊断中的 USB 地址、标签与链路状态 |
 | `pages/PcListPageV2.ets` | 手动刷新接入 USB 发现与提示 |
-| `pages/SettingsPageV2.ets` | 「USB 共享网络网段」设置项 |
+| `pages/SettingsPageV2.ets` | 「USB 共享网络网段」设置项；还原默认设置后重读 USB 网段 |
+| `utils/PreferencesUtil.ets` | `getStrict`：读取失败时上抛而不是返回默认值 |
 | `utils/NetworkErrorClassifierSelfCheck.ets` | `usbTether` 自测组 |
 | `scripts/test-usb-tether.cjs`（新）、`package.json` | Node 测试，接入 `npm run check` |
 

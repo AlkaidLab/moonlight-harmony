@@ -103,5 +103,6 @@ flowchart TD
 - 缓存 HTTPS 端口仅在目标 HTTP 端口与活动地址端口一致时复用，保持与 Sunshine 端口偏移及 Android Moonlight 一致。
 - 经电脑 USB 地址（在线 USB 链路上的地址，或该电脑已缓存的 `usbAddress`）取得的 serverinfo 不改写 `localAddress`，不论响应到达时链路是否仍在线；服务器自报的 USB 网卡地址只缓存到 `usbAddress`。
 - `usbAddress` 只在 USB 链路在线时进入轮询候选；链路离线时候选集合与竞速规则与不含 USB 地址时完全一致。
+- 链路发生边沿之后才返回、写入时已经不在链路上的 USB 轮询结果不改写活动地址：边沿本身已经触发了新一轮轮询。
 - USB 链路在线本身不构成连接目标的选择依据：连接目标始终是用户锁定地址或竞速验证过的活动地址。
 - mDNS 只带回局域网地址，不决定 USB 与局域网地址谁是活动地址：USB 链路在线且电脑保存过 `usbAddress` 时，mDNS 验证与 mDNS 地址合并都改由全地址竞速确定活动地址，单地址合并不得把 USB 活动地址挤回局域网地址。

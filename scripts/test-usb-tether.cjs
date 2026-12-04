@@ -75,6 +75,12 @@ async function fixture() {
   const identifyRequests = [];
   const bindGates = [];
   const prefs = new Map();
+  /** 底层 preferences 实例的数据；get / put 可以由测试替换来制造读取失败或延迟 */
+  const rawPrefs = {
+    get: async (key, fallback) => prefs.has(key) ? prefs.get(key) : fallback,
+    put: async (key, value) => { prefs.set(key, value); },
+    flush: async () => {}
+  };
   const saved = [];
   const clock = manualClock();
 
@@ -99,13 +105,12 @@ async function fixture() {
       close() {}
     })
   };
-  const preferences = {
-    init() {},
-    get: async (key, fallback) => prefs.has(key) ? prefs.get(key) : fallback,
-    put: async (key, value) => { prefs.set(key, value); }
-  };
+  // PreferencesUtil 加载真实模块：读取失败是「吞成默认值」还是「上抛」走的都是真实路径
+  const { PreferencesUtil } = loadArkTsModule('entry/src/main/ets/utils/PreferencesUtil.ets', {
+    preferences: { getPreferences: async () => rawPrefs }, Logger: QUIET
+  }, ['PreferencesUtil']);
   const { UsbTetherMonitor } = loadArkTsModule('entry/src/main/ets/service/network/UsbTetherMonitor.ets', {
-    socket, PreferencesUtil: preferences, parseAddressAndPort: net.parseAddressAndPort, Logger: QUIET,
+    socket, PreferencesUtil, parseAddressAndPort: net.parseAddressAndPort, Logger: QUIET,
     SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
     getUsbSubnetGateway: policy.getUsbSubnetGateway, isAddressInSubnet: policy.isAddressInSubnet,
     normalizeUsbSubnet: policy.normalizeUsbSubnet, parseStoredUsbSubnets: policy.parseStoredUsbSubnets,
@@ -150,7 +155,7 @@ async function fixture() {
       cloneComputer: computer => ({ ...computer }),
       saveComputers: async computers => { saved.push(computers.size); }
     },
-    PreferencesUtil: preferences, CryptoUtil: {}, WakeOnLan: {},
+    PreferencesUtil, CryptoUtil: {}, WakeOnLan: {},
     connection: {
       getAddressesByName: async () => [],
       createNetConnection: () => ({ on() {}, register() {}, unregister() {} })
@@ -177,7 +182,7 @@ async function fixture() {
     return computer;
   }
   return {
-    held, polls, identify, pollRequests, identifyRequests, bindGates, prefs, preferences, saved, clock, model, policy,
+    held, polls, identify, pollRequests, identifyRequests, bindGates, prefs, rawPrefs, saved, clock, model, policy,
     monitor: manager.usbTetherMonitor, UsbHostScanner, manager, addComputer, notified: () => notified,
     host: () => manager.computers.get('A'),
     /** 让网段扫描直接返回给定命中，取代真实的 TCP 探测 */
@@ -280,31 +285,32 @@ test('a probe requested while another one is still binding queues behind it and 
   assert.deepEqual(events, [true, false], 'the queued round picks up a change the in-flight round missed');
 });
 
-test('a failed read of the custom subnets is retried by the next probe', async () => {
+test('a failed preference read is not mistaken for an empty config and is retried by the next probe', async () => {
   const f = await fixture();
-  const read = f.preferences.get;
+  const read = f.rawPrefs.get;
   let failing = true;
-  f.preferences.get = async (key, fallback) => {
+  f.rawPrefs.get = async (key, fallback) => {
     if (failing) {
       failing = false;
-      throw new Error('preferences not ready');
+      throw new Error('preferences not ready'); // 底层读取失败
     }
     return read(key, fallback);
   };
   f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
   f.held.add('192.168.77.1');
   await f.monitor.probe();
-  assert.equal(f.monitor.getLinkState().online, false);
+  assert.equal(f.monitor.getLinkState().online, false, 'the failed read falls back to the built-in subnets');
   await f.monitor.probe();
-  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24', 'the saved subnets are not lost until a restart');
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24',
+    'the saved subnets are read on the next probe instead of staying missing until a restart');
 });
 
 test('subnets saved while the first preference read is still pending are not overwritten by that read', async () => {
   const f = await fixture();
-  const read = f.preferences.get;
+  const read = f.rawPrefs.get;
   let first = true;
   const slowRead = deferred();
-  f.preferences.get = async (key, fallback) => {
+  f.rawPrefs.get = async (key, fallback) => {
     if (first) {
       first = false;
       return slowRead.promise; // 探测发起的那次读取
@@ -320,6 +326,31 @@ test('subnets saved while the first preference read is still pending are not ove
   await Promise.all([probing, saving]);
   assert.deepEqual([...f.monitor.getCandidates()], ['10.0.0.0/24', USB_SUBNET],
     'the late answer of the older read must not bring back the previous list');
+});
+
+test('a read started before a backup restore cannot overwrite the restored subnets', async () => {
+  const f = await fixture();
+  const read = f.rawPrefs.get;
+  let first = true;
+  const slowRead = deferred();
+  f.rawPrefs.get = async (key, fallback) => {
+    if (first) {
+      first = false;
+      return slowRead.promise; // 恢复之前发起的那次读取
+    }
+    return read(key, fallback);
+  };
+  const probing = f.monitor.probe();
+  await settle();
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]'); // 导入备份写入了新列表
+  f.held.add('192.168.77.1');
+  const reloading = f.monitor.reloadExtraSubnets();
+  await settle();
+  slowRead.resolve('["10.0.0.0/24"]');
+  await Promise.all([probing, reloading]);
+  assert.deepEqual([...f.monitor.getCandidates()], ['192.168.77.0/24', USB_SUBNET],
+    'a read that predates the restore must not come back as the candidate list');
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24');
 });
 
 // ───────────── 网段扫描调度 ─────────────
@@ -464,7 +495,7 @@ test('a silent USB candidate holds the LAN result for the LAN wait, then LAN win
   assert.equal(f.clock.timeouts.size, 0);
 });
 
-test('a USB answer that lands after the link went offline still counts as USB transport', async () => {
+test('a USB result that lands after the link went offline is dropped instead of displacing the LAN winner', async () => {
   const f = await usbOnline(await fixture());
   f.addComputer({ usbAddress: USB });
   await f.manager.refreshAllComputers();
@@ -473,16 +504,83 @@ test('a USB answer that lands after the link went offline still counts as USB tr
 
   const lateUsbAnswer = deferred();
   f.polls.set(USB, lateUsbAnswer.promise);
-  const polling = f.manager.refreshAllComputers();
-  await settle(); // LAN 已应答，竞速在等 USB
+  const polling = f.manager.refreshAllComputers(); // 下线之前发出的那一轮：LAN 已应答，竞速在等 USB
+  await settle();
   f.held.delete(USB_GATEWAY);
   await f.monitor.probe(); // 下线边沿：立即重新轮询，这一次由 LAN 胜出
   await settle();
   assert.equal(f.host().address, LAN);
   lateUsbAnswer.resolve(serverInfo('A', USB));
   await polling;
-  assert.equal(f.host().localAddress, LAN, 'the late answer still came over the USB NIC: its LocalIP is no LAN address');
+  assert.equal(f.host().address, LAN, 'the stale USB winner must not take the active address back');
+  assert.equal(f.host().localAddress, LAN);
   assert.equal(f.host().usbAddress, USB);
+});
+
+test("a response from the host's cached USB address never lands in localAddress while the link state lags", async () => {
+  const f = await fixture(); // 探测器还不知道链路已经恢复
+  f.addComputer({ usbAddress: USB, address: USB });
+  f.polls.set(USB, serverInfo('A', USB));
+  await f.manager.refreshAllComputers();
+  assert.equal(f.host().address, USB);
+  assert.equal(f.host().localAddress, LAN, 'LocalIP reported over the USB NIC is not a LAN address');
+});
+
+test('adding a USB address by hand keeps the LAN address even if the link goes offline before the response', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer(); // 已保存的主机，USB 地址还没有缓存
+  const usbAnswer = deferred();
+  f.identify.set(USB, usbAnswer.promise);
+  const adding = f.manager.addComputer(USB);
+  await settle(); // 请求已发出，链路在等待期间下线
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe();
+  usbAnswer.resolve(serverInfo('A', USB));
+  await adding;
+  assert.equal(f.manager.computers.size, 1);
+  assert.equal(f.host().usbAddress, USB);
+  assert.equal(f.host().localAddress, LAN, 'the request went out over USB: its LocalIP must not replace the LAN address');
+});
+
+test('a manual refresh polls every host once', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer({ usbAddress: USB });
+  f.pollRequests.length = 0;
+  const result = await f.manager.refreshAllComputersWithUsbDiscovery();
+  assert.equal(`${result.linkOnline}/${result.matched}`, 'true/0');
+  assert.deepEqual([...f.pollRequests].sort(), [LAN, USB].sort(), 'one poll covering every candidate');
+  assert.equal(f.host().address, USB);
+  await settle();
+  assert.equal(f.pollRequests.length, 2, 'no second poll follows the one started at the end of discovery');
+});
+
+test('a link edge during a subnet scan makes the new subnet get scanned too', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]');
+  f.held.add('10.1.0.1');
+  const firstScan = deferred();
+  const scanned = [];
+  f.UsbHostScanner.scan = async subnet => {
+    scanned.push(subnet);
+    if (scanned.length === 1) {
+      await firstScan.promise; // 第一个网段的扫描还没结束
+    }
+    return [];
+  };
+  await f.monitor.probe(); // 上线边沿：开始扫描 10.1.0.0/24
+  assert.deepEqual(scanned, ['10.1.0.0/24']);
+
+  f.held.delete('10.1.0.1');
+  await f.monitor.probe(); // 掉线
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 在另一个网段上线：这次边沿触发的发现并入了进行中的扫描
+  firstScan.resolve();
+  await settle();
+  await settle();
+  await settle();
+  assert.deepEqual(scanned, ['10.1.0.0/24', USB_SUBNET], 'the subnet that came online during the scan is not skipped');
+  assert.equal(f.manager.usbDiscoveryFlight, null);
 });
 
 test('mDNS reports never move a USB address into localAddress', async () => {

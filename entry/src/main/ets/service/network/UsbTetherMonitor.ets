@@ -48,6 +48,8 @@ export class UsbTetherMonitor {
   /** 默认网段之外的候选网段：由设置页写入并持久化 */
   private extraSubnets: string[] = [];
   private extraSubnetsLoaded: boolean = false;
+  /** 每次备份恢复重置时递增，使重置前发起的读取结果不再写回 */
+  private extraSubnetsGeneration: number = 0;
   /** 进行中的探测连同其后排队的补测；期间到达的调用共用它 */
   private probeFlight: Promise<void> | null = null;
   private reprobeRequested: boolean = false;
@@ -140,6 +142,7 @@ export class UsbTetherMonitor {
    * 内存中的列表否则会一直沿用到重启。
    */
   async reloadExtraSubnets(): Promise<void> {
+    this.extraSubnetsGeneration++;
     this.extraSubnetsLoaded = false;
     this.extraSubnets = [];
     await this.probe();
@@ -228,17 +231,20 @@ export class UsbTetherMonitor {
     if (this.extraSubnetsLoaded) {
       return;
     }
+    const generation = this.extraSubnetsGeneration;
     let extraSubnets: string[] = [];
     try {
-      const saved = await PreferencesUtil.get<string>(SettingsKeys.USB_TETHER_SUBNETS, '');
+      // 用 getStrict：get 会把读取失败吞成默认值，失败的那一次就会被当成「没有自定义网段」缓存起来
+      const saved = await PreferencesUtil.getStrict<string>(SettingsKeys.USB_TETHER_SUBNETS, '');
       extraSubnets = parseStoredUsbSubnets(saved);
     } catch (err) {
       // 不标记为已加载：下一次探测重试，否则自定义网段会一直缺失到重启
       Logger.warn(TAG, `读取自定义 USB 网段失败: ${err}`);
       return;
     }
-    if (this.extraSubnetsLoaded) {
-      return; // 等待期间设置页已经写入新列表
+    // 等待期间设置页写入了新列表，或备份恢复让这次读取作废：迟到的旧结果不覆盖
+    if (this.extraSubnetsLoaded || generation !== this.extraSubnetsGeneration) {
+      return;
     }
     this.extraSubnets = extraSubnets;
     this.extraSubnetsLoaded = true;

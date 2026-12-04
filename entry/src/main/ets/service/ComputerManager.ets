@@ -24,7 +24,8 @@ import {
   isHigherPollTier,
   mergeLocalAddress,
   PollResultTier,
-  ServerIdentityDisposition
+  ServerIdentityDisposition,
+  UsbLinkState
 } from './network/ComputerNetworkPolicy';
 import { UsbTetherMonitor } from './network/UsbTetherMonitor';
 import { UsbHostScanner } from './network/UsbHostScanner';
@@ -123,6 +124,10 @@ export class ComputerManager {
   private usbTetherMonitor: UsbTetherMonitor = new UsbTetherMonitor();
   /** 进行中的 USB 主机发现：并发调用合并到同一次扫描 */
   private usbDiscoveryFlight: Promise<UsbDiscoveryResult> | null = null;
+  /** 最近一轮 USB 主机发现结束时发起的全量轮询，结束后清空；手动刷新等它返回，不重复发起 */
+  private usbDiscoveryPoll: Promise<void> | null = null;
+  /** USB 链路每发生一次上线 / 下线 / 换网段就递增 */
+  private usbLinkEpoch: number = 0;
   /** 离线轮询计数：连续失败次数，达到 INITIAL_POLL_TRIES/OFFLINE_POLL_TRIES 阈值后才标 OFFLINE */
   private offlineCount: Map<string, number> = new Map();
 
@@ -413,13 +418,17 @@ export class ComputerManager {
    * （历史 bug：addComputerInternal 漏了 ZERO_MAC 守卫导致 WAN 连接抹掉真实 MAC）。
    *
    * 调用方负责：UUID 归一、saveComputers、IPv6 异步补充、boxArt 加载等副作用。
+   *
+   * usbTransportAtRequest：请求发出时地址是否在 USB 链路上（手动添加的请求带重试、耗时较长，
+   * 响应回来时链路状态可能已经变了）。不传或为 false 时按合并时刻的规则判定。
    */
   private mergeServerInfo(
     target: ComputerInfo,
     info: ServerInfo,
     address: string,
     httpPort?: number,
-    discoveredIpv6?: string
+    discoveredIpv6?: string,
+    usbTransportAtRequest?: boolean
   ): void {
     // 名称：仅在新值非空时覆盖
     if (info.hostname) {
@@ -432,7 +441,7 @@ export class ComputerManager {
     // USB 传输：Sunshine 自报的 LocalIP 是 PC 的 USB 网卡地址，不能写进 localAddress
     //（Wi-Fi 局域网地址是关闭共享网络后的回退依据），改为缓存到 usbAddress，
     // 仅在链路在线时参与轮询竞速。过滤 127.x 回环等其余规则见 mergeLocalAddress。
-    const usbTransport = this.isUsbTransportOf(target, address);
+    const usbTransport = usbTransportAtRequest === true || this.isUsbTransportOf(target, address);
     if (usbTransport) {
       target.usbAddress = parseAddressAndPort(address).host;
     }
@@ -728,6 +737,8 @@ export class ComputerManager {
     const httpPort = options?.httpPort;
     const discoveredIpv6 = options?.discoveredIpv6;
     const robustServerInfo = options?.robustServerInfo === true;
+    // 是否走 USB 链路以发请求时为准：请求可能带重试、耗时较长，响应回来时链路状态已经变了
+    const usbTransportAtRequest = this.usbTetherMonitor.isUsbTransport(address);
     const nvHttp = new NvHttp(address, null, this.context || undefined, httpPort);
 
     try {
@@ -747,7 +758,7 @@ export class ComputerManager {
       if (existing) {
         // 合并更新：保留已有的配对信息，更新地址和状态
         // 所有合并守卫（ZERO_MAC、127.x、HTTP paired 等）集中在 mergeServerInfo
-        this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6);
+        this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest);
 
         Logger.info('ComputerManager', `ComputerManager: 合并更新已有电脑 ${existing.name} (${existing.uuid}), 保留配对信息`);
         this.computers.set(existing.uuid, existing);
@@ -776,7 +787,7 @@ export class ComputerManager {
         .setHttpPort(httpPort)
         .build();
 
-      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6);
+      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest);
 
       this.computers.set(computer.uuid, computer);
       await this.saveComputers();
@@ -1011,6 +1022,7 @@ export class ComputerManager {
 
   /** USB 链路上线/下线：让活动地址在 USB 与 Wi-Fi 之间及时切换 */
   private handleUsbLinkChanged(): void {
+    this.usbLinkEpoch++;
     this.updateUsbRecheck();
     if (!this.isPollingActive) {
       return;
@@ -1027,11 +1039,12 @@ export class ComputerManager {
     }
   }
 
-  private refreshAfterUsbChange(): void {
+  /** 链路变化后重新轮询全部主机；已经离开列表页时不轮询。返回的 Promise 不会拒绝 */
+  private refreshAfterUsbChange(): Promise<void> {
     if (!this.isPollingActive) {
-      return;
+      return Promise.resolve();
     }
-    this.refreshAllComputers().catch((err: Error) => {
+    return this.refreshAllComputers().catch((err: Error) => {
       Logger.warn('ComputerManager', 'ComputerManager: USB 链路变化后刷新失败', err);
     });
   }
@@ -1054,7 +1067,8 @@ export class ComputerManager {
   async refreshAllComputersWithUsbDiscovery(): Promise<UsbDiscoveryResult> {
     await this.usbTetherMonitor.probe();
     const result = await this.discoverUsbHosts();
-    await this.refreshAllComputers();
+    // 发现结束时发起的那次轮询已经覆盖全部主机（含刚记录的 USB 地址）：等它返回，不重复发起
+    await (this.usbDiscoveryPoll ?? this.refreshAllComputers());
     return result;
   }
 
@@ -1070,12 +1084,26 @@ export class ComputerManager {
     if (!link.online) {
       return { linkOnline: false, matched: 0 };
     }
-    this.usbDiscoveryFlight = this.runUsbDiscovery(link.subnet);
+    this.usbDiscoveryFlight = this.scanAcrossLinkChanges(link.subnet);
     try {
       return await this.usbDiscoveryFlight;
     } finally {
       this.usbDiscoveryFlight = null;
     }
+  }
+
+  /**
+   * 扫描期间链路发生边沿（掉线后在另一个网段上线、快速开关共享网络）时，边沿触发的发现
+   * 会并入进行中的这一次，而边沿不会再来：扫完后发现代次变了，就按当前链路再扫一遍。
+   */
+  private async scanAcrossLinkChanges(subnet: string): Promise<UsbDiscoveryResult> {
+    let epoch = this.usbLinkEpoch;
+    let result = await this.runUsbDiscovery(subnet);
+    while (this.usbTetherMonitor.getLinkState().online && epoch !== this.usbLinkEpoch) {
+      epoch = this.usbLinkEpoch;
+      result = await this.runUsbDiscovery(this.usbTetherMonitor.getLinkState().subnet);
+    }
+    return result;
   }
 
   private async runUsbDiscovery(subnet: string): Promise<UsbDiscoveryResult> {
@@ -1107,11 +1135,23 @@ export class ComputerManager {
       Logger.warn('ComputerManager', 'ComputerManager: USB 主机发现失败', err);
     }
     // 发现期间链路可能已断开；仍在线才重新轮询，让 USB 地址参与竞速并胜出
-    if (this.isPollingActive && this.usbTetherMonitor.getLinkState().online) {
-      this.refreshAfterUsbChange();
-    }
+    this.startPostDiscoveryPoll();
     this.updateUsbRecheck();
     return { linkOnline: true, matched: matched };
+  }
+
+  /** 发现结束后立即全量轮询，让刚记录的 USB 地址参与竞速并胜出；链路已断开或已离开列表页时不轮询 */
+  private startPostDiscoveryPoll(): void {
+    if (!this.isPollingActive || !this.usbTetherMonitor.getLinkState().online) {
+      return;
+    }
+    const poll = this.refreshAfterUsbChange();
+    this.usbDiscoveryPoll = poll;
+    poll.then(() => {
+      if (this.usbDiscoveryPoll === poll) {
+        this.usbDiscoveryPoll = null;
+      }
+    });
   }
 
   /** 向候选地址请求 serverinfo，返回 UUID 匹配的已保存主机；不是 Sunshine 或未保存的主机返回 undefined */
@@ -1178,13 +1218,14 @@ export class ComputerManager {
     Logger.info('ComputerManager', `ComputerManager: 轮询 ${computer.name}，地址: ${addresses.join(', ')}`);
 
     // 并行尝试所有地址，取第一个成功的结果
+    const raceLink = this.usbTetherMonitor.getLinkState();
     const successResult = await this.raceForFirstSuccess(
       addresses.map(addr => this.tryPollAddress(addr, computer)),
       addresses
     );
 
     if (successResult?.serverInfo) {
-      this.updateComputerFromPoll(computer, successResult);
+      this.updateComputerFromPoll(computer, successResult, raceLink);
       // offlineCount 由 mergeServerInfo 统一清除，这里不重复
       return true;
     }
@@ -1355,12 +1396,22 @@ export class ComputerManager {
   /**
    * 根据轮询结果更新电脑信息
    * 如果电脑的 UUID 是临时的 discovered-*，用服务器返回的真实 UUID 重新映射
+   *
+   * raceLink：本次竞速开始时的链路状态，结果就是按它选出层级最高的地址的
    */
-  private updateComputerFromPoll(computer: ComputerInfo, result: PollResult): void {
+  private updateComputerFromPoll(computer: ComputerInfo, result: PollResult, raceLink: UsbLinkState): void {
     const info = result.serverInfo!;
 
     // 丢弃删除/替换条目后才完成的陈旧请求，避免 reconcileUuid 将其复活。
     if (this.computers.get(computer.uuid) !== computer) {
+      return;
+    }
+    // 竞速开始后链路才下线：下线边沿已经触发了新一轮轮询，这一次按旧链路快照选出的 USB 结果
+    // 不再写入，否则活动地址会被改回已经不可达的 USB 地址，直到下一轮轮询才恢复
+    if (classifyPollAddressTier(result.address, raceLink) === PollResultTier.USB_TETHER &&
+      !this.usbTetherMonitor.isUsbTransport(result.address)) {
+      Logger.info('ComputerManager',
+        `ComputerManager: ${computer.name} 的轮询结果来自已下线的 USB 链路 (${result.address})，丢弃`);
       return;
     }
     const target = this.resolveComputerIdentity(computer, info.uniqueId, `轮询 ${result.address}`);
