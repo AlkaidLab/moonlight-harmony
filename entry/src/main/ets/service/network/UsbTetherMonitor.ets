@@ -176,7 +176,12 @@ export class UsbTetherMonitor {
   /** 探测一轮：逐个把候选网段的网关地址 bind 一次，结果写入链路状态 */
   private async probeOnce(): Promise<void> {
     try {
-      await this.loadExtraSubnets();
+      // 自定义网段还没读成功时候选是不完整的：只凭内置网段探测，会把自定义网段上的链路
+      // 误判成离线。这一轮不更新链路状态，沿用上一次的结果，下一次探测重试读取
+      if (!(await this.loadExtraSubnets())) {
+        Logger.info(TAG, '自定义 USB 网段尚未读取成功，本轮探测不更新链路状态');
+        return;
+      }
       let onlineSubnet = '';
       for (const subnet of this.getCandidates()) {
         if (await UsbTetherMonitor.canBindGateway(subnet)) {
@@ -227,9 +232,13 @@ export class UsbTetherMonitor {
     }
   }
 
-  private async loadExtraSubnets(): Promise<void> {
+  /**
+   * 读取自定义网段。返回内存中的列表能否当作完整的候选：
+   * 已加载，或本次读取成功时为 true；读取失败、或读取被备份恢复作废且尚未重读时为 false。
+   */
+  private async loadExtraSubnets(): Promise<boolean> {
     if (this.extraSubnetsLoaded) {
-      return;
+      return true;
     }
     const generation = this.extraSubnetsGeneration;
     let extraSubnets: string[] = [];
@@ -240,14 +249,19 @@ export class UsbTetherMonitor {
     } catch (err) {
       // 不标记为已加载：下一次探测重试，否则自定义网段会一直缺失到重启
       Logger.warn(TAG, `读取自定义 USB 网段失败: ${err}`);
-      return;
+      return false;
     }
-    // 等待期间设置页写入了新列表，或备份恢复让这次读取作废：迟到的旧结果不覆盖
-    if (this.extraSubnetsLoaded || generation !== this.extraSubnetsGeneration) {
-      return;
+    // 等待期间设置页写入了新列表：内存里已经是更新的那份，迟到的旧结果不覆盖
+    if (this.extraSubnetsLoaded) {
+      return true;
+    }
+    // 等待期间备份恢复让这次读取作废：重置后的列表还没读回来
+    if (generation !== this.extraSubnetsGeneration) {
+      return false;
     }
     this.extraSubnets = extraSubnets;
     this.extraSubnetsLoaded = true;
+    return true;
   }
 
   /** bind 网段网关地址成功 ⇔ 本机持有该地址 ⇔ tether 网卡存在 */

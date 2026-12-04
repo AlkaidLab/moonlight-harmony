@@ -289,6 +289,8 @@ struct SettingsPageV2 {
   @State enableStun: boolean = false;
   // USB 共享网络的自定义候选网段（逗号分隔的 CIDR），空串表示只用内置默认网段
   @State usbSubnetsText: string = '';
+  // USB 网段上一次读取失败：此时显示的值不是从存储读出来的，不可编辑，点按重试
+  @State usbSubnetsReadFailed: boolean = false;
   @State enableEscMenu: boolean = true;
   @State escMenuKey: string = 'ESC';
   @State enableBackgroundTask: boolean = true;  // 后台保活，默认开启
@@ -696,8 +698,7 @@ struct SettingsPageV2 {
       this.latencyToast = await this.loadBoolean(SettingsKeys.LATENCY_TOAST, false);
       this.disableWarnings = await this.loadBoolean(SettingsKeys.DISABLE_WARNINGS, false);
       this.enableStun = await this.loadBoolean(SettingsKeys.ENABLE_STUN, false);
-      this.usbSubnetsText = parseStoredUsbSubnets(
-        await PreferencesUtil.get<string>(SettingsKeys.USB_TETHER_SUBNETS, '')).join(', ');
+      await this.loadUsbSubnetsText(); // 自己处理读取失败，不影响其余设置项的加载
       this.enableEscMenu = await this.loadBoolean(SettingsKeys.ENABLE_ESC_MENU, true);
       this.escMenuKey = await PreferencesUtil.get<string>(SettingsKeys.ESC_MENU_KEY, 'ESC');
       this.enableBackgroundTask = await this.loadBoolean(SettingsKeys.ENABLE_BACKGROUND_TASK, true);
@@ -789,8 +790,29 @@ struct SettingsPageV2 {
     }
   }
 
+  /**
+   * 读取「USB 共享网络网段」。这一项不能像其他设置那样把读取失败当成空值：
+   * 输入框会显示为空，用户一保存就把已存的网段覆盖掉。
+   * 失败时保留上一次读到的值并标记为读取失败，设置项改为点按重试。返回是否读取成功。
+   */
+  private async loadUsbSubnetsText(): Promise<boolean> {
+    try {
+      const stored = await PreferencesUtil.getStrict<string>(SettingsKeys.USB_TETHER_SUBNETS, '');
+      this.usbSubnetsText = parseStoredUsbSubnets(stored).join(', ');
+      this.usbSubnetsReadFailed = false;
+      return true;
+    } catch (error) {
+      Logger.warn('SettingsPageV2', 'Failed to load USB subnets:', error);
+      this.usbSubnetsReadFailed = true;
+      return false;
+    }
+  }
+
   /** USB 网段设置项副标题：未自定义时说明当前使用的是哪个内置网段 */
   private getUsbSubnetsSubtitle(): string {
+    if (this.usbSubnetsReadFailed) {
+      return '读取失败，点按重试';
+    }
     const extra = parseUsbSubnetList(this.usbSubnetsText).valid;
     if (extra.length === 0) {
       return `默认 ${UsbTetherMonitor.getDefaultSubnets().join(', ')}`;
@@ -798,7 +820,12 @@ struct SettingsPageV2 {
     return extra.join(', ');
   }
 
-  private showUsbSubnetsInput(): void {
+  private async showUsbSubnetsInput(): Promise<void> {
+    // 上次读取失败：输入框里的值不是从存储读出来的，保存会覆盖已存的网段。先重读，读不到就不打开输入框
+    if (this.usbSubnetsReadFailed && !(await this.loadUsbSubnetsText())) {
+      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      return;
+    }
     this.textInputTitle = 'USB 共享网络网段';
     this.textInputPlaceholder = '如 192.168.11.0/24，多个用逗号分隔；留空恢复默认';
     this.textInputValue = this.usbSubnetsText;
@@ -810,6 +837,11 @@ struct SettingsPageV2 {
   }
 
   private async applyUsbSubnets(value: string): Promise<void> {
+    if (this.usbSubnetsReadFailed) {
+      // 输入框打开之后设置被重新加载且读取失败：显示的值不可信，不拿它覆盖已存的网段
+      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      return;
+    }
     const parsed = parseUsbSubnetList(value);
     try {
       // 以探测器规范化、去重后的结果回显，保证输入框与实际生效的列表一致
@@ -2218,7 +2250,9 @@ struct SettingsPageV2 {
                 tooltip: '平板开启「USB 共享网络」后，自动在该网段发现已添加的主机，并优先经 USB 线串流；关闭后自动回到 Wi-Fi。' +
                   '留空使用内置默认网段；其他机型的网段不同时在此填写，多个网段用逗号分隔',
                 type: 'select',
-                action: () => this.showUsbSubnetsInput()
+                action: () => {
+                  this.showUsbSubnetsInput();
+                }
               }
             ]
           })

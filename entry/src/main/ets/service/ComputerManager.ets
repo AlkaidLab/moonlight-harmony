@@ -59,6 +59,12 @@ export interface UsbDiscoveryResult {
   matched: number;
 }
 
+/** USB 网段扫描命中、并经 serverinfo 认出的已保存主机 */
+interface IdentifiedUsbHost {
+  uuid: string;
+  address: string;
+}
+
 /** 轮询间隔（毫秒），参照 Android ComputerManagerService */
 const SERVERINFO_POLLING_PERIOD_MS = 5000;
 
@@ -1115,15 +1121,24 @@ export class ComputerManager {
     }
     try {
       const hits = await UsbHostScanner.scan(subnet);
-      let addressChanged = false;
+      // 识别是逐个 await 的，期间备份恢复可能整表替换 this.computers。
+      // 先只记下认出了谁，循环结束后再写进当时的列表：写进被换掉的对象的地址不会保存
+      const found: IdentifiedUsbHost[] = [];
       for (const hit of hits) {
         const computer = await this.identifyUsbHost(hit);
-        if (!computer) {
-          continue;
+        if (computer) {
+          found.push({ uuid: computer.uuid, address: hit });
+        }
+      }
+      let addressChanged = false;
+      for (const host of found) {
+        const current = this.computers.get(host.uuid);
+        if (!current) {
+          continue; // 恢复后的列表里已经没有这台主机，不算「已添加的主机」
         }
         matched++;
-        if (computer.usbAddress !== hit) {
-          computer.usbAddress = hit;
+        if (current.usbAddress !== host.address) {
+          current.usbAddress = host.address;
           addressChanged = true;
         }
       }

@@ -65,23 +65,12 @@ export class PreferencesUtil {
    */
   static async get<T>(key: string, defaultValue: T): Promise<T> {
     const prefs = await PreferencesUtil.getPreferences();
-    let value: preferences.ValueType;
     try {
-      value = await prefs.get(key, defaultValue as preferences.ValueType);
+      return await PreferencesUtil.readValue(prefs, key, defaultValue);
     } catch (e) {
       // 读取失败按默认值处理，保持调用方拿到可用的兜底值
       return defaultValue;
     }
-    
-    // 如果期望返回数字但得到字符串，尝试转换
-    if (typeof defaultValue === 'number' && typeof value === 'string') {
-      const parsed = Number(value);
-      if (!isNaN(parsed)) {
-        return parsed as T;
-      }
-    }
-    
-    return value as T;
   }
 
   /**
@@ -90,8 +79,19 @@ export class PreferencesUtil {
    */
   static async getStrict<T>(key: string, defaultValue: T): Promise<T> {
     const prefs = await PreferencesUtil.getPreferences();
-    const value = await prefs.get(key, defaultValue as preferences.ValueType);
+    return PreferencesUtil.readValue(prefs, key, defaultValue);
+  }
 
+  /** 读一个值；只有读取本身失败时才上抛 */
+  private static async readValue<T>(prefs: preferences.Preferences, key: string,
+    defaultValue: T): Promise<T> {
+    let value: preferences.ValueType;
+    try {
+      value = await prefs.get(key, defaultValue as preferences.ValueType);
+    } catch (e) {
+      // 读取失败照旧上抛，由调用方决定：get 吞成默认值，getStrict 交给调用方处理
+      throw new Error(`PreferencesUtil: get(${key}) 失败: ${e}`);
+    }
     // 如果期望返回数字但得到字符串，尝试转换
     if (typeof defaultValue === 'number' && typeof value === 'string') {
       const parsed = Number(value);
@@ -99,7 +99,6 @@ export class PreferencesUtil {
         return parsed as T;
       }
     }
-
     return value as T;
   }
 

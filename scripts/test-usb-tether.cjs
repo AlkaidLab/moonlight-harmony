@@ -146,15 +146,17 @@ async function fixture() {
   }
   NvHttp.DEFAULT_HTTP_PORT = constants.DEFAULT_HTTP_PORT;
   NvHttp.DEFAULT_HTTPS_PORT = constants.DEFAULT_HTTPS_PORT;
+  // 持久化桩：测试可以替换 loadComputers，模拟备份恢复后整表重新加载
+  const persistence = {
+    loadComputers: async () => new Map(),
+    cloneComputer: computer => ({ ...computer }),
+    saveComputers: async computers => { saved.push(computers.size); }
+  };
   const { ComputerManager } = loadArkTsModule('entry/src/main/ets/service/ComputerManager.ets', {
     ...model, ...net, ...policy,
     NvHttp, PairingManager: class {}, PMPairState: {},
     MdnsDiscovery: class { setOnComputerFoundListener() {} },
-    ComputerPersistence: {
-      loadComputers: async () => new Map(),
-      cloneComputer: computer => ({ ...computer }),
-      saveComputers: async computers => { saved.push(computers.size); }
-    },
+    ComputerPersistence: persistence,
     PreferencesUtil, CryptoUtil: {}, WakeOnLan: {},
     connection: {
       getAddressesByName: async () => [],
@@ -169,8 +171,9 @@ async function fixture() {
   manager.isPollingActive = true;
   manager.setOnComputerListChangedListener(() => { notified++; });
 
-  function addComputer(overrides = {}) {
-    const computer = {
+  /** 一台已保存主机在内存里的形态；备份恢复后的「从持久化重新加载」也用它生成新对象 */
+  function newComputer(overrides = {}) {
+    return {
       uuid: 'A', name: 'PC-A', address: LAN, localAddress: LAN, remoteAddress: '',
       manualAddress: undefined, ipv6Address: undefined, preferredAddress: undefined, usbAddress: undefined,
       macAddress: '', state: model.ComputerState.ONLINE, pairState: model.PairState.NOT_PAIRED,
@@ -178,12 +181,17 @@ async function fixture() {
       maxSupportedResolution: { width: 1920, height: 1080 }, isNvidiaSoftware: false, boxArtUrl: '',
       httpPort: undefined, httpsPort: undefined, ...overrides
     };
+  }
+
+  function addComputer(overrides = {}) {
+    const computer = newComputer(overrides);
     manager.computers.set(computer.uuid, computer);
     return computer;
   }
   return {
     held, polls, identify, pollRequests, identifyRequests, bindGates, prefs, rawPrefs, saved, clock, model, policy,
-    monitor: manager.usbTetherMonitor, UsbHostScanner, manager, addComputer, notified: () => notified,
+    monitor: manager.usbTetherMonitor, UsbHostScanner, manager, addComputer, newComputer, persistence, PreferencesUtil,
+    notified: () => notified,
     host: () => manager.computers.get('A'),
     /** 让网段扫描直接返回给定命中，取代真实的 TCP 探测 */
     stubScan(hits) { UsbHostScanner.scan = async () => hits.slice(); }
@@ -285,24 +293,116 @@ test('a probe requested while another one is still binding queues behind it and 
   assert.deepEqual(events, [true, false], 'the queued round picks up a change the in-flight round missed');
 });
 
-test('a failed preference read is not mistaken for an empty config and is retried by the next probe', async () => {
+test('a failed preference read is retried by every probe and is never taken for an empty config', async () => {
   const f = await fixture();
   const read = f.rawPrefs.get;
-  let failing = true;
+  let failuresLeft = 2;
+  const attempts = [];
   f.rawPrefs.get = async (key, fallback) => {
-    if (failing) {
-      failing = false;
-      throw new Error('preferences not ready'); // 底层读取失败
+    attempts.push(key);
+    if (failuresLeft > 0) {
+      failuresLeft--; // 底层读取连续失败两轮
+      throw new Error('preferences not ready');
     }
     return read(key, fallback);
   };
   f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
   f.held.add('192.168.77.1');
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(link.online));
+
   await f.monitor.probe();
-  assert.equal(f.monitor.getLinkState().online, false, 'the failed read falls back to the built-in subnets');
   await f.monitor.probe();
+  assert.equal(attempts.length, 2, 'every probe retries the read instead of keeping an empty list');
+  assert.deepEqual(events, [], 'the link state is not concluded from the built-in subnets alone');
+
+  await f.monitor.probe();
+  assert.equal(attempts.length, 3);
+  assert.deepEqual(events, [true]);
   assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24',
-    'the saved subnets are read on the next probe instead of staying missing until a restart');
+    'the saved subnets are used as soon as a read succeeds, not after a restart');
+});
+
+test('a failed read while reloading after a restore keeps the link state instead of judging from built-in subnets alone', async () => {
+  const f = await fixture();
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
+  f.held.add('192.168.77.1');
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(link.online));
+  await f.monitor.probe();
+  assert.deepEqual(events, [true]);
+
+  const read = f.rawPrefs.get;
+  f.rawPrefs.get = async () => { throw new Error('preferences not ready'); };
+  await f.monitor.reloadExtraSubnets(); // 备份恢复 / 还原默认后重读，这次读取失败
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24', 'the link is still the one on the custom subnet');
+  assert.deepEqual(events, [true], 'an incomplete candidate list must not report the link offline');
+
+  f.rawPrefs.get = read;
+  f.prefs.set('settings_usb_tether_subnets', '[]'); // 还原默认设置之后的存储
+  await f.monitor.probe();
+  assert.deepEqual(events, [true, false], 'the next successful read completes the reload');
+});
+
+test('a reload overtaken by another restore does not probe with the reset, incomplete subnet list', async () => {
+  const f = await fixture();
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
+  f.held.add('192.168.77.1');
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(link.online));
+  await f.monitor.probe();
+
+  const read = f.rawPrefs.get;
+  let slow = true;
+  const slowRead = deferred();
+  f.rawPrefs.get = async (key, fallback) => {
+    if (slow) {
+      slow = false;
+      return slowRead.promise; // 第一次恢复发起的读取
+    }
+    return read(key, fallback);
+  };
+  const first = f.monitor.reloadExtraSubnets();
+  await settle();
+  const second = f.monitor.reloadExtraSubnets(); // 第二次恢复：上一次的读取作废
+  slowRead.resolve('["10.0.0.0/24"]');
+  await Promise.all([first, second]);
+  assert.deepEqual(events, [true], 'the link neither drops nor flaps while the list is being reloaded');
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24');
+});
+
+test('PreferencesUtil.get and getStrict read alike and differ only when the read itself fails', async () => {
+  const store = new Map([['text', 'hello'], ['count', '42']]);
+  const load = getPreferences => {
+    const module = loadArkTsModule('entry/src/main/ets/utils/PreferencesUtil.ets', {
+      preferences: { getPreferences }, Logger: QUIET
+    }, ['PreferencesUtil']);
+    module.PreferencesUtil.init({}); // 与应用启动一致：先初始化 context
+    return module;
+  };
+  const { PreferencesUtil } = load(async () => ({
+    get: async (key, fallback) => store.has(key) ? store.get(key) : fallback
+  }));
+  assert.equal(await PreferencesUtil.get('text', ''), 'hello');
+  assert.equal(await PreferencesUtil.getStrict('text', ''), 'hello');
+  assert.equal(await PreferencesUtil.get('missing', 'fallback'), 'fallback');
+  assert.equal(await PreferencesUtil.getStrict('missing', 'fallback'), 'fallback');
+  assert.equal(await PreferencesUtil.get('count', 0), 42, 'numeric strings are converted');
+  assert.equal(await PreferencesUtil.getStrict('count', 0), 42);
+
+  // 读取本身失败：get 给默认值，getStrict 上抛
+  const { PreferencesUtil: failing } = load(async () => ({
+    get: async () => { throw new Error('disk error'); }
+  }));
+  assert.equal(await failing.get('text', 'fallback'), 'fallback');
+  await assert.rejects(failing.getStrict('text', 'fallback'), /disk error/);
+
+  // context 没有初始化：get 的既有行为是上抛，两者保持一致
+  const { PreferencesUtil: uninitialized } = loadArkTsModule('entry/src/main/ets/utils/PreferencesUtil.ets', {
+    preferences: { getPreferences: async () => { throw new Error('unused'); } }, Logger: QUIET
+  }, ['PreferencesUtil']);
+  await assert.rejects(uninitialized.get('text', 'fallback'), /context not initialized/);
+  await assert.rejects(uninitialized.getStrict('text', 'fallback'), /context not initialized/);
 });
 
 test('subnets saved while the first preference read is still pending are not overwritten by that read', async () => {
@@ -581,6 +681,72 @@ test('a link edge during a subnet scan makes the new subnet get scanned too', as
   await settle();
   assert.deepEqual(scanned, ['10.1.0.0/24', USB_SUBNET], 'the subnet that came online during the scan is not skipped');
   assert.equal(f.manager.usbDiscoveryFlight, null);
+});
+
+test('a backup restore in the middle of USB discovery keeps the addresses identified before it', async () => {
+  const f = await fixture();
+  const OTHER_USB = '192.168.11.4';
+  const hostB = { uuid: 'B', name: 'PC-B', address: '192.168.2.21', localAddress: '192.168.2.21' };
+  f.addComputer();
+  f.addComputer(hostB);
+  f.stubScan([USB, OTHER_USB]);
+  const firstAnswer = deferred();
+  const secondAnswer = deferred();
+  f.identify.set(USB, firstAnswer.promise);
+  f.identify.set(OTHER_USB, secondAnswer.promise);
+
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 上线边沿：开始发现
+  const discovering = f.manager.discoverUsbHosts(); // 与边沿触发的那一次合并
+  await settle();
+  assert.deepEqual(f.identifyRequests, [USB]);
+  firstAnswer.resolve(serverInfo('A', USB));
+  await settle();
+  assert.deepEqual(f.identifyRequests, [USB, OTHER_USB]);
+
+  // 第二台还在识别时，备份恢复把整张主机表换成了从持久化重新加载的对象
+  f.persistence.loadComputers = async () => new Map([
+    ['A', f.newComputer()], ['B', f.newComputer(hostB)]
+  ]);
+  await f.manager.reloadFromPersistence();
+  secondAnswer.resolve(serverInfo('B', OTHER_USB));
+  const result = await discovering;
+  await settle();
+  assert.equal(`${result.linkOnline}/${result.matched}`, 'true/2');
+  assert.equal(f.manager.computers.get('A').usbAddress, USB, 'the address found before the restore is not lost');
+  assert.equal(f.manager.computers.get('B').usbAddress, OTHER_USB);
+  assert.equal(f.saved.length, 1, 'the current list is saved once');
+});
+
+test('a host that a backup restore removed during USB discovery is no longer counted as found', async () => {
+  const f = await fixture();
+  const OTHER_USB = '192.168.11.4';
+  const hostB = { uuid: 'B', name: 'PC-B', address: '192.168.2.21', localAddress: '192.168.2.21' };
+  f.addComputer();
+  f.addComputer(hostB);
+  f.stubScan([USB, OTHER_USB]);
+  const firstAnswer = deferred();
+  const secondAnswer = deferred();
+  f.identify.set(USB, firstAnswer.promise);
+  f.identify.set(OTHER_USB, secondAnswer.promise);
+
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe();
+  const discovering = f.manager.discoverUsbHosts();
+  await settle();
+  firstAnswer.resolve(serverInfo('A', USB)); // A 在恢复之前就被认了出来
+  await settle();
+  assert.deepEqual(f.identifyRequests, [USB, OTHER_USB]);
+
+  f.persistence.loadComputers = async () => new Map([['B', f.newComputer(hostB)]]); // 恢复后的列表里没有 A
+  await f.manager.reloadFromPersistence();
+  secondAnswer.resolve(serverInfo('B', OTHER_USB));
+  const result = await discovering;
+  await settle();
+  assert.equal(`${result.linkOnline}/${result.matched}`, 'true/1',
+    'a host that is no longer saved is not reported as found on the USB link');
+  assert.equal(f.manager.computers.has('A'), false);
+  assert.equal(f.manager.computers.get('B').usbAddress, OTHER_USB);
 });
 
 test('mDNS reports never move a USB address into localAddress', async () => {
