@@ -47,12 +47,14 @@ const CONFIG_RETRY_MAX_MS = 60_000;
  */
 export class UsbTetherMonitor {
   private link: UsbLinkState = { online: false, subnet: '' };
+  /** 链路边沿计数：每次上线 / 下线 / 换网段递增，与列表页是否在轮询无关 */
+  private linkEdgeSeq: number = 0;
   /** 默认网段之外的候选网段：由设置页写入并持久化 */
   private extraSubnets: string[] = [];
   private extraSubnetsLoaded: boolean = false;
   /** 每次换一份配置（保存、导入备份、还原默认设置）时递增：之前的读取不写回，之前开始的探测不发布 */
   private extraSubnetsGeneration: number = 0;
-  /** 换配置（导入备份、还原默认设置）之前已经在写入的那次网段保存；重读前要等它落盘 */
+  /** 换配置之前已经在写入的那次网段保存；恢复值要排在它之后落盘 */
   private extraSubnetsSaveFlight: Promise<void> | null = null;
   /** 进行中的探测连同其后排队的补测；期间到达的调用共用它 */
   private probeFlight: Promise<void> | null = null;
@@ -78,6 +80,14 @@ export class UsbTetherMonitor {
 
   getLinkState(): UsbLinkState {
     return { online: this.link.online, subnet: this.link.subnet };
+  }
+
+  /**
+   * 链路边沿计数。发现流程在开始时记下、提交前比对：期间变过就说明发生过边沿，
+   * 哪怕链路下线后又回到同一个网段、代次与网段都和开始时一样。
+   */
+  getLinkEdgeSeq(): number {
+    return this.linkEdgeSeq;
   }
 
   /** 地址（可带 :port）是否经由当前在线的 USB 链路 */
@@ -128,7 +138,8 @@ export class UsbTetherMonitor {
    * 覆盖保存自定义候选网段（设置页入口）：逐个校验规范化并去重，非法项丢弃。
    * 写入排队串行，写成功后才采用新列表，并立即重新探测——新网段可能正是当前链路所在的网段。
    * 写入失败时上抛，调用方据此提示；内存里不采用新列表，下一次探测按存储里现在的值重新读取。
-   * 写入期间配置被导入备份 / 还原默认设置接管时，不采用新列表，返回存储里现在生效的列表。
+   * 写入期间配置被导入备份 / 还原默认设置接管时，不采用新列表，等接管的写入落盘后重读，
+   * 返回存储里现在生效的列表。
    */
   async setExtraSubnets(subnets: string[]): Promise<string[]> {
     // 可能还有一次首次读取没回来：等它结束，免得它和下面的写入交错
@@ -160,9 +171,11 @@ export class UsbTetherMonitor {
       // 带着旧列表开始的那一轮探测不再发布结果，由下面的探测按新列表重探
       this.extraSubnetsGeneration++;
     } else {
-      // 写入期间配置被导入备份 / 还原默认设置接管：以存储里现在的值为准，重新读取
+      // 写入期间配置被导入备份 / 还原默认设置接管：以存储里现在的值为准，重新读取。
+      // 接管的写入排在这次保存之后，等它也落盘再重读，否则读到的是它落盘之前的值
       replaced = true;
       this.extraSubnetsLoaded = false;
+      await (this.extraSubnetsSaveFlight ?? Promise.resolve()).catch((): void => { });
     }
     await this.probe();
     // 被接管时返回现在真正生效的列表，设置页显示的才与存储一致
@@ -170,15 +183,19 @@ export class UsbTetherMonitor {
   }
 
   /**
-   * 备份恢复后重新读取自定义网段并立即重新探测：
-   * 内存中的列表否则会一直沿用到重启。已经在写入的保存先等它落盘，
-   * 否则它的写入会落在恢复之后，把恢复的网段盖回去。
+   * 导入备份 / 还原默认设置写自定义网段的入口（恢复值按存储里的原样传入，没有就传空串）。
+   * 与设置页的保存共用同一条写入队列：恢复值排在已经在写入的保存之后落盘，
+   * 延迟的旧保存盖不掉它；调用时立即换配置代次，在途的保存不再采用自己写的列表，
+   * 在途的读取与探测不写回、不发布。落盘后重新探测，内存里的列表按存储里的新值重读。
    */
-  async reloadExtraSubnets(): Promise<void> {
-    await (this.extraSubnetsSaveFlight ?? Promise.resolve()).catch((): void => { });
+  async restoreSubnets(storedValue: string): Promise<void> {
     this.extraSubnetsGeneration++;
     this.extraSubnetsLoaded = false;
     this.extraSubnets = [];
+    const prev = this.extraSubnetsSaveFlight ?? Promise.resolve();
+    this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(():
+      Promise<void> => PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, storedValue));
+    await this.extraSubnetsSaveFlight;
     await this.probe();
   }
 
@@ -312,6 +329,9 @@ export class UsbTetherMonitor {
       return;
     }
     this.stateLogged = true;
+    if (changed) {
+      this.linkEdgeSeq++;
+    }
     this.link = { online: online, subnet: subnet };
     Logger.info(TAG, `USB 共享网络链路${online ? '在线' : '离线'}${subnet ? ` (${subnet})` : ''}`);
     if (changed && this.listener) {

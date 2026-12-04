@@ -1105,7 +1105,7 @@ export class ComputerManager {
   /**
    * 扫描期间链路发生边沿（掉线后在另一个网段上线、快速开关共享网络）时，边沿触发的发现
    * 会并入进行中的这一次，而边沿不会再来：扫完后发现代次变了，就按当前链路再扫一遍。
-   * 每一轮扫描记下自己开始时的代次，识别期间代次变了的那一轮不提交结果。
+   * 每一轮扫描记下自己开始时的代次和链路边沿数，识别期间变过的那一轮不提交结果。
    */
   private async scanAcrossLinkChanges(subnet: string): Promise<UsbDiscoveryResult> {
     try {
@@ -1125,6 +1125,8 @@ export class ComputerManager {
 
   private async runUsbDiscovery(subnet: string, epoch: number): Promise<UsbDiscoveryResult> {
     let matched = 0;
+    // 这一轮开始时的链路边沿数：代次只在列表页轮询期间递增，离开列表页后的边沿靠它识别
+    const edgeSeq = this.usbTetherMonitor.getLinkEdgeSeq();
     // 发现只匹配已保存的主机，一台都没有时扫描无从匹配
     if (this.computers.size === 0) {
       Logger.info('ComputerManager', `ComputerManager: 没有已保存的主机，跳过 USB 网段扫描 subnet=${subnet}`);
@@ -1141,9 +1143,10 @@ export class ComputerManager {
           found.push({ uuid: computer.uuid, address: hit });
         }
       }
-      // 扫描和识别期间链路变过（掉线，或换了网段）：认出的地址属于旧网段，写进缓存要等下一次发现才能纠正。
-      // 离开列表页后的边沿不递增代次，这里再比对一次网段兜住；这一轮不写入、不计数，也不发起发现后的轮询
-      if (epoch !== this.usbLinkEpoch || this.usbTetherMonitor.getLinkState().subnet !== subnet) {
+      // 扫描和识别期间链路变过（掉线，或换了网段）：认出的地址属于旧链路，写进缓存要等下一次发现才能纠正。
+      // 离开列表页后的边沿不递增代次，靠边沿计数识别——同网段下线又上线的往返，代次和网段都回到了开始时的样子；
+      // 这一轮不写入、不计数，也不发起发现后的轮询
+      if (epoch !== this.usbLinkEpoch || edgeSeq !== this.usbTetherMonitor.getLinkEdgeSeq()) {
         Logger.info('ComputerManager', `ComputerManager: USB 主机发现期间链路已变化 subnet=${subnet}，本轮结果不写入`);
         return { linkOnline: this.usbTetherMonitor.getLinkState().online, matched: 0 };
       }

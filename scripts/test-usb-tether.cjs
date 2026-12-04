@@ -79,7 +79,8 @@ async function fixture() {
   const rawPrefs = {
     get: async (key, fallback) => prefs.has(key) ? prefs.get(key) : fallback,
     put: async (key, value) => { prefs.set(key, value); },
-    flush: async () => {}
+    flush: async () => {},
+    clear: async () => { prefs.clear(); }
   };
   const saved = [];
   const clock = manualClock();
@@ -244,15 +245,13 @@ test('custom subnets are validated, persisted, probed and reloaded from preferen
   assert.deepEqual([...f.monitor.getCandidates()], ['192.168.50.0/24', '10.0.0.0/8', USB_SUBNET]);
   assert.equal(f.monitor.getLinkState().subnet, '10.0.0.0/8', 'saving re-probes immediately');
 
-  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
   f.held.add('192.168.77.1');
-  await f.monitor.reloadExtraSubnets();
+  await f.monitor.restoreSubnets('["192.168.77.0/24"]'); // 导入备份
   assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24',
     'a restored backup takes effect without a restart');
 
-  f.prefs.set('settings_usb_tether_subnets', 'not json');
   f.held.delete('192.168.77.1');
-  await f.monitor.reloadExtraSubnets();
+  await f.monitor.restoreSubnets('not json');
   assert.equal(f.monitor.getLinkState().online, false);
   assert.deepEqual([...f.monitor.getExtraSubnets()], [], 'corrupted data falls back to the built-in subnet');
 });
@@ -334,7 +333,7 @@ test('a failed read while reloading after a restore keeps the link state instead
 
   const read = f.rawPrefs.get;
   f.rawPrefs.get = async () => { throw new Error('preferences not ready'); };
-  await f.monitor.reloadExtraSubnets(); // 备份恢复 / 还原默认后重读，这次读取失败
+  await f.monitor.restoreSubnets('["192.168.77.0/24"]'); // 导入备份，这次读取失败
   assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24', 'the link is still the one on the custom subnet');
   assert.deepEqual(events, [true], 'an incomplete candidate list must not report the link offline');
 
@@ -344,7 +343,7 @@ test('a failed read while reloading after a restore keeps the link state instead
   assert.deepEqual(events, [true, false], 'the next successful read completes the reload');
 });
 
-test('a reload overtaken by another restore does not probe with the reset, incomplete subnet list', async () => {
+test('a restore overtaken by another restore does not probe with the reset, incomplete subnet list', async () => {
   const f = await fixture();
   f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
   f.held.add('192.168.77.1');
@@ -362,9 +361,9 @@ test('a reload overtaken by another restore does not probe with the reset, incom
     }
     return read(key, fallback);
   };
-  const first = f.monitor.reloadExtraSubnets();
+  const first = f.monitor.restoreSubnets('["192.168.77.0/24"]');
   await settle();
-  const second = f.monitor.reloadExtraSubnets(); // 第二次恢复：上一次的读取作废
+  const second = f.monitor.restoreSubnets('["192.168.77.0/24"]'); // 第二次恢复：上一次的读取作废
   slowRead.resolve('["10.0.0.0/24"]');
   await Promise.all([first, second]);
   assert.deepEqual(events, [true], 'the link neither drops nor flaps while the list is being reloaded');
@@ -442,9 +441,8 @@ test('a read started before a backup restore cannot overwrite the restored subne
   };
   const probing = f.monitor.probe();
   await settle();
-  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]'); // 导入备份写入了新列表
   f.held.add('192.168.77.1');
-  const reloading = f.monitor.reloadExtraSubnets();
+  const reloading = f.monitor.restoreSubnets('["192.168.77.0/24"]'); // 导入备份写入了新列表
   await settle();
   slowRead.resolve('["10.0.0.0/24"]');
   await Promise.all([probing, reloading]);
@@ -489,45 +487,82 @@ test('when the write reaches the preferences but the flush fails, the monitor fo
     'the value is already in the preferences, so that is what probing goes by');
 });
 
-test('a backup import that lands while a save is being written takes precedence over the save', async () => {
-  const f = await fixture();
-  const KEY = 'settings_usb_tether_subnets';
-  f.prefs.set(KEY, '["10.1.0.0/24"]');
-  await f.monitor.probe();
-  const write = f.rawPrefs.put;
-  let importing;
-  f.rawPrefs.put = async (key, value) => {
-    await write(key, value); // 保存写进了 10.2.0.0/24
-    f.prefs.set(key, '["10.3.0.0/24"]'); // 紧接着导入备份，把它换成了备份里的网段
-    importing = f.monitor.reloadExtraSubnets();
-  };
-  await f.monitor.setExtraSubnets(['10.2.0.0/24']);
-  await importing;
-  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'],
-    'the monitor ends on the imported list, not on the one that was being saved');
-});
-
-test('a subnet reload that starts while a save is still writing waits for it', async () => {
+test('a restore that starts while a save is still writing lands after it, wins, and is what the save reports', async () => {
   const f = await fixture();
   const KEY = 'settings_usb_tether_subnets';
   const write = f.rawPrefs.put;
   const writing = deferred();
+  let delayed = true;
   f.rawPrefs.put = async (key, value) => {
-    if (key === KEY && value.includes('10.2.0.0/24')) {
-      await writing.promise; // 保存卡在写入上
+    if (key === KEY && delayed) {
+      delayed = false;
+      await writing.promise; // 只有设置页的这一笔保存卡在写入上
     }
     await write(key, value);
   };
-  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']);
+
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 设置页保存，写入还没落盘
   await settle();
-  let reloadDone = false;
-  const reloading = f.monitor.reloadExtraSubnets().then(() => { reloadDone = true; });
+  let restored = false;
+  const restoring = f.monitor.restoreSubnets('["10.3.0.0/24"]').then(() => { restored = true; }); // 这时导入备份
   await settle();
-  assert.equal(reloadDone, false, 'the reload waits for the save that is still writing');
+  assert.equal(restored, false, 'the restore waits for the save that is still writing');
   writing.resolve();
-  await Promise.all([saving, reloading]);
-  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.2.0.0/24'],
-    'the save lands first and the reload ends on it, not on a value read before it');
+  const [reported] = await Promise.all([saving, restoring]);
+  assert.equal(f.prefs.get(KEY), '["10.3.0.0/24"]', 'the delayed save does not land on top of the restored value');
+  assert.deepEqual([...reported], ['10.3.0.0/24'],
+    'the save reports the list that is actually in effect, not the one it wrote');
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'], 'the monitor ends on the restored list');
+});
+
+test('a backup import writes the USB subnets through the monitor queue, behind a save that is still writing', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  const write = f.rawPrefs.put;
+  const writing = deferred();
+  let delayed = true;
+  f.rawPrefs.put = async (key, value) => {
+    if (key === KEY && delayed) {
+      delayed = false;
+      await writing.promise; // 只有设置页的这一笔保存卡在写入上
+    }
+    await write(key, value);
+  };
+  const { SettingsBackupService } = loadArkTsModule('entry/src/main/ets/service/SettingsBackupService.ets', {
+    PreferencesUtil: { getPreferences: async () => f.rawPrefs, getFilesDir: () => null, getContext: () => null },
+    AppearanceSettingsWriter: { getInstance: () => ({ replacePreferences: replace => replace() }) },
+    OVERLAY_PADDING_KEY: 'padding', OVERLAY_FONT_SIZE_KEY: 'font_size',
+    preferences: { getPreferences: async () => { throw new Error('no shortcut preferences expected'); } },
+    ComputerManager: { getInstance: () => f.manager },
+    SettingsKeys: { USB_TETHER_SUBNETS: KEY },
+    Logger: QUIET
+  }, ['SettingsBackupService']);
+
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 设置页保存，写入还没落盘
+  await settle();
+  const backup = { version: 2, settings: { flag: true, [KEY]: '["10.3.0.0/24"]' } };
+  const importing = SettingsBackupService.importAll(JSON.stringify(backup));
+  await settle();
+  writing.resolve();
+  const [count, reported] = await Promise.all([importing, saving]);
+  assert.equal(count, 2);
+  assert.equal(f.prefs.get(KEY), '["10.3.0.0/24"]', 'the imported list is what stays in storage');
+  assert.deepEqual([...reported], ['10.3.0.0/24'], 'the settings page is told the list that is in effect');
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24']);
+});
+
+test('a restore write that fails rejects instead of leaving the old list in effect', async () => {
+  const f = await fixture();
+  f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]');
+  await f.monitor.probe();
+  const write = f.rawPrefs.put;
+  f.rawPrefs.put = async () => { throw new Error('disk full'); };
+  await assert.rejects(() => f.monitor.restoreSubnets('["10.2.0.0/24"]'), /disk full/);
+  assert.deepEqual([...f.monitor.getCandidates()], [USB_SUBNET],
+    'a list whose restore did not land is not used for probing');
+  f.rawPrefs.put = write;
+  await f.monitor.restoreSubnets('["10.2.0.0/24"]');
+  assert.deepEqual([...f.monitor.getCandidates()], ['10.2.0.0/24', USB_SUBNET]);
 });
 
 test('a probe that started before the subnets were replaced does not publish a result', async () => {
@@ -543,7 +578,7 @@ test('a probe that started before the subnets were replaced does not publish a r
   const probing = f.monitor.probe(); // 按旧网段开始探测
   await settle();
   f.rawPrefs.get = async () => { throw new Error('preferences not ready'); }; // 排在后面的补测读不到新配置
-  const replacing = f.monitor.reloadExtraSubnets(); // 自定义网段被换掉（导入备份、还原默认设置）
+  const replacing = f.monitor.restoreSubnets('["10.1.0.0/24"]'); // 自定义网段被换掉（导入备份、还原默认设置）
   gate.resolve();
   await Promise.all([probing, replacing]);
   assert.deepEqual(events, [], 'a result probed with the removed subnet is not published');
@@ -670,7 +705,7 @@ test('closing the recheck while the subnet read is still failing schedules the r
   assert.deepEqual(delays(), [], 'a successful read schedules no retry');
 
   failing = true;
-  await f.monitor.reloadExtraSubnets(); // 备份恢复之类的重读赶在偏好坏掉之后：这一轮读不到，复查开着，探测器不另设重试
+  await f.monitor.restoreSubnets('["192.168.77.0/24"]'); // 导入备份赶在偏好坏掉之后：这一轮读不到，复查开着，探测器不另设重试
   await settle();
   assert.equal(Array.from(f.clock.intervals.values()).filter(timer => timer.ms === 15_000).length, 1);
   assert.deepEqual(delays(), [], 'the monitor does not double-schedule while the recheck is running');
@@ -1093,6 +1128,32 @@ test('a discovery that started before the page was left does not commit after th
   await settle();
   assert.equal(f.manager.computers.get('A').usbAddress, undefined, 'the stale subnet result is not committed');
   assert.equal(f.saved.length, 0, 'nothing is saved for the stale result');
+  assert.deepEqual(f.pollRequests, [], 'no poll is started while the page is hidden');
+});
+
+test('a discovery that outlives an offline-online round trip on the same subnet while the page is hidden does not commit', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.stubScan([USB]);
+  const answer = deferred();
+  f.identify.set(USB, answer.promise);
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 在列表页上线，边沿触发发现
+  await settle();
+  const discovering = f.manager.discoverUsbHosts(); // 识别卡在半路
+  await settle();
+
+  f.manager.stopPolling(); // 用户离开列表页
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe(); // 掉线
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 同一个网段又上线：代次和网段都回到了扫描开始时的样子
+  answer.resolve(serverInfo('A', USB)); // 中间断过的那一次识别这时才回来
+  await discovering;
+  await settle();
+  assert.equal(f.manager.computers.get('A').usbAddress, undefined,
+    'an address found before the link dropped is not cached as if the link never dropped');
+  assert.equal(f.saved.length, 0, 'nothing is saved for that round');
   assert.deepEqual(f.pollRequests, [], 'no poll is started while the page is hidden');
 });
 

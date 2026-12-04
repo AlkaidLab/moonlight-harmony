@@ -262,17 +262,30 @@ test('backup import restores files and shortcuts when appearance reads fail afte
     async put(key, value) { shortcuts[key] = value; },
     async flush() { shortcutFlushed = true; }
   };
+  const restored = [];
   const { SettingsBackupService } = loadArkTsModule('entry/src/main/ets/service/SettingsBackupService.ets', {
     PreferencesUtil: prefsUtil,
     AppearanceSettingsWriter: ProductionWriter,
     OVERLAY_PADDING_KEY, OVERLAY_FONT_SIZE_KEY,
     preferences: { getPreferences: async () => shortcutPrefs },
+    ComputerManager: {
+      getInstance: () => ({
+        getUsbTetherMonitor: () => ({
+          async restoreSubnets(storedValue) {
+            restored.push(storedValue);
+            await prefs.put('settings_usb_tether_subnets', storedValue);
+          }
+        })
+      })
+    },
+    SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
     Logger: { info() {}, warn() {}, error() {} }
   }, ['SettingsBackupService']);
   SettingsBackupService.writeFileText = (path, content) => files.push([path, content]);
   const backup = { version: 2, settings: { flag: true }, clientCert: 'cert', clientKey: 'key',
     uniqueId: 'id', shortcutConfig: { shortcut: 'Ctrl+A' } };
   assert.equal(await SettingsBackupService.importAll(JSON.stringify(backup)), 1);
+  assert.deepEqual(restored, [''], 'a backup without USB subnets still restores them, as empty, through the monitor');
   assert.deepEqual(files, [['/files/client_cert.pem', 'cert'], ['/files/client_key.pem', 'key'],
     ['/files/unique_id.txt', 'id']]);
   assert.deepEqual(shortcuts, { shortcut: 'Ctrl+A' });

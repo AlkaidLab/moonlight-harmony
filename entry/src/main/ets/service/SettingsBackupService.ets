@@ -29,6 +29,7 @@ import { promptAction } from '@kit.ArkUI';
 import { CryptoService } from './CryptoService';
 import { NvHttp } from './streaming/NvHttp';
 import { ComputerManager } from './ComputerManager';
+import { SettingsKeys } from './SettingsService';
 import { ToastQueue } from '../utils/ToastQueue';
 import { StringUtil } from '../utils/StringUtil';
 import { Logger } from '../common/Logger';
@@ -206,14 +207,23 @@ export class SettingsBackupService {
         }
       
         const settingKeys = Object.keys(backup.settings);
+        let usbSubnets: string | null = null;
         for (let i = 0; i < settingKeys.length; i++) {
           const key = settingKeys[i];
           const value = backup.settings[key];
           if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+            if (key === SettingsKeys.USB_TETHER_SUBNETS) {
+              // USB 网段不在这里写：它在 UsbTetherMonitor 里有写入队列，恢复值要排在在途的网段保存之后
+              usbSubnets = typeof value === 'string' ? value : '';
+              count++;
+              continue;
+            }
             await prefs.put(key, value);
             count++;
           }
         }
+        // 备份里没有这一项时也要走一遍：清空之后，在途的网段保存会把它写回来
+        await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets(usbSubnets ?? '');
 
         await prefs.flush();
       }, appearance);
@@ -522,8 +532,8 @@ export class SettingsBackupService {
       const mgr = ComputerManager.getInstance();
       await mgr.reloadFromPersistence();
 
-      // 3. USB 共享网络的自定义网段由 UsbTetherMonitor 缓存在内存，重读并重新探测链路
-      await mgr.getUsbTetherMonitor().reloadExtraSubnets();
+      // USB 共享网络的自定义网段不用在这里重读：importAll 经 UsbTetherMonitor.restoreSubnets 写入，
+      // 写入后它已经按存储里的新值重读并重新探测链路
 
       Logger.info('SettingsBackupService', `${TAG} 内存状态已重新加载`);
     } catch (e) {
