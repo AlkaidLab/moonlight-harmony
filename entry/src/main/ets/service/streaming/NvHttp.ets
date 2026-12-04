@@ -740,7 +740,13 @@ export class NvHttp {
       // 被 session.close() 级联取消的 in-flight 请求（并发超时场景常见）
       lower.includes('canceled') ||
       lower.includes('cancelled') ||
-      lower.includes('1007900003');
+      lower.includes('1007900003') ||
+      // rcp 超时错误码（1007900000 + curl 28）
+      lower.includes('1007900028') ||
+      // DNS 解析失败。rcp 抛给 JS 的 message 是 curl_easy_strerror 的原话
+      // （Couldn't resolve host name），不带数字码；另一种是 curl error buffer 的措辞
+      lower.includes('could not resolve host') ||
+      lower.includes("couldn't resolve host");
   }
 
   /**

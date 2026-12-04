@@ -89,6 +89,7 @@ const TRANSIENT_CASES: ClassifierCase[] = [
   { msg: 'Connection refused', expected: true, reason: 'TCP refused 是连接级瞬时' },
   { msg: 'Network unreachable', expected: true, reason: '网络层不可达' },
   { msg: 'Could not resolve host: example.com', expected: true, reason: 'DNS 失败' },
+  { msg: "Couldn't resolve host name", expected: true, reason: 'DNS 失败：rcp 实际抛出的措辞（1007900006）' },
   { msg: 'getaddrinfo ENOTFOUND', expected: true, reason: 'DNS 失败变体' },
   { msg: 'connect failed', expected: true, reason: 'rcp connect 失败' },
   { msg: 'Connection reset by peer', expected: true, reason: 'TCP RST 应走 retry 自愈' },
