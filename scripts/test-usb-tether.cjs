@@ -521,6 +521,34 @@ test('a restore that starts while a save is still writing lands after it, wins, 
   assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'], 'the monitor ends on the restored list');
 });
 
+test('a save that is still waiting for its first read does not land on top of a restore called after it', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  const read = f.rawPrefs.get;
+  let slow = true;
+  const slowRead = deferred();
+  f.rawPrefs.get = async (key, fallback) => {
+    if (slow) {
+      slow = false;
+      return slowRead.promise; // 监视器的首次读取迟迟不回来
+    }
+    return read(key, fallback);
+  };
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 设置页保存：卡在首次读取上
+  await settle();
+  let restored = false;
+  const restoring = f.monitor.restoreSubnets('["10.3.0.0/24"]').then(() => { restored = true; }); // 这时导入备份
+  await settle();
+  assert.equal(restored, false, 'the restore queues behind the save that was called first');
+  assert.equal(f.prefs.has(KEY), false);
+
+  slowRead.resolve('[]'); // 首次读取这时才回来
+  const reported = await Promise.all([saving, restoring]).then(([saved]) => saved);
+  assert.equal(f.prefs.get(KEY), '["10.3.0.0/24"]', 'the save that predates the restore does not land on top of it');
+  assert.deepEqual([...reported], ['10.3.0.0/24'], 'the save reports the list the restore put in effect');
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24']);
+});
+
 test('a backup import lets a save that is still writing land first, then writes the USB subnets through the monitor', async () => {
   const f = await fixture();
   const KEY = 'settings_usb_tether_subnets';

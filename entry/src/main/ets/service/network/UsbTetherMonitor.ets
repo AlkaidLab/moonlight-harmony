@@ -142,8 +142,6 @@ export class UsbTetherMonitor {
    * 返回存储里现在生效的列表。
    */
   async setExtraSubnets(subnets: string[]): Promise<string[]> {
-    // 可能还有一次首次读取没回来：等它结束，免得它和下面的写入交错
-    await this.loadExtraSubnets();
     const next: string[] = [];
     for (const subnet of subnets) {
       const normalized = normalizeUsbSubnet(subnet);
@@ -151,12 +149,19 @@ export class UsbTetherMonitor {
         next.push(normalized);
       }
     }
+    // 调用时就记下代次、排进写入队列。等首次读取可能要一会儿，那段时间里到来的恢复
+    //（导入备份、还原默认设置）因此排在这一笔之后，恢复值最后落盘；等完了才登记的话，
+    // 恢复早已完成，这一笔会带着恢复后的代次落到恢复值之上
     const generation = this.extraSubnetsGeneration;
     const prev = this.extraSubnetsSaveFlight ?? Promise.resolve();
-    this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(():
-      Promise<void> => PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next)));
+    const writing = prev.catch((): void => { }).then(async (): Promise<void> => {
+      // 可能还有一次首次读取没回来：等它结束，免得它和下面的写入交错
+      await this.loadExtraSubnets();
+      await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next));
+    });
+    this.extraSubnetsSaveFlight = writing;
     try {
-      await this.extraSubnetsSaveFlight;
+      await writing;
     } catch (err) {
       // 存储里现在是哪个值并不确定（put 成功、flush 失败时偏好缓存里已是新值）：
       // 内存里的列表不再当作已加载，下一次探测重新读取
