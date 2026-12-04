@@ -135,6 +135,8 @@ export class ComputerManager {
   private usbLinkEpoch: number = 0;
   /** 主机表正在被整表替换（导入备份）：换表完成前不保存，见 withHostTableReplaced */
   private hostTableReplacing: boolean = false;
+  /** 进行中的整表替换（连同排在它后面的）：重叠的导入按开始先后依次执行 */
+  private hostTableReplaceFlight: Promise<void> | null = null;
   /** 离线轮询计数：连续失败次数，达到 INITIAL_POLL_TRIES/OFFLINE_POLL_TRIES 阈值后才标 OFFLINE */
   private offlineCount: Map<string, number> = new Map();
 
@@ -306,7 +308,8 @@ export class ComputerManager {
   }
 
   /**
-   * 尝试通过 mDNS 地址验证电脑在线，失败则回退到全地址轮询
+   * 尝试通过 mDNS 地址验证电脑在线，失败则回退到全地址轮询。
+   * 验证请求在途时 USB 上线（全地址竞速随之启用）的话，返回的单地址结果同样不直接写入。
    */
   private async verifyOrPollComputer(computer: ComputerInfo, address: string): Promise<void> {
     if (this.isUsbRaceActive(computer)) {
@@ -319,6 +322,12 @@ export class ComputerManager {
 
       // 网络请求返回时条目可能已被用户删除；成功路径不能把它重新插入。
       if (this.computers.get(computer.uuid) !== computer) {
+        return;
+      }
+      // 发请求时 USB 还离线，返回时已经上线：单地址结果会把活动地址写回 Wi-Fi，
+      // 与发请求时就在线一样改走全地址竞速
+      if (this.isUsbRaceActive(computer)) {
+        await this.pollComputer(computer);
         return;
       }
       const target = this.resolveComputerIdentity(computer, serverInfo.uniqueId, 'mDNS 验证');
@@ -869,6 +878,7 @@ export class ComputerManager {
    * 这样网络抖动 / Sunshine 重启时 PC 不会立刻闪到"离线"。
    */
   async refreshAllComputers(): Promise<void> {
+    const raceEpoch = this.usbLinkEpoch;
     try {
       await Promise.all(
         Array.from(this.computers.values()).map(async (computer) => {
@@ -877,7 +887,7 @@ export class ComputerManager {
           } catch (err) {
             // pollComputer 内部已处理网络错误；意外异常仍按一次失败计数
             Logger.warn('ComputerManager', `ComputerManager: ${computer.name} 轮询异常:`, err);
-            this.handlePollFailure(computer);
+            this.handlePollFailure(computer, raceEpoch);
           }
           this.notifyListChanged();
         })
@@ -889,7 +899,7 @@ export class ComputerManager {
       // 走 handlePollFailure 走阈值，避免绕过 INITIAL_POLL_TRIES 让所有 UNKNOWN 闪 OFFLINE
       this.computers.forEach(computer => {
         if (computer.state === ComputerState.UNKNOWN) {
-          this.handlePollFailure(computer);
+          this.handlePollFailure(computer, raceEpoch);
         }
       });
       this.notifyListChanged();
@@ -1139,7 +1149,18 @@ export class ComputerManager {
       const found: IdentifiedUsbHost[] = [];
       for (const hit of hits) {
         const computer = await this.identifyUsbHost(hit);
-        if (computer) {
+        if (!computer) {
+          continue;
+        }
+        // 同一台主机在多个地址上应答时取先扫到的那个（命中按地址顺序返回），不计成两台
+        let alreadyFound = false;
+        for (const host of found) {
+          if (host.uuid === computer.uuid) {
+            alreadyFound = true;
+            break;
+          }
+        }
+        if (!alreadyFound) {
           found.push({ uuid: computer.uuid, address: hit });
         }
       }
@@ -1169,10 +1190,13 @@ export class ComputerManager {
     } catch (err) {
       Logger.warn('ComputerManager', 'ComputerManager: USB 主机发现失败', err);
     }
+    // 发现期间（含等保存落盘的那段时间）链路可能已断开。断开前认出并写入的地址保留；
+    // 返回值如实反映当前链路，刷新提示才不会说「USB 链路上发现了 N 台」
+    const linkOnline = this.usbTetherMonitor.getLinkState().online;
     // 发现期间链路可能已断开；仍在线才重新轮询，让 USB 地址参与竞速并胜出
     this.startPostDiscoveryPoll();
     this.updateUsbRecheck();
-    return { linkOnline: true, matched: matched };
+    return { linkOnline: linkOnline, matched: linkOnline ? matched : 0 };
   }
 
   /** 发现结束后立即全量轮询，让刚记录的 USB 地址参与竞速并胜出；链路已断开或已离开列表页时不轮询 */
@@ -1192,8 +1216,9 @@ export class ComputerManager {
   /** 向候选地址请求 serverinfo，返回 UUID 匹配的已保存主机；不是 Sunshine 或未保存的主机返回 undefined */
   private async identifyUsbHost(address: string): Promise<ComputerInfo | undefined> {
     try {
-      // 不带客户端证书 → 走 HTTP；发现只需要主机 UUID，不需要配对状态
-      const nvHttp = new NvHttp(address, null);
+      // 不带客户端证书 → 走 HTTP；发现只需要主机 UUID，不需要配对状态。
+      // context 照常传入：不带它时读不到 unique_id.txt，会把随机生成的 ID 写进静态缓存，本次运行一直用它
+      const nvHttp = new NvHttp(address, null, this.context || undefined);
       const serverInfo = await nvHttp.getServerInfo(false);
       if (!serverInfo.uniqueId) {
         return undefined;
@@ -1265,18 +1290,30 @@ export class ComputerManager {
       return true;
     }
 
-    this.handlePollFailure(computer);
+    this.handlePollFailure(computer, raceEpoch);
     return false;
   }
 
   /**
-   * 处理一次轮询失败：累计失败次数，达到阈值后才标 OFFLINE
+   * 处理一次轮询失败：累计失败次数，达到阈值后才标 OFFLINE。
+   * 与成功结果同一条规则：条目已被删除或替换、或竞速开始之后链路发生过边沿的失败不算数，
+   * 离线只由同一条链路状态下的连续失败累计出来。
    */
-  private handlePollFailure(computer: ComputerInfo): void {
+  private handlePollFailure(computer: ComputerInfo, raceEpoch: number): void {
     // 避免在轮询 in-flight 期间 PC 被 removeComputer 删掉后，这里又把计数写回 offlineCount
     // （孤儿条目会一直留到下次 startPolling 才被清理）
     if (!this.computers.has(computer.uuid)) {
       this.offlineCount.delete(computer.uuid);
+      return;
+    }
+    // 导入备份整表替换后，同一 UUID 是另一个对象：这次失败不属于现在的条目，计数也不动它的
+    if (this.computers.get(computer.uuid) !== computer) {
+      return;
+    }
+    // 边沿本身已经触发了新一轮轮询，以那一轮的失败为准；边沿之前发出的请求回来得晚，
+    // 计进去会让主机在同一个链路状态下只失败两次就被标成离线
+    if (raceEpoch !== this.usbLinkEpoch) {
+      Logger.info('ComputerManager', `ComputerManager: ${computer.name} 的轮询失败来自链路变化之前，不计入离线判定`);
       return;
     }
     const next = (this.offlineCount.get(computer.uuid) ?? 0) + 1;
@@ -1732,8 +1769,18 @@ export class ComputerManager {
    * 盖掉刚导入的那份），再执行 callback：期间保存主机表一律跳过——内存里还是旧表（轮询结果、
    * USB 发现、mDNS 发现到的主机都写在它上面），保存会把它写回去。换表之后的第一次改动照常保存。
    * callback 失败时同样结束，之后照常保存。
+   *
+   * 重叠的换表（上一次导入还没结束又发起一次）按开始先后依次执行：并发的话，先结束的那次会让保存恢复，
+   * 把它留在内存里的主机表写回存储，盖掉后一次导入刚写入的那份。
    */
   async withHostTableReplaced<T>(callback: () => Promise<T>): Promise<T> {
+    const prev = this.hostTableReplaceFlight ?? Promise.resolve();
+    const run = prev.then((): Promise<T> => this.replaceHostTable(callback));
+    this.hostTableReplaceFlight = run.then((): void => { }, (): void => { });
+    return run;
+  }
+
+  private async replaceHostTable<T>(callback: () => Promise<T>): Promise<T> {
     this.hostTableReplacing = true;
     try {
       await (this.saveFlight ?? Promise.resolve()).catch((): void => { });

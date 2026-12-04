@@ -184,6 +184,9 @@ export class SettingsBackupService {
       
       let count = 0;
       await AppearanceSettingsWriter.getInstance().replacePreferences(async (): Promise<void> => {
+        // 清空之前先让在途的 USB 网段保存落盘：它否则会落在清空之后，把导入前的网段写回来
+        await ComputerManager.getInstance().getUsbTetherMonitor().waitUntilSubnetsSaved();
+
         // 保留内部 key 的值
         const preserved: Record<string, string | number | boolean> = {};
         for (const key of INTERNAL_KEYS) {

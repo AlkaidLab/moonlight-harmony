@@ -200,6 +200,14 @@ export class UsbTetherMonitor {
   }
 
   /**
+   * 等已经在写入的网段保存落盘。整份偏好即将被清空或替换（还原默认设置、导入备份）之前调用：
+   * 那次保存否则会落在清空之后，把自定义网段写回来。没有在途保存时立即返回。
+   */
+  async waitUntilSubnetsSaved(): Promise<void> {
+    await (this.extraSubnetsSaveFlight ?? Promise.resolve()).catch((): void => { });
+  }
+
+  /**
    * 探测链路，状态变化时发出回调。
    * 探测进行中再次调用会排到其后：调用方 await 到的一定是开始于本次调用之后的探测结果
    *（多处要在探测返回后立即按链路状态行事）；期间的多次调用合并为一次补测。
@@ -227,6 +235,11 @@ export class UsbTetherMonitor {
   /** 探测一轮：逐个把候选网段的网关地址 bind 一次，结果写入链路状态 */
   private async probeOnce(): Promise<void> {
     try {
+      // 候选列表属于读到它的那一份配置。等待读取、以及 bind 期间配置被换掉（设置页保存、导入备份、
+      // 还原默认设置）的话，这一轮是按旧网段探测的，结果不发布，交给排在后面的补测按新配置重新探测。
+      // 代次要在等读取之前记下：等读取的那一小段里配置也可能被换掉（列表被清空，只剩内置网段可探），
+      // 记晚了这一轮会带着新代次发布只凭内置网段得出的离线状态
+      const generation = this.extraSubnetsGeneration;
       // 自定义网段还没读成功时候选是不完整的：只凭内置网段探测，会把自定义网段上的链路
       // 误判成离线。这一轮不更新链路状态，沿用上一次的结果，下一次探测重试读取
       if (!(await this.loadExtraSubnets())) {
@@ -235,9 +248,6 @@ export class UsbTetherMonitor {
         return;
       }
       this.cancelConfigRetry();
-      // 候选列表属于读到它的那一份配置。bind 期间配置被换掉（设置页保存、导入备份、还原默认设置）的话，
-      // 这一轮是按旧网段探测的，结果不发布，交给排在后面的补测按新配置重新探测
-      const generation = this.extraSubnetsGeneration;
       let onlineSubnet = '';
       for (const subnet of this.getCandidates()) {
         if (await UsbTetherMonitor.canBindGateway(subnet)) {

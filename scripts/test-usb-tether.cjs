@@ -135,9 +135,14 @@ async function fixture() {
     return info;
   }
   // 发现用构造函数创建（kind=identify），轮询与 mDNS 验证用 fromAddress 创建（kind=poll）：
-  // 两者看到的网络可以不同
+  // 两者看到的网络可以不同；httpClients 记下每个实例拿到的服务器证书与 context
+  const httpClients = [];
   class NvHttp {
-    constructor(address) { this.address = address; this.kind = 'identify'; }
+    constructor(address, serverCert, context) {
+      this.address = address;
+      this.kind = 'identify';
+      httpClients.push({ address, serverCert, context, kind: 'identify', client: this });
+    }
     static fromAddress(address) { return Object.assign(new NvHttp(address), { kind: 'poll' }); }
     getServerInfo() {
       const polling = this.kind === 'poll';
@@ -191,6 +196,7 @@ async function fixture() {
   }
   return {
     held, polls, identify, pollRequests, identifyRequests, bindGates, prefs, rawPrefs, saved, clock, model, policy,
+    httpClients,
     monitor: manager.usbTetherMonitor, UsbHostScanner, manager, addComputer, newComputer, persistence, PreferencesUtil,
     notified: () => notified,
     host: () => manager.computers.get('A'),
@@ -515,7 +521,7 @@ test('a restore that starts while a save is still writing lands after it, wins, 
   assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'], 'the monitor ends on the restored list');
 });
 
-test('a backup import writes the USB subnets through the monitor queue, behind a save that is still writing', async () => {
+test('a backup import lets a save that is still writing land first, then writes the USB subnets through the monitor', async () => {
   const f = await fixture();
   const KEY = 'settings_usb_tether_subnets';
   const write = f.rawPrefs.put;
@@ -543,12 +549,15 @@ test('a backup import writes the USB subnets through the monitor queue, behind a
   const backup = { version: 2, settings: { flag: true, [KEY]: '["10.3.0.0/24"]' } };
   const importing = SettingsBackupService.importAll(JSON.stringify(backup));
   await settle();
+  assert.equal(f.prefs.has('flag'), false, 'the import replaces nothing before the save has landed');
+  assert.equal(f.prefs.has(KEY), false);
   writing.resolve();
   const [count, reported] = await Promise.all([importing, saving]);
   assert.equal(count, 2);
+  assert.deepEqual([...reported], ['10.2.0.0/24'],
+    'the save had already landed when the import replaced the preferences, so it reports the list it wrote');
   assert.equal(f.prefs.get(KEY), '["10.3.0.0/24"]', 'the imported list is what stays in storage');
-  assert.deepEqual([...reported], ['10.3.0.0/24'], 'the settings page is told the list that is in effect');
-  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24']);
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'], 'the monitor ends on the imported list');
 });
 
 test('a restore write that fails rejects instead of leaving the old list in effect', async () => {
@@ -563,6 +572,58 @@ test('a restore write that fails rejects instead of leaving the old list in effe
   f.rawPrefs.put = write;
   await f.monitor.restoreSubnets('["10.2.0.0/24"]');
   assert.deepEqual([...f.monitor.getCandidates()], ['10.2.0.0/24', USB_SUBNET]);
+});
+
+test('waitUntilSubnetsSaved returns only once the save that is still writing has landed', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  const write = f.rawPrefs.put;
+  const writing = deferred();
+  let delayed = true;
+  f.rawPrefs.put = async (key, value) => {
+    if (key === KEY && delayed) {
+      delayed = false;
+      await writing.promise; // 设置页的这一笔保存卡在写入上
+    }
+    await write(key, value);
+  };
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']);
+  await settle();
+  let drained = false;
+  const draining = f.monitor.waitUntilSubnetsSaved().then(() => { drained = true; });
+  await settle();
+  assert.equal(drained, false, 'a preference clear that waits for saves must not run before the save has landed');
+  writing.resolve();
+  await Promise.all([saving, draining]);
+  assert.equal(f.prefs.get(KEY), '["10.2.0.0/24"]');
+  await f.monitor.waitUntilSubnetsSaved(); // 没有在途保存时直接返回
+});
+
+test('a config change that lands while a probe is waiting for its subnet read voids that round', async () => {
+  const f = await fixture();
+  f.prefs.set('settings_usb_tether_subnets', '["192.168.77.0/24"]');
+  f.held.add('192.168.77.1'); // 只有自定义网段的网关能 bind，内置网段的不能
+  const events = [];
+  f.monitor.setLinkListener(link => events.push(link.online));
+  await f.monitor.probe();
+  assert.deepEqual(events, [true]);
+
+  // 读取刚返回、探测还没接着往下走的那一小段里，配置被换掉（导入备份 / 还原默认设置）
+  const load = f.monitor.loadExtraSubnets.bind(f.monitor);
+  let restoring = null;
+  f.monitor.loadExtraSubnets = async () => {
+    const loaded = await load();
+    if (!restoring) {
+      restoring = f.monitor.restoreSubnets('["192.168.77.0/24"]');
+    }
+    return loaded;
+  };
+  const probing = f.monitor.probe();
+  await settle();
+  await Promise.all([probing, restoring]);
+  assert.deepEqual(events, [true],
+    'a round left with only the built-in subnet to probe must not publish an offline state');
+  assert.equal(f.monitor.getLinkState().subnet, '192.168.77.0/24');
 });
 
 test('a probe that started before the subnets were replaced does not publish a result', async () => {
@@ -960,6 +1021,47 @@ test('a LAN result from a round that started before a link edge does not displac
   assert.equal(f.host().localAddress, LAN);
 });
 
+test('a failure from a poll that started before a link edge does not count toward the offline threshold', async () => {
+  const f = await usbOnline(await fixture());
+  const host = f.addComputer({ usbAddress: USB, address: USB });
+  const slow = deferred();
+  f.polls.set(USB, 'refuse');
+  f.polls.set(LAN, slow.promise);
+  const stale = f.manager.pollComputer(host); // 边沿之前发出的这一轮：局域网地址迟迟不应答
+  await settle();
+  f.polls.set(LAN, 'refuse');
+
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe(); // 下线边沿：代次加一，并触发新一轮轮询
+  await settle();
+  await settle();
+  await f.manager.pollComputer(host); // 新的链路状态下第二次有效失败
+  assert.equal(f.manager.offlineCount.get('A'), 2);
+
+  slow.resolve(undefined); // 边沿之前那一轮这时才失败
+  assert.equal(await stale, false);
+  assert.equal(f.manager.offlineCount.get('A'), 2, 'a failure that predates the link change is not counted');
+  assert.notEqual(host.state, f.model.ComputerState.OFFLINE, 'the host is not declared offline on two valid failures');
+
+  await f.manager.pollComputer(host); // 同一链路状态下的第三次有效失败
+  assert.equal(host.state, f.model.ComputerState.OFFLINE, 'three failures on the same link state still go offline');
+});
+
+test('a failure for a host object that a backup import has replaced does not touch the new entry', async () => {
+  const f = await usbOnline(await fixture());
+  const old = f.addComputer({ usbAddress: USB, address: USB });
+  const answer = deferred();
+  f.polls.set(LAN, answer.promise);
+  f.polls.set(USB, 'refuse');
+  const polling = f.manager.pollComputer(old); // 请求在途
+  await settle();
+  const replacement = f.newComputer();
+  f.manager.computers.set('A', replacement); // 导入备份：同一 UUID 换成了另一个对象
+  answer.resolve(undefined);
+  await polling;
+  assert.equal(f.manager.offlineCount.has('A'), false, 'the failure belongs to the entry that was replaced');
+});
+
 test('a link edge that arrives while polling is stopped neither starts a new round nor invalidates the one in flight', async () => {
   const f = await usbOnline(await fixture());
   f.addComputer({ usbAddress: USB });
@@ -1111,6 +1213,7 @@ test('a discovery that started before the page was left does not commit after th
   f.stubScan([USB]);
   const answer = deferred();
   f.identify.set(USB, answer.promise);
+  f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]'); // 两个网段都是候选
   f.held.add(USB_GATEWAY);
   await f.monitor.probe(); // 在列表页上线，边沿触发发现
   await settle();
@@ -1120,8 +1223,9 @@ test('a discovery that started before the page was left does not commit after th
   f.manager.stopPolling(); // 用户离开列表页
   f.held.delete(USB_GATEWAY);
   f.held.add('10.1.0.1');
-  f.prefs.set('settings_usb_tether_subnets', '["10.1.0.0/24"]');
   await f.monitor.probe(); // 离开页面后链路换到另一个网段：边沿不递增代次
+  assert.equal(f.monitor.getLinkState().online, true, 'the link is online on the other subnet, not merely offline');
+  assert.equal(f.monitor.getLinkState().subnet, '10.1.0.0/24');
   await settle();
   answer.resolve(serverInfo('A', USB)); // 旧网段的识别这时才回来
   await discovering;
@@ -1155,6 +1259,59 @@ test('a discovery that outlives an offline-online round trip on the same subnet 
     'an address found before the link dropped is not cached as if the link never dropped');
   assert.equal(f.saved.length, 0, 'nothing is saved for that round');
   assert.deepEqual(f.pollRequests, [], 'no poll is started while the page is hidden');
+});
+
+test('a discovery whose link drops while its result is being saved reports the link offline and keeps the save', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.stubScan([USB]);
+  f.identify.set(USB, serverInfo('A', USB));
+  const saving = deferred();
+  const persist = f.persistence.saveComputers;
+  f.persistence.saveComputers = async computers => { await saving.promise; await persist(computers); }; // 保存迟迟不落盘
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 上线边沿触发发现
+  assert.notEqual(f.manager.usbDiscoveryFlight, null, 'the discovery is still waiting for its save');
+  const discovering = f.manager.discoverUsbHosts(); // 并入这一次
+  await settle();
+
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe(); // 等保存的时候链路断了
+  saving.resolve();
+  const result = await discovering;
+  assert.equal(f.host().usbAddress, USB, 'the address found before the link dropped stays cached');
+  assert.deepEqual(f.saved, [1]);
+  assert.equal(result.linkOnline, false, 'the refresh prompt is told the link is no longer online');
+  assert.equal(result.matched, 0);
+});
+
+test('a host that answers on two scan addresses is found once, at the first address scanned', async () => {
+  const f = await usbOnline(await fixture());
+  f.addComputer();
+  const OTHER_USB = '192.168.11.9';
+  f.stubScan([USB, OTHER_USB]); // 命中按地址升序返回
+  f.identify.set(USB, serverInfo('A', USB));
+  f.identify.set(OTHER_USB, serverInfo('A', OTHER_USB)); // 同一台主机在第二个地址上也应答
+  const result = await f.manager.refreshAllComputersWithUsbDiscovery();
+  assert.deepEqual(f.identifyRequests, [USB, OTHER_USB]);
+  assert.equal(result.matched, 1, 'one host answering on two addresses is not reported as two');
+  assert.equal(f.host().usbAddress, USB, 'the first address in scan order is the one kept');
+});
+
+test('USB identification builds its client with the app context and without a server certificate', async () => {
+  const f = await fixture();
+  f.addComputer();
+  f.stubScan([USB]);
+  f.identify.set(USB, serverInfo('A', USB));
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 上线边沿触发发现
+  await settle();
+  const context = f.manager.context;
+  assert.ok(context, 'the manager holds the app context');
+  const identifyClient = f.httpClients.find(entry => entry.kind === 'identify' && entry.address === USB);
+  assert.equal(identifyClient.serverCert, null, 'identification still goes over HTTP');
+  assert.equal(identifyClient.context, context,
+    'without the context the client cannot read unique_id.txt and caches a random id for the rest of the run');
 });
 
 test('a discovery that commits while a backup import is replacing the host table cannot write the old table back', async () => {
@@ -1229,6 +1386,63 @@ test('the import waits for a host table save that started before it', async () =
   await saving;
   await importing;
   assert.equal(imported, true);
+});
+
+test('overlapping host table replacements run one after the other, so the second import is not overwritten', async () => {
+  const f = await fixture();
+  let stored = ['initial'];
+  const order = [];
+  f.persistence.saveComputers = async computers => {
+    stored = Array.from(computers.keys());
+    order.push('save');
+  };
+  f.persistence.loadComputers = async () => new Map(stored.map(uuid => [uuid, f.newComputer({ uuid })]));
+  const firstRelease = deferred();
+  const secondRelease = deferred();
+  const first = f.manager.withHostTableReplaced(async () => {
+    order.push('first start');
+    stored = ['A']; // 第一次导入写入存储
+    await f.manager.reloadFromPersistence();
+    await firstRelease.promise; // 它的换表还没结束
+    return 1;
+  });
+  await settle();
+  const second = f.manager.withHostTableReplaced(async () => {
+    order.push('second start');
+    stored = ['B']; // 第二次导入写入存储
+    await secondRelease.promise; // 还没重新加载到内存
+    await f.manager.reloadFromPersistence();
+    return 2;
+  });
+  await settle();
+  assert.deepEqual(order, ['first start'], 'the second replacement does not start while the first is still running');
+
+  await f.manager.saveComputers(); // 第一次导入进行期间
+  assert.deepEqual(stored, ['A']);
+  firstRelease.resolve();
+  await first;
+  await settle(); // 第二次导入开始：已写入存储，还没重新加载
+  assert.deepEqual(order, ['first start', 'second start']);
+  assert.deepEqual(stored, ['B']);
+  await f.manager.saveComputers(); // 第二次导入进行期间：第一次已经结束，保存仍然跳过
+  assert.deepEqual(stored, ['B'], 'the table the first import left in memory is not written over the second');
+  assert.deepEqual(order, ['first start', 'second start']);
+
+  secondRelease.resolve();
+  assert.equal(await second, 2);
+  assert.deepEqual([...f.manager.computers.keys()], ['B']);
+  await f.manager.saveComputers();
+  assert.deepEqual(order, ['first start', 'second start', 'save'], 'saves resume once all replacements are done');
+  assert.deepEqual(stored, ['B']);
+});
+
+test('a failed host table replacement neither blocks the one queued behind it nor poisons the queue', async () => {
+  const f = await fixture();
+  const failing = f.manager.withHostTableReplaced(async () => { throw new Error('import failed'); });
+  const following = f.manager.withHostTableReplaced(async () => 2);
+  await assert.rejects(failing, /import failed/);
+  assert.equal(await following, 2);
+  assert.equal(await f.manager.withHostTableReplaced(async () => 3), 3, 'the queue keeps working afterwards');
 });
 
 test('a backup restore in the middle of USB discovery keeps the addresses identified before it', async () => {
@@ -1415,6 +1629,32 @@ test('mDNS re-discovery does not displace the USB active address', async () => {
   await offline.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 });
   assert.equal(offline.pollRequests.length, 2, 'a failed quick verification still falls back to a full poll');
   assert.equal(offline.manager.offlineCount.get('A'), 1);
+});
+
+test('an mDNS verification that left while USB was offline does not write Wi-Fi back once USB is online', async () => {
+  const f = await fixture(); // 链路离线
+  f.stubScan([USB]);
+  f.identify.set(USB, serverInfo('A', USB));
+  f.addComputer({ usbAddress: USB, address: LAN });
+  const answer = deferred();
+  f.polls.set(LAN, answer.promise);
+  const verifying = f.manager.handleDiscoveredComputer({ name: 'PC-A', address: LAN, port: 47989 }); // Wi-Fi 单地址验证
+  await settle();
+  assert.deepEqual(f.pollRequests, [LAN]);
+
+  f.polls.set(USB, serverInfo('A', USB));
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 验证还在途时 USB 上线，随后的轮询由 USB 胜出
+  await settle();
+  await settle();
+  await settle();
+  assert.equal(f.host().address, USB);
+
+  answer.resolve(serverInfo('A', LAN)); // 迟到的验证应答
+  await verifying;
+  await settle();
+  assert.equal(f.host().address, USB,
+    'a single-address answer that left before USB came online does not move the active address back to Wi-Fi');
 });
 
 test('discovery is skipped without saved hosts and survives a failing scan', async () => {

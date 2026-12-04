@@ -3698,9 +3698,11 @@ struct SettingsPageV2 {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
             this.appearanceSettingsReady = false;
             const appearance: OverlayAppearanceValues = { padding: 12, fontSize: 12 };
+            // 清空之前先让在途的 USB 网段保存落盘：它否则会落在清空之后，把自定义网段写回来
+            await ComputerManager.getInstance().getUsbTetherMonitor().waitUntilSubnetsSaved();
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> => PreferencesUtil.clear(context),
               appearance);
-            // 清空存储后经 UsbTetherMonitor 写回空值并重读：在途的网段保存排在它之前落盘，盖不掉还原结果
+            // 清空存储后经 UsbTetherMonitor 写回空值并重读
             await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets('');
             this.loadSettings();
             this.showToast('已还原默认设置');
