@@ -244,6 +244,12 @@ export class HttpClient {
    * timeout 杀掉时 rcp 池能自动重建，没必要丢弃整个 session；
    * 真正 session 级 TLS 损坏的 reset 会带 handshake/1007900035 关键词，
    * HTTP/2 协议层崩溃由 1007900016 单独覆盖。
+   *
+   * rcp 抛出的 message 是 curl_easy_strerror 的原话，不带数字码（数字码只在
+   * err.code，这里只拿得到 message），所以数字码规则命不中，要按原话再认一遍。
+   * 单条连接被掐断的原话（Server returned nothing、Failed sending data、
+   * Failure when receiving data）按上面的理由仍不 invalidate；证书校验失败
+   * （SSL peer certificate…）也不 invalidate：session 配置没变，换了也一样。
    */
   private static isConnectionError(msg: string): boolean {
     if (!msg) return false;
@@ -253,7 +259,10 @@ export class HttpClient {
       lower.includes('handshake') ||
       lower.includes('1007900007') || // Couldn't connect
       lower.includes('1007900035') || // SSL connection
-      lower.includes('1007900016');   // HTTP2 framing
+      lower.includes('1007900016') || // HTTP2 framing
+      lower.includes("couldn't connect to server") ||
+      lower.includes('ssl connect error') ||
+      lower.includes('error in the http2 framing layer');
   }
 
   /**

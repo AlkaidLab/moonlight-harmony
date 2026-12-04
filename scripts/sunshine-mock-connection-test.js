@@ -32,6 +32,17 @@ const BANDWIDTH_PROBE_TOTAL_BUDGET_MS = 800;
 const BANDWIDTH_PROBE_LAUNCH_WAIT_MS = 800;
 const METERED_BANDWIDTH_PROBE_MAX_BYTES = 320 * 1024;
 
+// HttpClient decides from the error message alone whether a failed request should
+// retire the pooled RCP session. That check is asserted against the production
+// implementation instead of a copy. Only its two static predicates are called, so the
+// kit bindings are inert placeholders (same approach as test-display-scale.cjs).
+const { HttpClient } = loadArkTsModule('entry/src/main/ets/utils/HttpClient.ets', {
+  rcp: {},
+  StringUtil: {},
+  RcpSessionPool: {},
+  Logger: { debug() {}, info() {}, warn() {}, error() {} }
+}, ['HttpClient']);
+
 function xmlEscape(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -1240,6 +1251,38 @@ async function testRobustRetryAndHardErrors() {
   }
 }
 
+// rcp reports curl_easy_strerror wording without the numeric code, and HttpClient
+// only sees that message when it decides whether to retire the pooled session. Pin
+// both the real strings that must retire the session and the ones that must not.
+async function testSessionRetirementContract() {
+  for (const [message, expected] of [
+    // connect-level: the session may hold stale DNS or a broken TLS state
+    ['Connection refused', true],
+    ['Network unreachable', true],
+    ['SSL handshake failed', true],
+    ['Error code: 1007900007', true],
+    ['Error code: 1007900035', true],
+    ['Error code: 1007900016', true],
+    ["Couldn't connect to server", true],
+    ['SSL connect error', true],
+    ['Error in the HTTP2 framing layer', true],
+    // application errors and certificate verification failures keep the session
+    ['HTTP 401', false],
+    ['HTTP 500', false],
+    ['SSL peer certificate or SSH remote key was not OK', false],
+    ['Problem with the SSL CA cert (path? access rights?)', false],
+    // a single dead TCP connection is rebuilt by the rcp pool
+    ['Server returned nothing (no headers, no data)', false],
+    ['Failed sending data to the peer', false],
+    ['Failure when receiving data from the peer', false],
+    ['', false]
+  ]) {
+    assert.strictEqual(HttpClient.isConnectionError(message), expected, message);
+  }
+  assert.strictEqual(HttpClient.isTimeoutError('Timeout was reached'), true);
+  assert.strictEqual(HttpClient.isTimeoutError(''), false);
+}
+
 async function testPairingOrderFailure() {
   const mock = await new FoundationSunshineMock().start();
   try {
@@ -1833,6 +1876,7 @@ async function main() {
     ['pairing phase model', testPairingPhaseModel],
     ['custom-port HTTPS fallback', testCustomPortHttpsFallback],
     ['robust retry and hard errors', testRobustRetryAndHardErrors],
+    ['session retirement contract', testSessionRetirementContract],
     ['pairing order failure', testPairingOrderFailure],
     ['ComputerManager merge model', testComputerManagerMergeModel],
     ['poll race prefers LAN', testPollRacePrefersLan],
