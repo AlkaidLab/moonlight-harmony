@@ -72,6 +72,7 @@ scripts/*
 !scripts/gen-changelog.js
 !scripts/release.js
 !scripts/sunshine-mock-connection-test.js
+!scripts/test-network-self-check.cjs
 !scripts/archive-native-symbols.js
 !scripts/check-repository.js
 !scripts/check-open-source-licenses.js
