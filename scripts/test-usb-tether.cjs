@@ -601,8 +601,8 @@ test('a backup import lets a save that is still writing land first, then writes 
   writing.resolve();
   const [count, reported] = await Promise.all([importing, saving]);
   assert.equal(count, 2);
-  assert.deepEqual([...reported], ['10.2.0.0/24'],
-    'the save had already landed when the import replaced the preferences, so it reports the list it wrote');
+  assert.deepEqual([...reported], ['10.3.0.0/24'],
+    'the save is taken over by the import that was called after it and reports the imported list');
   assert.equal(f.prefs.get(KEY), '["10.3.0.0/24"]', 'the imported list is what stays in storage');
   assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.3.0.0/24'], 'the monitor ends on the imported list');
 });
@@ -665,10 +665,70 @@ test('a backup without USB subnets lets a save that is still writing land first,
   writing.resolve();
   const [count, reported] = await Promise.all([importing, saving]);
   assert.equal(count, 1);
-  assert.deepEqual([...reported], ['10.2.0.0/24'],
-    'the save had already landed when the preferences were cleared, so it reports the list it wrote');
+  assert.deepEqual([...reported], [],
+    'the save is taken over by the import that was called after it and reports the default list');
   assert.equal(f.prefs.has(KEY), false, 'the list saved before the import is gone with the rest of the old settings');
   assert.deepEqual([...f.monitor.getCandidates()], [USB_SUBNET], 'and the monitor does not keep using it');
+});
+
+test('a subnet save submitted while the preferences are being cleared lands after the clear and stays in effect', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  f.prefs.set(KEY, '["10.1.0.0/24"]');
+  await f.monitor.probe();
+  const clearGate = deferred();
+  const clear = f.rawPrefs.clear;
+  let gated = true;
+  f.rawPrefs.clear = async () => {
+    if (gated) {
+      gated = false;
+      await clearGate.promise; // 清空还没完成，还原默认设置正在进行
+    }
+    await clear();
+  };
+  const resetting = f.monitor.withSubnetsReplaced(async () => { // 还原默认设置
+    await f.rawPrefs.clear();
+  }, '');
+  await settle();
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 这时设置页又保存了一次网段
+  await settle();
+  assert.equal(f.prefs.get(KEY), '["10.1.0.0/24"]', 'the save waits: it lands neither before the clear nor behind its back');
+  clearGate.resolve();
+  const reported = await Promise.all([resetting, saving]).then(([, saved]) => saved);
+  assert.equal(f.prefs.get(KEY), '["10.2.0.0/24"]', 'the save submitted during the reset is what stays in storage');
+  assert.deepEqual([...reported], ['10.2.0.0/24'], 'the save reports the list that is in effect');
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.2.0.0/24'], 'the monitor ends on the list that is in effect');
+});
+
+test('a backup import holds the subnet queue while it replaces the preferences, so a save submitted meanwhile lands after it', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  f.prefs.set(KEY, '["10.1.0.0/24"]');
+  await f.monitor.probe();
+  const { importAll } = loadBackupService(f);
+  const clearGate = deferred();
+  const clear = f.rawPrefs.clear;
+  let gated = true;
+  f.rawPrefs.clear = async () => {
+    if (gated) {
+      gated = false;
+      await clearGate.promise; // 导入进行到一半：偏好正在清空
+    }
+    await clear();
+  };
+  const importing = importAll(JSON.stringify({ version: 2, settings: { flag: true } })); // 旧备份里没有网段
+  await settle();
+  assert.equal(f.prefs.has('flag'), false, 'the import is still replacing the preferences');
+  const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 这时设置页又保存了一次网段
+  await settle();
+  assert.equal(f.prefs.get(KEY), '["10.1.0.0/24"]', 'the save waits behind the import instead of landing behind its clear');
+  clearGate.resolve();
+  const [count, reported] = await Promise.all([importing, saving]);
+  assert.equal(count, 1);
+  assert.equal(f.prefs.get('flag'), true);
+  assert.equal(f.prefs.get(KEY), '["10.2.0.0/24"]', 'the save submitted during the import is what stays in storage');
+  assert.deepEqual([...reported], ['10.2.0.0/24']);
+  assert.deepEqual([...f.monitor.getExtraSubnets()], ['10.2.0.0/24']);
 });
 
 test('a restore write that fails rejects instead of leaving the old list in effect', async () => {
@@ -763,7 +823,7 @@ test('a probe still running when the restore value lands publishes nothing from 
   assert.deepEqual(published, [RESTORED_SUBNET], 'only the link on the restored subnet is ever reported');
 });
 
-test('waitUntilSubnetsSaved returns only once the save that is still writing has landed', async () => {
+test('withSubnetsReplaced runs the preference clear only after the save that is still writing has landed', async () => {
   const f = await fixture();
   const KEY = 'settings_usb_tether_subnets';
   const write = f.rawPrefs.put;
@@ -778,14 +838,20 @@ test('waitUntilSubnetsSaved returns only once the save that is still writing has
   };
   const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']);
   await settle();
-  let drained = false;
-  const draining = f.monitor.waitUntilSubnetsSaved().then(() => { drained = true; });
+  let cleared = false;
+  const resetting = f.monitor.withSubnetsReplaced(async () => {
+    cleared = true;
+    await f.rawPrefs.clear();
+  }, '');
   await settle();
-  assert.equal(drained, false, 'a preference clear that waits for saves must not run before the save has landed');
+  assert.equal(cleared, false, 'the clear waits for the save that is still writing');
   writing.resolve();
-  await Promise.all([saving, draining]);
-  assert.equal(f.prefs.get(KEY), '["10.2.0.0/24"]');
-  await f.monitor.waitUntilSubnetsSaved(); // 没有在途保存时直接返回
+  await Promise.all([saving, resetting]);
+  assert.equal(f.prefs.has(KEY), false, 'the list saved before the clear is gone with the rest of the old settings');
+  assert.deepEqual([...f.monitor.getExtraSubnets()], []);
+  let clearedNow = false;
+  await f.monitor.withSubnetsReplaced(async () => { clearedNow = true; }, ''); // 没有在途保存时立刻执行
+  assert.equal(clearedNow, true);
 });
 
 test('resetting the settings waits for a save that is still waiting for its first read', async () => {
@@ -804,17 +870,15 @@ test('resetting the settings waits for a save that is still waiting for its firs
   const saving = f.monitor.setExtraSubnets(['10.2.0.0/24']); // 设置页保存：卡在首次读取上，还没写入
   await settle();
   let cleared = false;
-  const resetting = (async () => {
-    await f.monitor.waitUntilSubnetsSaved(); // 还原默认设置：清空偏好之前先等保存落盘
-    cleared = true;
+  const resetting = f.monitor.withSubnetsReplaced(async () => {
+    cleared = true; // 还原默认设置：清空排在写入队列里，等在途的保存落盘
     await f.rawPrefs.clear();
-    await f.monitor.restoreSubnets('');
-  })();
+  }, '');
   await settle();
   assert.equal(cleared, false, 'the preferences are not cleared while a save has not even finished its first read');
   slowRead.resolve('[]'); // 首次读取这时才回来
   const reported = await Promise.all([saving, resetting]).then(([saved]) => saved);
-  assert.deepEqual([...reported], ['10.2.0.0/24']);
+  assert.deepEqual([...reported], [], 'the save is taken over by the reset and reports the default list');
   assert.equal(f.prefs.has(KEY), false,
     'the subnets saved before the reset do not come back after it: the cleared preferences stay cleared');
   assert.deepEqual([...f.monitor.getExtraSubnets()], []);
@@ -1402,6 +1466,35 @@ test('adding an address from a custom subnet by hand waits for the stored subnet
   const added = await adding;
   assert.equal(added.usbAddress, CUSTOM, 'the address is recognised as a USB one and cached for the next time');
   assert.equal(added.localAddress, LAN, 'so the LocalIP of a USB-side response does not replace the LAN address');
+});
+
+test('adding a LAN address by hand is refused while the stored subnets cannot be read', async () => {
+  const f = await fixture();
+  const KEY = 'settings_usb_tether_subnets';
+  const CUSTOM = '10.77.0.5';
+  f.prefs.set(KEY, '["10.77.0.0/24"]');
+  f.addComputer(); // 已保存的主机，Wi-Fi 地址是回退
+  f.stubScan([]);
+  f.held.add('10.77.0.1'); // 链路在这个自定义网段上，只是认不出来
+  f.identify.set(CUSTOM, serverInfo('A', CUSTOM));
+  const read = f.rawPrefs.get;
+  f.rawPrefs.get = async (key, fallback) => {
+    if (key === KEY) {
+      throw new Error('preferences not ready'); // 读取失败：候选只剩内置网段，链路状态也不再更新
+    }
+    return read(key, fallback);
+  };
+  await assert.rejects(() => f.manager.addComputer(CUSTOM), /USB 网段设置还没读取成功/,
+    'an address that may sit on a USB subnet is not added while the subnets cannot be read');
+  f.identify.set('203.0.113.5', serverInfo('A', '203.0.113.5'));
+  await assert.rejects(() => f.manager.addComputer('203.0.113.5'), /USB 网段设置还没读取成功/,
+    'custom IPv4 subnets are not restricted to private ranges');
+  assert.equal(f.host().localAddress, LAN, 'the LocalIP of a USB-side response never gets a chance to replace it');
+  assert.equal(f.identifyRequests.length, 0, 'the host is not even asked');
+
+  f.identify.set('pc.example.com', serverInfo('A', LAN));
+  const added = await f.manager.addComputer('pc.example.com'); // 域名不可能是 USB 地址，不受影响
+  assert.equal(added.manualAddress, 'pc.example.com');
 });
 
 test('a manual refresh polls every host once', async () => {

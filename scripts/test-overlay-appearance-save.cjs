@@ -273,12 +273,16 @@ test('backup import restores files and shortcuts when appearance reads fail afte
     preferences: { getPreferences: async () => shortcutPrefs },
     ComputerManager: {
       getInstance: () => ({
+        // 排队与写入本身由 scripts/test-usb-tether.cjs 覆盖；这里只看导入把清空交给监视器的那一步
         getUsbTetherMonitor: () => ({
-          async waitUntilSubnetsSaved() { order.push('wait for saves'); },
-          async restoreSubnets(storedValue) {
+          async withSubnetsReplaced(replace, storedValue) {
+            order.push('replace in the subnet queue');
+            await replace();
             order.push('restore USB subnets');
             restored.push(storedValue);
-            await prefs.put('settings_usb_tether_subnets', storedValue);
+            if (storedValue) {
+              await prefs.put('settings_usb_tether_subnets', storedValue);
+            }
           }
         })
       })
@@ -290,9 +294,9 @@ test('backup import restores files and shortcuts when appearance reads fail afte
   const backup = { version: 2, settings: { flag: true }, clientCert: 'cert', clientKey: 'key',
     uniqueId: 'id', shortcutConfig: { shortcut: 'Ctrl+A' } };
   assert.equal(await SettingsBackupService.importAll(JSON.stringify(backup)), 1);
-  assert.deepEqual(restored, [''], 'a backup without USB subnets still restores them, as empty, through the monitor');
-  assert.deepEqual(order.slice(0, 2), ['wait for saves', 'clear'],
-    'a save of the USB subnets that is still writing lands before the preferences are cleared');
+  assert.deepEqual(restored, [''], 'a backup without USB subnets still goes through the monitor, as an empty restore');
+  assert.deepEqual(order, ['replace in the subnet queue', 'clear', 'restore USB subnets'],
+    'the preferences are cleared inside the step the monitor queues behind the subnet saves in flight');
   assert.deepEqual(files, [['/files/client_cert.pem', 'cert'], ['/files/client_key.pem', 'key'],
     ['/files/unique_id.txt', 'id']]);
   assert.deepEqual(shortcuts, { shortcut: 'Ctrl+A' });

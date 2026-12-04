@@ -184,50 +184,50 @@ export class SettingsBackupService {
       
       let count = 0;
       await AppearanceSettingsWriter.getInstance().replacePreferences(async (): Promise<void> => {
-        // 清空之前先让在途的 USB 网段保存落盘：它否则会落在清空之后，把导入前的网段写回来
-        await ComputerManager.getInstance().getUsbTetherMonitor().waitUntilSubnetsSaved();
+        // 备份里的 USB 网段：清空之后由 withSubnetsReplaced 写回，值要在排进队列之前定下来
+        const importedSubnets = backup.settings[SettingsKeys.USB_TETHER_SUBNETS];
 
-        // 保留内部 key 的值
-        const preserved: Record<string, string | number | boolean> = {};
-        for (const key of INTERNAL_KEYS) {
-          try {
-            const val = await prefs.get(key, undefined);
-            if (val !== undefined) {
-              preserved[key] = val as string | number | boolean;
+        // 清空与写回整体排进 USB 网段的写入队列：在途的网段保存先落盘再被清空，不会把导入前的网段写回来；
+        // 导入期间到来的保存排在它之后落盘，不会落在清空之后、恢复之前。备份里没有网段时传空串——
+        // 不写入（偏好已经清空，键不在就是默认网段），只作废探测器内存里的列表
+        await ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(async (): Promise<void> => {
+          // 保留内部 key 的值
+          const preserved: Record<string, string | number | boolean> = {};
+          for (const key of INTERNAL_KEYS) {
+            try {
+              const val = await prefs.get(key, undefined);
+              if (val !== undefined) {
+                preserved[key] = val as string | number | boolean;
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
           }
-        }
-      
-        // 清除所有旧数据再导入，避免残留 key 产生混合数据
-        await prefs.clear();
-      
-        // 恢复内部 key
-        const preservedKeys = Object.keys(preserved);
-        for (let i = 0; i < preservedKeys.length; i++) {
-          await prefs.put(preservedKeys[i], preserved[preservedKeys[i]]);
-        }
-      
-        const settingKeys = Object.keys(backup.settings);
-        let usbSubnets: string | null = null;
-        for (let i = 0; i < settingKeys.length; i++) {
-          const key = settingKeys[i];
-          const value = backup.settings[key];
-          if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-            if (key === SettingsKeys.USB_TETHER_SUBNETS) {
-              // USB 网段不在这里写：它在 UsbTetherMonitor 里有写入队列，恢复值要排在在途的网段保存之后
-              usbSubnets = typeof value === 'string' ? value : '';
+
+          // 清除所有旧数据再导入，避免残留 key 产生混合数据
+          await prefs.clear();
+
+          // 恢复内部 key
+          const preservedKeys = Object.keys(preserved);
+          for (let i = 0; i < preservedKeys.length; i++) {
+            await prefs.put(preservedKeys[i], preserved[preservedKeys[i]]);
+          }
+
+          const settingKeys = Object.keys(backup.settings);
+          for (let i = 0; i < settingKeys.length; i++) {
+            const key = settingKeys[i];
+            const value = backup.settings[key];
+            if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+              if (key === SettingsKeys.USB_TETHER_SUBNETS) {
+                // 网段不在这里写：由 withSubnetsReplaced 在这一步的最后写回
+                count++;
+                continue;
+              }
+              await prefs.put(key, value);
               count++;
-              continue;
             }
-            await prefs.put(key, value);
-            count++;
           }
-        }
-        // 备份里没有这一项时也要走一遍：作废探测器内存里的列表。空值不写入——偏好已经清空，
-        // 键不在就是默认网段；清空之前在途的网段保存已经等完，不会把它写回来
-        await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets(usbSubnets ?? '');
+        }, typeof importedSubnets === 'string' ? importedSubnets : '');
 
         await prefs.flush();
       }, appearance);
@@ -536,7 +536,7 @@ export class SettingsBackupService {
       const mgr = ComputerManager.getInstance();
       await mgr.reloadFromPersistence();
 
-      // USB 共享网络的自定义网段不用在这里重读：importAll 经 UsbTetherMonitor.restoreSubnets 写入，
+      // USB 共享网络的自定义网段不用在这里重读：importAll 经 UsbTetherMonitor.withSubnetsReplaced 写入，
       // 写入后它已经按存储里的新值重读并重新探测链路
 
       Logger.info('SettingsBackupService', `${TAG} 内存状态已重新加载`);

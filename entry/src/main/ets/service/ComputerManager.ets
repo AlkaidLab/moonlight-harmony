@@ -622,9 +622,12 @@ export class ComputerManager {
    */
   async addComputer(addressInput: string): Promise<ComputerInfo> {
     const parsed = parseAddressAndPort(addressInput);
-    // 自定义网段可能还没读进内存（应用刚启动，或上次读取失败后还没重试成功）：先读一次再判断。
-    // 否则自定义网段里的地址会被当成普通地址添加，合并守卫认不出 USB 传输，localAddress 会被写成 USB 地址
-    await this.usbTetherMonitor.ensureExtraSubnetsLoaded();
+    // 自定义网段可能还没读进内存（应用刚启动，或上次读取失败后还没重试成功）：先读一次再判断
+    const subnetsReady = await this.usbTetherMonitor.ensureExtraSubnetsLoaded();
+    // 自定义 USB 网段不限于私网；读不到配置时，任何 IPv4 字面量都可能是 USB 网卡地址。
+    if (!subnetsReady && isIPv4Address(parsed.host)) {
+      throw new Error('USB 网段设置还没读取成功，暂时无法识别 IPv4 地址，请稍后重试');
+    }
     // 输入的是 USB 共享网络网段地址：先确认链路状态，合并守卫才能识别出 USB 传输
     if (this.usbTetherMonitor.isCandidateAddress(parsed.host)) {
       await this.usbTetherMonitor.probe();

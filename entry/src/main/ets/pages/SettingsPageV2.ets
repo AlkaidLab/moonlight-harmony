@@ -3702,13 +3702,12 @@ struct SettingsPageV2 {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
             this.appearanceSettingsReady = false;
             const appearance: OverlayAppearanceValues = { padding: 12, fontSize: 12 };
-            // 清空之前先让在途的 USB 网段保存落盘：它否则会落在清空之后，把自定义网段写回来
-            await ComputerManager.getInstance().getUsbTetherMonitor().waitUntilSubnetsSaved();
-            await this.appearanceSettingsWriter.replacePreferences((): Promise<void> => PreferencesUtil.clear(context),
-              appearance);
-            // 清空存储后作废探测器内存里的网段并重新探测（空值不写入：偏好已经清空，键不在就是默认网段；
-            // 多写一次只会在存储失败时让已经还原成功的设置仍显示旧值）
-            await ComputerManager.getInstance().getUsbTetherMonitor().restoreSubnets('');
+            // 清空排进 USB 网段的写入队列（withSubnetsReplaced）：在途的网段保存先落盘再被清空，
+            // 清空期间新提交的保存排在还原之后生效。空值不写入：偏好已经清空，
+            // 键不在就是默认网段；多写一次只会在存储失败时让已经还原成功的设置仍显示旧值
+            await this.appearanceSettingsWriter.replacePreferences((): Promise<void> =>
+              ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
+                (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
             this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {

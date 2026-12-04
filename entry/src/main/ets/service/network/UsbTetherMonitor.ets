@@ -188,20 +188,23 @@ export class UsbTetherMonitor {
   }
 
   /**
-   * 导入备份 / 还原默认设置处理自定义网段的入口（恢复值按存储里的原样传入，没有就传空串）。
-   * 恢复值非空时写入，与设置页的保存共用同一条写入队列：恢复值排在已经在写入的保存之后落盘，
-   * 延迟的旧保存盖不掉它。调用时立即换配置代次，在途的保存不再采用自己写的列表，
-   * 在途的读取与探测不写回、不发布。
-   * 恢复值为空时不写入：调用方已经清空过偏好，键不在就是默认网段；多写一次空值只会多一种失败——
-   * 还原默认设置会因此提示失败，导入没有这一项的旧备份会因此中断。这时同样只作废内存里的列表。
-   * 等到没有在途写入之后再作废一次并重新探测：等待期间开始的读取可能读到落盘之前的值。
+   * 整份清空或替换偏好（还原默认设置、导入备份）时调用：replace 是那一次的清空与写回。
+   * replace 在网段写入队列里执行，与设置页的保存共用同一条队列。排在前面的保存先落盘，再被清空，
+   * 不会落在清空之后把旧值写回来；replace 执行期间到来的保存排在它之后落盘（后来的操作生效）。
+   * 只等在途保存、自己清空是不够的：等待结束之后开始的保存会落在清空之后，谁也管不到它。
+   * 恢复值按存储里的原样传入，备份里没有这一项时传空串：空值不写入（偏好已被 replace 清空，
+   * 键不在就是默认网段），多写一次空值只会多一种失败——还原默认设置会因此提示失败，
+   * 导入没有这一项的旧备份会因此中断。
+   * 调用时立即换配置代次：在途的保存不再采用自己写的列表，在途的读取与探测不写回、不发布。
+   * 这一步结束之后作废一次内存里的列表并重新探测：等待期间开始的读取可能读到落盘之前的值。
    */
-  async restoreSubnets(storedValue: string): Promise<void> {
+  async withSubnetsReplaced(replace: () => Promise<void>, storedValue: string): Promise<void> {
     this.extraSubnetsGeneration++;
     this.extraSubnetsLoaded = false;
     this.extraSubnets = [];
     const prev = this.extraSubnetsSaveFlight ?? Promise.resolve();
     this.extraSubnetsSaveFlight = prev.catch((): void => { }).then(async (): Promise<void> => {
+      await replace();
       if (storedValue) {
         await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, storedValue);
       }
@@ -214,20 +217,21 @@ export class UsbTetherMonitor {
   }
 
   /**
-   * 确保自定义网段已读进内存，已读过则立即返回。返回候选列表是否完整：读取失败时为 false，
-   * 此时候选只有内置网段，下一次探测会重试读取。
-   * 手动添加主机前调用：候选网段没读进来时，自定义网段里的地址认不出是 USB 地址。
+   * 只恢复网段、不清空偏好（偏好已经清空过，或值来自别处）时用这个。整份清空或替换偏好要走
+   * withSubnetsReplaced，否则清空与保存之间会留出空档。
    */
-  async ensureExtraSubnetsLoaded(): Promise<boolean> {
-    return this.loadExtraSubnets();
+  async restoreSubnets(storedValue: string): Promise<void> {
+    await this.withSubnetsReplaced(async (): Promise<void> => {
+    }, storedValue);
   }
 
   /**
-   * 等已经在写入的网段保存落盘。整份偏好即将被清空或替换（还原默认设置、导入备份）之前调用：
-   * 那次保存否则会落在清空之后，把自定义网段写回来。没有在途保存时立即返回。
+   * 确保自定义网段已读进内存，已读过则立即返回。返回候选列表是否完整：读取失败、或读取被备份恢复
+   * 作废且尚未重读时为 false，此时自定义网段里的地址认不出是 USB 地址，下一次探测会重试读取。
+   * 手动添加主机前调用，调用方要检查返回值。
    */
-  async waitUntilSubnetsSaved(): Promise<void> {
-    await (this.extraSubnetsSaveFlight ?? Promise.resolve()).catch((): void => { });
+  async ensureExtraSubnetsLoaded(): Promise<boolean> {
+    return this.loadExtraSubnets();
   }
 
   /**
