@@ -617,6 +617,71 @@ test('a USB result that lands after the link went offline is dropped instead of 
   assert.equal(f.host().usbAddress, USB);
 });
 
+test('a USB result that lands after the link dropped and came back on the same subnet is dropped as well', async () => {
+  const f = await usbOnline(await fixture());
+  const NEW_USB = '192.168.11.4';
+  f.addComputer({ usbAddress: USB });
+  await f.manager.refreshAllComputers();
+  await settle();
+  assert.equal(f.host().address, USB);
+
+  const lateUsbAnswer = deferred();
+  f.polls.set(USB, lateUsbAnswer.promise);
+  const stale = f.manager.refreshAllComputers(); // 下线之前发出的那一轮：LAN 已应答，竞速在等 USB
+  await settle();
+  assert.equal(f.clock.timeouts.size, 1);
+
+  // 快速断线重连：下线后又在同一个网段上线，电脑这次拿到的是另一个 USB 地址
+  f.held.delete(USB_GATEWAY);
+  await f.monitor.probe(); // 下线边沿：立即重新轮询，局域网胜出
+  await settle();
+  assert.equal(f.host().address, LAN);
+  f.stubScan([NEW_USB]);
+  f.identify.set(NEW_USB, serverInfo('A', NEW_USB));
+  f.polls.set(NEW_USB, serverInfo('A', NEW_USB));
+  f.held.add(USB_GATEWAY);
+  await f.monitor.probe(); // 上线边沿：发现记下新地址，随后的轮询由新地址胜出
+  await settle();
+  await settle();
+  await settle();
+  assert.equal(f.host().usbAddress, NEW_USB);
+  assert.equal(f.host().address, NEW_USB);
+
+  // 这一份应答出发时链路还在线，到达时链路也在同一个网段上：只看「现在是否 USB 传输」拦不住它
+  lateUsbAnswer.resolve(serverInfo('A', USB));
+  await stale;
+  assert.equal(f.host().address, NEW_USB, 'an answer that predates the link change must not take the active address back');
+  assert.equal(f.host().usbAddress, NEW_USB, 'nor put the old USB address back into the cache');
+  assert.equal(f.host().localAddress, LAN);
+});
+
+test('a LAN result from a round that started before a link edge does not displace the USB winner of the round after it', async () => {
+  const f = await fixture(); // 链路离线
+  f.stubScan([USB]);
+  f.identify.set(USB, serverInfo('A', USB));
+  f.addComputer();
+  const slowLan = deferred();
+  f.polls.set(LAN, slowLan.promise);
+  const stale = f.manager.refreshAllComputers(); // 链路离线时开始的那一轮：局域网迟迟不应答
+  await settle();
+  assert.equal(f.clock.timeouts.size, 0);
+
+  f.held.add(USB_GATEWAY);
+  f.polls.set(USB, serverInfo('A', USB));
+  await f.monitor.probe(); // 上线边沿：发现记下 USB 地址，随后的轮询由 USB 胜出
+  await settle();
+  await settle();
+  await settle();
+  assert.equal(f.host().usbAddress, USB);
+  assert.equal(f.host().address, USB);
+
+  slowLan.resolve(serverInfo('A', LAN)); // 边沿之前那一轮的局域网应答这时才到
+  await stale;
+  assert.equal(f.host().address, USB, 'a LAN answer that predates the link change must not write Wi-Fi back for a poll period');
+  assert.equal(f.host().usbAddress, USB);
+  assert.equal(f.host().localAddress, LAN);
+});
+
 test("a response from the host's cached USB address never lands in localAddress while the link state lags", async () => {
   const f = await fixture(); // 探测器还不知道链路已经恢复
   f.addComputer({ usbAddress: USB, address: USB });

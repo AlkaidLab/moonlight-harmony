@@ -24,8 +24,7 @@ import {
   isHigherPollTier,
   mergeLocalAddress,
   PollResultTier,
-  ServerIdentityDisposition,
-  UsbLinkState
+  ServerIdentityDisposition
 } from './network/ComputerNetworkPolicy';
 import { UsbTetherMonitor } from './network/UsbTetherMonitor';
 import { UsbHostScanner } from './network/UsbHostScanner';
@@ -1233,14 +1232,14 @@ export class ComputerManager {
     Logger.info('ComputerManager', `ComputerManager: 轮询 ${computer.name}，地址: ${addresses.join(', ')}`);
 
     // 并行尝试所有地址，取第一个成功的结果
-    const raceLink = this.usbTetherMonitor.getLinkState();
+    const raceEpoch = this.usbLinkEpoch;
     const successResult = await this.raceForFirstSuccess(
       addresses.map(addr => this.tryPollAddress(addr, computer)),
       addresses
     );
 
     if (successResult?.serverInfo) {
-      this.updateComputerFromPoll(computer, successResult, raceLink);
+      this.updateComputerFromPoll(computer, successResult, raceEpoch);
       // offlineCount 由 mergeServerInfo 统一清除，这里不重复
       return true;
     }
@@ -1412,21 +1411,22 @@ export class ComputerManager {
    * 根据轮询结果更新电脑信息
    * 如果电脑的 UUID 是临时的 discovered-*，用服务器返回的真实 UUID 重新映射
    *
-   * raceLink：本次竞速开始时的链路状态，结果就是按它选出层级最高的地址的
+   * raceEpoch：本次竞速开始时的链路代次，每次链路边沿（上线/下线/换网段）加一
    */
-  private updateComputerFromPoll(computer: ComputerInfo, result: PollResult, raceLink: UsbLinkState): void {
+  private updateComputerFromPoll(computer: ComputerInfo, result: PollResult, raceEpoch: number): void {
     const info = result.serverInfo!;
 
     // 丢弃删除/替换条目后才完成的陈旧请求，避免 reconcileUuid 将其复活。
     if (this.computers.get(computer.uuid) !== computer) {
       return;
     }
-    // 竞速开始后链路才下线：下线边沿已经触发了新一轮轮询，这一次按旧链路快照选出的 USB 结果
-    // 不再写入，否则活动地址会被改回已经不可达的 USB 地址，直到下一轮轮询才恢复
-    if (classifyPollAddressTier(result.address, raceLink) === PollResultTier.USB_TETHER &&
-      !this.usbTetherMonitor.isUsbTransport(result.address)) {
+    // 竞速开始之后链路发生过边沿：边沿本身已经触发了新一轮轮询，这一轮的结果不再写入，以边沿之后
+    // 发起的那一轮为准。USB 结果尤其如此——链路仍离线时它指向不可达的地址；下线后又在同一网段
+    // 重新上线时，应答来自边沿之前，电脑可能已经换了 USB 地址，写入会盖掉新一轮的结果，
+    // 还会把旧地址写回 usbAddress 缓存
+    if (raceEpoch !== this.usbLinkEpoch) {
       Logger.info('ComputerManager',
-        `ComputerManager: ${computer.name} 的轮询结果来自已下线的 USB 链路 (${result.address})，丢弃`);
+        `ComputerManager: ${computer.name} 的轮询结果来自链路变化之前 (${result.address})，丢弃`);
       return;
     }
     const target = this.resolveComputerIdentity(computer, info.uniqueId, `轮询 ${result.address}`);
