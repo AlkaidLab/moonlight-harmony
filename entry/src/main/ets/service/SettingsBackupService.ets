@@ -337,11 +337,12 @@ export class SettingsBackupService {
         } else {
           json = StringUtil.uint8ArrayToString(rawData);
         }
-        const count = await SettingsBackupService.importAll(json);
+        // 导入会整表替换主机表：从写入存储到内存换表完成之间不保存主机表，
+        // 否则轮询结果、USB 发现等会把内存里的旧表写回去，盖掉刚导入的那份
+        const count = await ComputerManager.getInstance().withHostTableReplaced(
+          (): Promise<number> => SettingsBackupService.importThenReloadInMemory(json));
 
         if (count >= 0) {
-          // 重新加载内存状态，避免 ComputerManager 轮询覆盖已恢复的数据
-          await SettingsBackupService.reloadInMemoryState();
           ToastQueue.show({ message: `已导入 ${count} 项设置`, duration: 2000 });
           return true;
         } else {
@@ -497,9 +498,20 @@ export class SettingsBackupService {
   }
 
   /**
+   * 导入设置；成功后重新加载内存状态，避免后台轮询用旧的内存状态覆盖已恢复的持久化数据。
+   * 由 ComputerManager.withHostTableReplaced 包着调用。
+   */
+  private static async importThenReloadInMemory(json: string): Promise<number> {
+    const count = await SettingsBackupService.importAll(json);
+    if (count >= 0) {
+      await SettingsBackupService.reloadInMemoryState();
+    }
+    return count;
+  }
+
+  /**
    * 导入后重新加载内存状态
-   * 清除 NvHttp 缓存、重新加载 ComputerManager 的电脑列表，
-   * 避免后台轮询用旧的内存状态覆盖已恢复的持久化数据。
+   * 清除 NvHttp 缓存、重新加载 ComputerManager 的电脑列表。
    */
   private static async reloadInMemoryState(): Promise<void> {
     try {

@@ -834,6 +834,10 @@ struct SettingsPageV2 {
       this.showToast('读取 USB 共享网络网段失败，请稍后重试');
       return;
     }
+    // 等待读取期间用户已经离开，或者打开了别的底部输入框：不把它换成这一个，否则正在编辑的内容会丢
+    if (!this.settingsPageVisible || this.showTextInputDialog) {
+      return;
+    }
     this.textInputTitle = 'USB 共享网络网段';
     this.textInputPlaceholder = '如 192.168.11.0/24，多个用逗号分隔；留空恢复默认';
     this.textInputValue = this.usbSubnetsText;

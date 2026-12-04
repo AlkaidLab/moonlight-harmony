@@ -131,8 +131,10 @@ export class ComputerManager {
   private usbDiscoveryFlight: Promise<UsbDiscoveryResult> | null = null;
   /** 最近一轮 USB 主机发现结束时发起的全量轮询，结束后清空；手动刷新等它返回，不重复发起 */
   private usbDiscoveryPoll: Promise<void> | null = null;
-  /** USB 链路每发生一次上线 / 下线 / 换网段就递增 */
+  /** 轮询开始时、以及轮询期间 USB 链路每发生一次上线 / 下线 / 换网段就递增：之前的轮询和扫描据此判定自己已经过时 */
   private usbLinkEpoch: number = 0;
+  /** 主机表正在被整表替换（导入备份）：换表完成前不保存，见 withHostTableReplaced */
+  private hostTableReplacing: boolean = false;
   /** 离线轮询计数：连续失败次数，达到 INITIAL_POLL_TRIES/OFFLINE_POLL_TRIES 阈值后才标 OFFLINE */
   private offlineCount: Map<string, number> = new Map();
 
@@ -906,6 +908,11 @@ export class ComputerManager {
     this.isPollingActive = true;
     Logger.info('ComputerManager', 'ComputerManager: 启动状态轮询');
 
+    // 上次停在列表页时还没返回的那一轮已经过时，以这次的首轮刷新为准；
+    // 读取自定义 USB 网段失败时由探测器自动重试（离开列表页后不再重试）
+    this.usbLinkEpoch++;
+    this.usbTetherMonitor.setHostPollingActive(true);
+
     // 重置离线计数：重新进入页面（如串流退出后）重新累计，
     // 避免历史计数让已恢复的 PC 仍被当作临近阈值、下一次失败立刻闪到离线
     this.offlineCount.clear();
@@ -1016,7 +1023,7 @@ export class ComputerManager {
       this.pollingTimerId = -1;
     }
     this.isPollingActive = false;
-    this.usbTetherMonitor.setRecheckNeeded(false);
+    this.usbTetherMonitor.setHostPollingActive(false);
   }
 
   private reprobeUsbLink(): void {
@@ -1027,11 +1034,13 @@ export class ComputerManager {
 
   /** USB 链路上线/下线：让活动地址在 USB 与 Wi-Fi 之间及时切换 */
   private handleUsbLinkChanged(): void {
-    this.usbLinkEpoch++;
     this.updateUsbRecheck();
     if (!this.isPollingActive) {
+      // 不在列表页时不轮询，也就没有新一轮：代次不变，离开页面前发出的那一轮照常写入
       return;
     }
+    // 每次边沿代次加一：边沿之前开始的轮询和扫描据此判定自己已经过时
+    this.usbLinkEpoch++;
     if (this.usbTetherMonitor.getLinkState().online) {
       // 上线：先发现网段内主机的 USB 地址，发现流程结束时统一轮询
       this.discoverUsbHosts().catch((err: Error) => {
@@ -1090,28 +1099,31 @@ export class ComputerManager {
       return { linkOnline: false, matched: 0 };
     }
     this.usbDiscoveryFlight = this.scanAcrossLinkChanges(link.subnet);
-    try {
-      return await this.usbDiscoveryFlight;
-    } finally {
-      this.usbDiscoveryFlight = null;
-    }
+    return this.usbDiscoveryFlight;
   }
 
   /**
    * 扫描期间链路发生边沿（掉线后在另一个网段上线、快速开关共享网络）时，边沿触发的发现
    * 会并入进行中的这一次，而边沿不会再来：扫完后发现代次变了，就按当前链路再扫一遍。
+   * 每一轮扫描记下自己开始时的代次，识别期间代次变了的那一轮不提交结果。
    */
   private async scanAcrossLinkChanges(subnet: string): Promise<UsbDiscoveryResult> {
-    let epoch = this.usbLinkEpoch;
-    let result = await this.runUsbDiscovery(subnet);
-    while (this.usbTetherMonitor.getLinkState().online && epoch !== this.usbLinkEpoch) {
-      epoch = this.usbLinkEpoch;
-      result = await this.runUsbDiscovery(this.usbTetherMonitor.getLinkState().subnet);
+    try {
+      let epoch = this.usbLinkEpoch;
+      let result = await this.runUsbDiscovery(subnet, epoch);
+      while (this.usbTetherMonitor.getLinkState().online && epoch !== this.usbLinkEpoch) {
+        epoch = this.usbLinkEpoch;
+        result = await this.runUsbDiscovery(this.usbTetherMonitor.getLinkState().subnet, epoch);
+      }
+      return result;
+    } finally {
+      // 发现到这儿就结束了，之后的链路边沿要另起一次。清空与最后一次代次检查在同一段同步代码里，
+      // 之间插不进别的微任务；放到外层 await 之后再清空，结束前那一瞬间到来的边沿会并进已经结束的这一次
+      this.usbDiscoveryFlight = null;
     }
-    return result;
   }
 
-  private async runUsbDiscovery(subnet: string): Promise<UsbDiscoveryResult> {
+  private async runUsbDiscovery(subnet: string, epoch: number): Promise<UsbDiscoveryResult> {
     let matched = 0;
     // 发现只匹配已保存的主机，一台都没有时扫描无从匹配
     if (this.computers.size === 0) {
@@ -1128,6 +1140,12 @@ export class ComputerManager {
         if (computer) {
           found.push({ uuid: computer.uuid, address: hit });
         }
+      }
+      // 扫描和识别期间链路变过（掉线，或换了网段）：认出的地址属于旧网段，写进缓存要等下一次发现才能纠正。
+      // 这一轮不写入、不计数，也不发起发现后的轮询；链路仍在线时外层会按当前网段重扫
+      if (epoch !== this.usbLinkEpoch) {
+        Logger.info('ComputerManager', `ComputerManager: USB 主机发现期间链路已变化 subnet=${subnet}，本轮结果不写入`);
+        return { linkOnline: this.usbTetherMonitor.getLinkState().online, matched: 0 };
       }
       let addressChanged = false;
       for (const host of found) {
@@ -1692,6 +1710,23 @@ export class ComputerManager {
    * 保存电脑列表到持久化存储
    */
   async saveComputers(): Promise<void> {
+    if (this.hostTableReplacing) {
+      return;
+    }
     await ComputerPersistence.saveComputers(this.computers);
+  }
+
+  /**
+   * 导入备份会整表替换主机表。callback 里改写存储并重新加载内存中的表，期间保存主机表一律跳过：
+   * 内存里还是旧表（轮询结果、USB 发现、mDNS 发现到的主机都写在它上面），保存会把它写回去，
+   * 盖掉刚导入的那份。换表之后的第一次改动照常保存。callback 失败时同样结束，之后照常保存。
+   */
+  async withHostTableReplaced<T>(callback: () => Promise<T>): Promise<T> {
+    this.hostTableReplacing = true;
+    try {
+      return await callback();
+    } finally {
+      this.hostTableReplacing = false;
+    }
   }
 }

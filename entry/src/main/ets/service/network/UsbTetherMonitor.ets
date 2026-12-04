@@ -33,6 +33,8 @@ const EXTRA_SUBNETS_LIMIT = 8;
  * 仅当链路在线或有主机保存过 USB 地址时才启用。
  */
 const LINK_RECHECK_PERIOD_MS = 15_000;
+/** 自定义网段读取失败后的重试间隔：从复查间隔起逐次加倍，到此为止 */
+const CONFIG_RETRY_MAX_MS = 60_000;
 
 /**
  * USB 共享网络（RNDIS）链路探测器
@@ -48,12 +50,16 @@ export class UsbTetherMonitor {
   /** 默认网段之外的候选网段：由设置页写入并持久化 */
   private extraSubnets: string[] = [];
   private extraSubnetsLoaded: boolean = false;
-  /** 每次备份恢复重置时递增，使重置前发起的读取结果不再写回 */
+  /** 每次换一份配置（保存、导入备份、还原默认设置）时递增：之前的读取不写回，之前开始的探测不发布 */
   private extraSubnetsGeneration: number = 0;
   /** 进行中的探测连同其后排队的补测；期间到达的调用共用它 */
   private probeFlight: Promise<void> | null = null;
   private reprobeRequested: boolean = false;
   private recheckTimerId: number = -1;
+  /** 列表页的主机轮询是否在进行；读取失败后的重试只在此时安排 */
+  private hostPollingActive: boolean = false;
+  private configRetryTimerId: number = -1;
+  private configRetryDelayMs: number = LINK_RECHECK_PERIOD_MS;
   /** 首次探测结果已写入日志；之后只在状态变化时记录 */
   private stateLogged: boolean = false;
   private listener: ((link: UsbLinkState) => void) | null = null;
@@ -118,10 +124,11 @@ export class UsbTetherMonitor {
 
   /**
    * 覆盖保存自定义候选网段（设置页入口）：逐个校验规范化并去重，非法项丢弃。
-   * 保存后立即重新探测——新网段可能正是当前链路所在的网段。
-   * 持久化失败时上抛，调用方据此提示；内存中的列表已更新。
+   * 先写入存储，成功后才采用新列表，并立即重新探测——新网段可能正是当前链路所在的网段。
+   * 写入失败时上抛，调用方据此提示；内存里不采用新列表，下一次探测按存储里现在的值重新读取。
    */
   async setExtraSubnets(subnets: string[]): Promise<string[]> {
+    // 可能还有一次首次读取没回来：等它结束，免得它和下面的写入交错
     await this.loadExtraSubnets();
     const next: string[] = [];
     for (const subnet of subnets) {
@@ -130,9 +137,25 @@ export class UsbTetherMonitor {
         next.push(normalized);
       }
     }
-    this.extraSubnets = next;
-    this.extraSubnetsLoaded = true;
-    await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next));
+    const generation = this.extraSubnetsGeneration;
+    try {
+      await PreferencesUtil.put(SettingsKeys.USB_TETHER_SUBNETS, JSON.stringify(next));
+    } catch (err) {
+      // 存储里现在是哪个值并不确定（put 成功、flush 失败时偏好缓存里已是新值）：
+      // 内存里的列表不再当作已加载，下一次探测重新读取
+      this.extraSubnetsLoaded = false;
+      await this.probe();
+      throw err as Error;
+    }
+    if (generation === this.extraSubnetsGeneration) {
+      this.extraSubnets = next;
+      this.extraSubnetsLoaded = true;
+      // 带着旧列表开始的那一轮探测不再发布结果，由下面的探测按新列表重探
+      this.extraSubnetsGeneration++;
+    } else {
+      // 写入期间配置被导入备份 / 还原默认设置接管：以存储里现在的值为准，重新读取
+      this.extraSubnetsLoaded = false;
+    }
     await this.probe();
     return next.slice();
   }
@@ -180,8 +203,13 @@ export class UsbTetherMonitor {
       // 误判成离线。这一轮不更新链路状态，沿用上一次的结果，下一次探测重试读取
       if (!(await this.loadExtraSubnets())) {
         Logger.info(TAG, '自定义 USB 网段尚未读取成功，本轮探测不更新链路状态');
+        this.scheduleConfigRetry();
         return;
       }
+      this.cancelConfigRetry();
+      // 候选列表属于读到它的那一份配置。bind 期间配置被换掉（设置页保存、导入备份、还原默认设置）的话，
+      // 这一轮是按旧网段探测的，结果不发布，交给排在后面的补测按新配置重新探测
+      const generation = this.extraSubnetsGeneration;
       let onlineSubnet = '';
       for (const subnet of this.getCandidates()) {
         if (await UsbTetherMonitor.canBindGateway(subnet)) {
@@ -189,10 +217,53 @@ export class UsbTetherMonitor {
           break;
         }
       }
+      if (generation !== this.extraSubnetsGeneration) {
+        Logger.info(TAG, '探测期间自定义 USB 网段已变化，本轮结果不发布');
+        return;
+      }
       this.applyState(onlineSubnet);
     } catch (err) {
       Logger.warn(TAG, `USB 链路探测异常: ${err}`);
     }
+  }
+
+  /**
+   * 列表页的主机轮询开始 / 结束。结束时停掉复查，并取消还没到期的读取重试。
+   */
+  setHostPollingActive(active: boolean): void {
+    this.hostPollingActive = active;
+    if (!active) {
+      this.setRecheckNeeded(false);
+      this.cancelConfigRetry();
+    }
+  }
+
+  /**
+   * 自定义网段读取失败后的重试。只在没有别的途径会再触发探测时才需要：
+   * 列表页轮询中、复查定时器没开（链路离线，也没有主机保存过 USB 地址）——
+   * 这时每 5 秒的主机轮询不探测 USB，不重试的话即使偏好恢复过来也发现不了 USB 主机。
+   * 间隔逐次加倍，读取成功即停。
+   */
+  private scheduleConfigRetry(): void {
+    if (!this.hostPollingActive || this.recheckTimerId !== -1 || this.configRetryTimerId !== -1) {
+      return;
+    }
+    const delay = this.configRetryDelayMs;
+    this.configRetryDelayMs = Math.min(delay * 2, CONFIG_RETRY_MAX_MS);
+    this.configRetryTimerId = setTimeout(() => {
+      this.configRetryTimerId = -1;
+      this.probe().catch((err: Error) => {
+        Logger.warn(TAG, `USB 网段读取重试失败: ${err}`);
+      });
+    }, delay);
+  }
+
+  private cancelConfigRetry(): void {
+    if (this.configRetryTimerId !== -1) {
+      clearTimeout(this.configRetryTimerId);
+      this.configRetryTimerId = -1;
+    }
+    this.configRetryDelayMs = LINK_RECHECK_PERIOD_MS;
   }
 
   /**
