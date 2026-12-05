@@ -382,9 +382,10 @@ private:
     std::mutex pendingFrameMutex_;
     std::condition_variable pendingFrameCond_;
     std::queue<PendingFrame> pendingFrameQueue_;
-    // 动态队列大小，根据统一解析后的解码队列深度决定
-    // 异步模式不使用该队列；同步模式下与 decoder buffer 请求保持同一语义
-    size_t maxPendingFrames_{2};  // 由 Init() 根据 config_.bufferCount 设置
+    // 异步模式不使用该队列；同步模式保留最少 4 帧突发吸收槽以降低热点/VPN 粘包引发的溢出 IDR，
+    // 不改变 VPU 硬件 effectiveBufferCount 请求
+    size_t maxPendingFrames_{2};
+    std::atomic<size_t> pendingFrameCount_{0};
     
     // 同步模式解码线程
     std::thread syncDecodeThread_;
