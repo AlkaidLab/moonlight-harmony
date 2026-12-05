@@ -280,7 +280,7 @@ interface StreamCallbacks {
   audioHapticFrame?: (frame: AudioHapticFrame) => void;
 }
 
-interface VideoStats {
+export interface VideoStats {
   framesDecoded: number;
   codecOutputFrames: number;
   framesDropped: number;
@@ -1265,6 +1265,15 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   // ---------------------------------------------------------------------------
   // 性能统计
   // ---------------------------------------------------------------------------
+
+  /** 无副作用读取原生解码/帧率统计，不触发丢包滑窗或状态更新 */
+  getRawVideoStats(): VideoStats | null {
+    try {
+      return this.nativeModule.getVideoStats();
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * 获取实时性能统计

@@ -408,8 +408,9 @@ private:
     double recentHostLatencyWindowTotalMs_{0.0};
     int64_t recentHostLatencyWindowStartTimeMs_{0};
     RollingFrameRateTracker receivedFrameRate_;
-    mutable RollingFrameRateTracker codecOutputFrameRate_;
-    mutable RollingFrameRateTracker renderedFrameRate_;
+    mutable std::mutex outputRateMutex_;
+    RollingFrameRateTracker codecOutputFrameRate_;
+    RollingFrameRateTracker renderedFrameRate_;
 
     // Output/drop counters are updated atomically so decoder callbacks never
     // wait on the receive-statistics snapshot mutex.
