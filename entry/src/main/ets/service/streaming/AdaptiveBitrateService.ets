@@ -220,19 +220,16 @@ export class AdaptiveBitrateService {
       case 'quality':
         // 画质优先：高下限，慢降快升
         this.minBitrate = Math.max(5000, this.initialBitrate * 0.5);
-        this.maxBitrate = Math.min(150000, this.initialBitrate * 1.5);
         break;
       case 'lowLatency':
         // 低延迟优先：低下限，快降慢升
         this.minBitrate = 2000;
-        this.maxBitrate = this.initialBitrate * 1.2;
         break;
       default: // balanced
         this.minBitrate = Math.max(3000, this.initialBitrate * 0.3);
-        this.maxBitrate = Math.min(150000, this.initialBitrate * 2);
         break;
     }
-    this.maxBitrate = Math.min(this.maxBitrate, this.userMaxBitrate);
+    this.maxBitrate = Math.min(Math.max(150000, this.initialBitrate), this.userMaxBitrate);
     this.minBitrate = Math.min(this.minBitrate, this.maxBitrate);
   }
 
