@@ -66,17 +66,26 @@ double RollingFrameRateTracker::GetRate(int64_t nowMs) const {
         baselineOffset++;
     }
 
-    const Sample& baseline = SampleAt(baselineOffset);
+    int64_t baselineTimestampMs = SampleAt(baselineOffset).timestampMs;
+    uint64_t baselineFrames = SampleAt(baselineOffset).cumulativeFrames;
+    if (baselineOffset > 0 && baselineTimestampMs > cutoffMs) {
+        // The previous sample predates cutoffMs and no frames arrived in
+        // [cutoffMs, baselineTimestampMs), so the cumulative count at cutoffMs
+        // equals that previous sample's count.
+        baselineTimestampMs = cutoffMs;
+        baselineFrames = SampleAt(baselineOffset - 1).cumulativeFrames;
+    }
+
     const int64_t rateEndMs = nowMs - latest.timestampMs <= kRecentSampleGraceMs
         ? latest.timestampMs
         : nowMs;
-    const int64_t elapsedMs = rateEndMs - baseline.timestampMs;
-    if (elapsedMs <= 0 || latest.cumulativeFrames < baseline.cumulativeFrames) {
+    const int64_t elapsedMs = rateEndMs - baselineTimestampMs;
+    if (elapsedMs <= 0 || latest.cumulativeFrames < baselineFrames) {
         return 0.0;
     }
 
     const uint64_t frameDelta =
-        latest.cumulativeFrames - baseline.cumulativeFrames;
+        latest.cumulativeFrames - baselineFrames;
     return static_cast<double>(frameDelta) * 1000.0 /
         static_cast<double>(elapsedMs);
 }
