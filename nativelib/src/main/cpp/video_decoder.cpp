@@ -1466,15 +1466,16 @@ void VideoDecoder::UpdateReceivedStats(int size, int frameNumber, uint16_t hostP
 }
 
 VideoDecoderStats VideoDecoder::GetStats() const {
-    const int64_t currentTimeMs = GetSteadyTimeMs();
     VideoDecoderStats snapshot;
     {
         std::lock_guard<std::mutex> lock(statsMutex_);
         snapshot = stats_;
-        snapshot.currentFps = receivedFrameRate_.GetRate(currentTimeMs);
+        snapshot.currentFps = receivedFrameRate_.GetRate(GetSteadyTimeMs());
     }
+    int64_t currentTimeMs = 0;
     {
         std::lock_guard<std::mutex> lock(outputRateMutex_);
+        currentTimeMs = GetSteadyTimeMs();
         snapshot.codecOutputFps = codecOutputFrameRate_.GetRate(currentTimeMs);
         snapshot.renderedFps = renderedFrameRate_.GetRate(currentTimeMs);
     }

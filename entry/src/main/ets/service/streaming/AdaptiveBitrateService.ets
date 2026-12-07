@@ -229,7 +229,7 @@ export class AdaptiveBitrateService {
         this.minBitrate = Math.max(3000, this.initialBitrate * 0.3);
         break;
     }
-    this.maxBitrate = Math.min(Math.max(150000, this.initialBitrate), this.userMaxBitrate);
+    this.maxBitrate = this.userMaxBitrate;
     this.minBitrate = Math.min(this.minBitrate, this.maxBitrate);
   }
 
