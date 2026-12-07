@@ -134,11 +134,11 @@ export class BandwidthProbeService {
       let capabilities = this.getCachedCapabilities(hostId);
       if (!capabilities) {
         capabilities = await nvHttp.getNetworkProbeCapabilities();
-        if (capabilities) {
-          this.capabilitiesCache.set(hostId, new CapabilitiesCacheEntry(capabilities, Date.now()));
+        if (!capabilities || operationId !== this.operationId) {
+          return;
         }
-      }
-      if (!capabilities || operationId !== this.operationId) {
+        this.capabilitiesCache.set(hostId, new CapabilitiesCacheEntry(capabilities, Date.now()));
+      } else if (operationId !== this.operationId) {
         return;
       }
       probeSession = await nvHttp.createNetworkProbeSession(capabilities);
@@ -311,7 +311,17 @@ export class BandwidthProbeService {
       const sampleStartedAt = Date.now();
       const timeoutMs = Math.max(1, Math.min(NvHttp.NETWORK_PROBE_TIMEOUT, remainingBudgetMs));
       requestedBytes += bytes;
-      const data = await session.download(bytes, nonce, timeoutMs);
+      let data: ArrayBuffer;
+      try {
+        data = await session.download(bytes, nonce, timeoutMs);
+      } catch (err) {
+        if (operationId === this.operationId && bestBytes >= 131072 && bestDuration >= 50) {
+          Logger.info('BandwidthProbeService',
+            'BandwidthProbeService: 后续探测样本未完成，保留已有高置信结果: ' + String(err));
+          break;
+        }
+        throw err instanceof Error ? err : new Error(String(err));
+      }
       const durationMs = Math.max(1, Date.now() - sampleStartedAt);
       if (operationId !== this.operationId) {
         return null;
