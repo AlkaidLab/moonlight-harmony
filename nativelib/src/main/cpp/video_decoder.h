@@ -382,8 +382,9 @@ private:
     std::mutex pendingFrameMutex_;
     std::condition_variable pendingFrameCond_;
     std::queue<PendingFrame> pendingFrameQueue_;
-    // 异步模式不使用该队列；同步模式保留最少 4 帧突发吸收槽以降低热点/VPN 粘包引发的溢出 IDR，
-    // 不改变 VPU 硬件 effectiveBufferCount 请求
+    // 异步模式不使用该队列；同步模式在自动档（bufferCount == 0）下保留最少 4 帧突发吸收槽，
+    // 以降低热点/VPN 粘包引发的溢出 IDR；手动设置（bufferCount > 0）保留用户配置，
+    // 且均不改变 VPU 硬件 effectiveBufferCount 请求
     size_t maxPendingFrames_{2};
     std::atomic<size_t> pendingFrameCount_{0};
     

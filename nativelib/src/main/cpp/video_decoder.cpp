@@ -670,7 +670,7 @@ int VideoDecoder::Init(const VideoDecoderConfig& config, OHNativeWindow* window)
     // 0 表示自动：默认统一解析为 2。
     int effectiveBufferCount = ResolveEffectiveBufferCount(config_.bufferCount, config_.decoderMode);
     const size_t basePending = static_cast<size_t>(effectiveBufferCount > 0 ? effectiveBufferCount : kMinBufferCount);
-    maxPendingFrames_ = (config_.decoderMode == DecoderMode::SYNC)
+    maxPendingFrames_ = (config_.decoderMode == DecoderMode::SYNC && config_.bufferCount == 0)
         ? std::max<size_t>(basePending, static_cast<size_t>(4))
         : basePending;
     pendingFrameCount_.store(0, std::memory_order_relaxed);
