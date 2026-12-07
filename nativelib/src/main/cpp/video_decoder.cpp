@@ -1243,43 +1243,52 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
         
         // 在网络回调线程中尝试直接提交：timeout=0（不阻塞），仅一次尝试
         // 参考官方文档：timeoutUs = 0 表示立即退出
+        // 仅在同步队列消费线程未持提交序锁且待处理队列为空时才直交，防止新帧插队导致乱序
         {
             std::shared_lock<std::shared_mutex> codecLock(codecMutex_);
-            uint32_t inputIndex = 0;
-            OH_AVErrCode ret = pfn_QueryInputBuffer(decoder_, &inputIndex, kSyncDirectSubmitTimeoutUs);
-            
-            if (ret == AV_ERR_OK) {
-                OH_AVBuffer* inputBuffer = pfn_GetInputBuffer(decoder_, inputIndex);
-                if (inputBuffer != nullptr) {
-                    uint8_t* bufferAddr = OH_AVBuffer_GetAddr(inputBuffer);
-                    if (bufferAddr != nullptr) {
-                        int32_t capacity = OH_AVBuffer_GetCapacity(inputBuffer);
-                        if (totalSize > capacity) {
-                            OH_LOG_ERROR(LOG_APP, "Scatter sync: frame too large %{public}d > %{public}d", totalSize, capacity);
-                            return -1;
-                        }
-                        
-                        // 直接将分段数据写入 AVBuffer（无中间缓冲区）
-                        CopySegmentsToBuffer(bufferAddr, segments, segmentCount);
-                        
-                        auto attr = MakeInputBufferAttr(totalSize, timestamp, frameType);
-                        OH_AVBuffer_SetBufferAttr(inputBuffer, &attr);
-                        
-                        RecordEnqueueTimestamp(timestamp);
-                        
-                        ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
-                        if (ret == AV_ERR_OK) {
-                            // 唤醒解码线程立即轮询输出，避免 wait_for(halfFrame) 空等
-                            pendingFrameCond_.notify_one();
-                            presentationTarget.Commit();
-                            return 0;  // 直接提交成功
+            std::unique_lock<std::mutex> orderLock(syncInputOrderMutex_, std::try_to_lock);
+            bool canDirectSubmit = orderLock.owns_lock();
+            if (canDirectSubmit) {
+                std::lock_guard<std::mutex> queueLock(pendingFrameMutex_);
+                canDirectSubmit = pendingFrameQueue_.empty();
+            }
+            if (canDirectSubmit) {
+                uint32_t inputIndex = 0;
+                OH_AVErrCode ret = pfn_QueryInputBuffer(decoder_, &inputIndex, kSyncDirectSubmitTimeoutUs);
+                
+                if (ret == AV_ERR_OK) {
+                    OH_AVBuffer* inputBuffer = pfn_GetInputBuffer(decoder_, inputIndex);
+                    if (inputBuffer != nullptr) {
+                        uint8_t* bufferAddr = OH_AVBuffer_GetAddr(inputBuffer);
+                        if (bufferAddr != nullptr) {
+                            int32_t capacity = OH_AVBuffer_GetCapacity(inputBuffer);
+                            if (totalSize > capacity) {
+                                OH_LOG_ERROR(LOG_APP, "Scatter sync: frame too large %{public}d > %{public}d", totalSize, capacity);
+                                return -1;
+                            }
+                            
+                            // 直接将分段数据写入 AVBuffer（无中间缓冲区）
+                            CopySegmentsToBuffer(bufferAddr, segments, segmentCount);
+                            
+                            auto attr = MakeInputBufferAttr(totalSize, timestamp, frameType);
+                            OH_AVBuffer_SetBufferAttr(inputBuffer, &attr);
+                            
+                            RecordEnqueueTimestamp(timestamp);
+                            
+                            ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
+                            if (ret == AV_ERR_OK) {
+                                // 唤醒解码线程立即轮询输出，避免 wait_for(halfFrame) 空等
+                                pendingFrameCond_.notify_one();
+                                presentationTarget.Commit();
+                                return 0;  // 直接提交成功
+                            }
                         }
                     }
+                } else if (ret == AV_ERR_UNSUPPORT) {
+                    OH_LOG_ERROR(LOG_APP, "Scatter sync: AV_ERR_UNSUPPORT - sync mode not supported on this device!");
                 }
-            } else if (ret == AV_ERR_UNSUPPORT) {
-                OH_LOG_ERROR(LOG_APP, "Scatter sync: AV_ERR_UNSUPPORT - sync mode not supported on this device!");
+                // AV_ERR_TRY_AGAIN_LATER 或其他错误：静默回退到队列
             }
-            // AV_ERR_TRY_AGAIN_LATER 或其他错误：静默回退到队列
         }
         
         // 直接提交失败，回退到队列（需要合并数据）
@@ -2169,7 +2178,8 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
         return -1;  // API 错误
     }
     
-    // 获得了输入 buffer，现在取出帧
+    // 获得了输入 buffer，保持提交序锁直到 PushInputBuffer 完成，避免直接提交路径的新帧超车
+    std::lock_guard<std::mutex> orderLock(syncInputOrderMutex_);
     PendingFrame frame;
     {
         std::lock_guard<std::mutex> lock(pendingFrameMutex_);
