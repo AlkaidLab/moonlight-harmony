@@ -15,7 +15,17 @@
  * 参照 Android MoonBridge.java 实现
  */
 
+import { display } from '@kit.ArkUI';
+import { hdrCapability } from '@kit.ArkGraphics2D';
 import nativeLib from 'libmoonlight_nativelib.so';
+
+export function displaySupportsHdrVivid(): boolean {
+  try {
+    return display.getDefaultDisplaySync().hdrFormats.includes(hdrCapability.HDRFormat.VIDEO_HDR_VIVID);
+  } catch {
+    return false;
+  }
+}
 
 // =============================================================================
 // 常量定义
@@ -413,7 +423,8 @@ class MoonBridgeClass {
       config.hdrMode || HDR_MODE_SDR,
       config.enableMic || false,
       config.controlOnly || false,
-      config.videoFecPercentage ?? -2
+      config.videoFecPercentage ?? -2,
+      config.hdrMode === HDR_MODE_HLG && displaySupportsHdrVivid()
     );
   }
 
@@ -444,7 +455,8 @@ class MoonBridgeClass {
       config.hdrMode || HDR_MODE_SDR,
       config.enableMic || false,
       config.controlOnly || false,
-      config.videoFecPercentage ?? -2
+      config.videoFecPercentage ?? -2,
+      config.hdrMode === HDR_MODE_HLG && displaySupportsHdrVivid()
     );
   }
 
