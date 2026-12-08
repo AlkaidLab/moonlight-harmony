@@ -20,6 +20,7 @@
 #define LOG_TAG "MoonlightBridge"
 extern "C" {
 #include "moonlight-common-c/src/Limelight.h"
+#include "moonlight-common-c/src/DynamicHdr.h"
 
 // 从 MicrophoneStream.c 导出的函数
 int sendMicrophoneOpusData(const unsigned char* data, int length);
@@ -455,6 +456,17 @@ static bool PrepareStartConnection(napi_env env, napi_value* args, size_t argc, 
     }
     streamConfig->hdrMode = hdrType;
 
+    bool supportsHdrVivid = false;
+    if (enableHdr && argc > 23 && GetBool(env, args[23], &supportsHdrVivid)) {
+        const bool vividHlg = hdrType == 2 && supportsHdrVivid &&
+                              (supportedVideoFormats & VIDEO_FORMAT_H265_MAIN10) != 0;
+        streamConfig->dynamicHdrCaps = vividHlg ? DYNAMIC_HDR_CAPS_VIVID_HLG : 0;
+        // Base HDR only sends an explicit zero mask through the SDP writer.
+        constexpr int automatic = 0;
+        constexpr int baseHdrOnly = 3;
+        streamConfig->dynamicHdrPreference = vividHlg ? automatic : baseHdrOnly;
+    }
+
     OH_LOG_INFO(LOG_APP, "HDR config: enabled=%{public}d, hdrMode=%{public}d (client request=%{public}d), hdrType=%{public}d (0=SDR,1=HDR10,2=HLG), colorSpace=%{public}d, colorRange=%{public}d, videoFormats=0x%{public}x",
                 enableHdr ? 1 : 0, streamConfig->hdrMode, *hdrMode, hdrType, colorSpace, colorRange,
                 supportedVideoFormats);
@@ -598,8 +610,8 @@ napi_value MoonBridge_Init(napi_env env, napi_callback_info info) {
 napi_value MoonBridge_StartConnection(napi_env env, napi_callback_info info) {
     OH_LOG_INFO(LOG_APP, "MoonBridge_StartConnection");
     
-    size_t argc = 23;
-    napi_value args[23];
+    size_t argc = 24;
+    napi_value args[24];
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     
     StartSlot startSlot = TryAcquireStartSlot();
@@ -670,8 +682,8 @@ static void CompleteStartConnectionAsync(napi_env env, napi_status status, void*
 napi_value MoonBridge_StartConnectionAsync(napi_env env, napi_callback_info info) {
     OH_LOG_INFO(LOG_APP, "MoonBridge_StartConnectionAsync");
 
-    size_t argc = 23;
-    napi_value args[23];
+    size_t argc = 24;
+    napi_value args[24];
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
 
     StartSlot startSlot = TryAcquireStartSlot();
