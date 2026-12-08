@@ -423,8 +423,7 @@ class MoonBridgeClass {
       config.hdrMode || HDR_MODE_SDR,
       config.enableMic || false,
       config.controlOnly || false,
-      config.videoFecPercentage ?? -2,
-      config.hdrMode === HDR_MODE_HLG && displaySupportsHdrVivid()
+      config.videoFecPercentage ?? -2
     );
   }
 
@@ -455,8 +454,7 @@ class MoonBridgeClass {
       config.hdrMode || HDR_MODE_SDR,
       config.enableMic || false,
       config.controlOnly || false,
-      config.videoFecPercentage ?? -2,
-      config.hdrMode === HDR_MODE_HLG && displaySupportsHdrVivid()
+      config.videoFecPercentage ?? -2
     );
   }
 
