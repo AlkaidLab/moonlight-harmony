@@ -380,11 +380,16 @@ private:
         PresentationTargetHandle presentationTarget;
     };
     std::mutex pendingFrameMutex_;
+    // 串行化直交路径与同步队列消费线程对 OH_VideoDecoder_PushInputBuffer 的提交顺序，
+    // 防止队列未清空时新帧绕过待处理队列造成乱序
+    std::mutex syncInputOrderMutex_;
     std::condition_variable pendingFrameCond_;
     std::queue<PendingFrame> pendingFrameQueue_;
-    // 动态队列大小，根据统一解析后的解码队列深度决定
-    // 异步模式不使用该队列；同步模式下与 decoder buffer 请求保持同一语义
-    size_t maxPendingFrames_{2};  // 由 Init() 根据 config_.bufferCount 设置
+    // 异步模式不使用该队列；同步模式在自动档（bufferCount == 0）下保留最少 4 帧突发吸收槽，
+    // 以降低热点/VPN 粘包引发的溢出 IDR；手动设置（bufferCount > 0）保留用户配置，
+    // 且均不改变 VPU 硬件 effectiveBufferCount 请求
+    size_t maxPendingFrames_{2};
+    std::atomic<size_t> pendingFrameCount_{0};
     
     // 同步模式解码线程
     std::thread syncDecodeThread_;
