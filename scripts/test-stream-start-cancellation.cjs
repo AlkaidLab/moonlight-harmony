@@ -209,6 +209,30 @@ function sessionFixture() {
   return { makeSession, calls, StreamingSession };
 }
 
+test('unavailable native RTT does not reuse a previous network latency', () => {
+  const { makeSession } = sessionFixture();
+  const session = makeSession();
+  let rtt = 42 * 0x100000000 + 3;
+  session.nativeModule = {
+    getVideoStats: () => ({ framesDecoded: 0, framesDropped: 0 }),
+    getEstimatedRttInfo: () => rtt,
+  };
+  let stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 42);
+  assert.equal(stats.networkLatency, 42);
+  rtt = -1;
+  stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 0);
+  assert.equal(stats.networkLatency, 42); // Keep the last display sample.
+  assert.equal(session.getSummaryStats().networkLatency, 42);
+  rtt = 16 * 0x100000000;
+  assert.equal(session.getStats().nativeRttMs, 16);
+  session.nativeModule.getEstimatedRttInfo = () => { throw new Error('unavailable'); };
+  stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 0);
+  assert.equal(stats.networkLatency, 16);
+});
+
 test('new page retires the old session even before the old page stops', async () => {
   const { makeSession, calls } = sessionFixture();
   const old = makeSession();

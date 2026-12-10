@@ -88,6 +88,7 @@ export interface StreamStats {
   latency: number;         // 解码延迟 ms (EMA 瞬时值)
   hostLatency: number;     // 最近 1 秒主机处理延迟（编码时间）ms
   networkLatency: number;  // 网络延迟（RTT）ms
+  nativeRttMs?: number;    // Current ENet RTT for ABR; 0 means unavailable.
   packetLoss: number;      // %
   networkFrameLossPercent: number; // common-c 网络重组层确认的帧丢失率（不含客户端丢帧）
   decodedFrames: number;
@@ -1271,6 +1272,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
    * 获取实时性能统计
    */
   getStats(): StreamStats {
+    let nativeRttMs = 0;
     try {
       const vs = this.nativeModule.getVideoStats();
       this.stats.decodedFrames = vs.framesDecoded;
@@ -1351,7 +1353,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
       const rttInfo = this.nativeModule.getEstimatedRttInfo();
       if (rttInfo >= 0) {
-        this.stats.networkLatency = Math.floor(rttInfo / 0x100000000);
+        nativeRttMs = Math.floor(rttInfo / 0x100000000);
+        this.stats.networkLatency = nativeRttMs;
       }
     } catch (_) { /* ignore */ }
 
@@ -1363,6 +1366,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       latency: this.stats.latency,
       hostLatency: this.stats.hostLatency,
       networkLatency: this.stats.networkLatency,
+      nativeRttMs,
       packetLoss: this.stats.packetLoss,
       networkFrameLossPercent: this.stats.networkFrameLossPercent,
       decodedFrames: this.stats.decodedFrames,
