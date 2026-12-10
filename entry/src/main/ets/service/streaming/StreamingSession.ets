@@ -1271,6 +1271,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
    * 获取实时性能统计
    */
   getStats(): StreamStats {
+    // An unavailable native RTT must not look like a fresh previous sample.
+    this.stats.networkLatency = 0;
     try {
       const vs = this.nativeModule.getVideoStats();
       this.stats.decodedFrames = vs.framesDecoded;
