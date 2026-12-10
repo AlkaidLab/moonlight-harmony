@@ -372,7 +372,7 @@ export class AdaptiveBitrateService {
     const systemScene = this.getFreshSystemScene();
     const feedback: NetworkFeedback = {
       packetLoss: stats.packetLoss,
-      rttMs: stats.networkLatency > 0 ? stats.networkLatency : (systemQos?.rttMs ?? 0),
+      rttMs: stats.nativeRttMs ?? 0,  // ENet only; system RTT has its own field.
       decodeFps: stats.renderedFps,
       droppedFrames: stats.droppedFrames,
       currentBitrate: this.currentBitrate,
