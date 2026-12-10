@@ -217,13 +217,20 @@ test('unavailable native RTT does not reuse a previous network latency', () => {
     getVideoStats: () => ({ framesDecoded: 0, framesDropped: 0 }),
     getEstimatedRttInfo: () => rtt,
   };
-  assert.equal(session.getStats().networkLatency, 42);
+  let stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 42);
+  assert.equal(stats.networkLatency, 42);
   rtt = -1;
-  assert.equal(session.getStats().networkLatency, 0);
+  stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 0);
+  assert.equal(stats.networkLatency, 42); // Keep the last display sample.
+  assert.equal(session.getSummaryStats().networkLatency, 42);
   rtt = 16 * 0x100000000;
-  assert.equal(session.getStats().networkLatency, 16);
+  assert.equal(session.getStats().nativeRttMs, 16);
   session.nativeModule.getEstimatedRttInfo = () => { throw new Error('unavailable'); };
-  assert.equal(session.getStats().networkLatency, 0);
+  stats = session.getStats();
+  assert.equal(stats.nativeRttMs, 0);
+  assert.equal(stats.networkLatency, 16);
 });
 
 test('new page retires the old session even before the old page stops', async () => {
