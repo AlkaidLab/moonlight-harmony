@@ -44,6 +44,12 @@ import { UI } from '../../common/UI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { RawMouseMotion } from '../../utils/RawMouseMotion';
 
+interface PhysicalKey {
+  harmonyCode: number;
+  vkCode: number;
+  flags: number;
+}
+
 /**
  * 三修饰键本地热键动作（Ctrl+Alt+Shift+{Q,S,X}，对齐 Android 原版 Game.java）
  */
@@ -59,8 +65,8 @@ export enum StreamHotkeyAction {
 export class StreamInputHandler {
   // ── 键盘修饰键状态追踪（位掩码：Shift=0x01, Ctrl=0x02, Alt=0x04, Meta=0x08）──
   private modifierFlags: number = 0;
-  // ── 当前通过 ArkUI onKeyEvent 按下的 VK 键集合（用于焦点丢失时释放残留键）──
-  private activeVkKeys: Set<number> = new Set<number>();
+  // 两条物理输入路径共用，按主机 VK 索引，保留焦点对账所需的原始键码与标志。
+  private activeVkKeys: Map<number, PhysicalKey> = new Map<number, PhysicalKey>();
   // ── 修饰键卡死自愈看门狗（#153：系统快捷键吞掉修饰键 KEY_UP 时兜底）──
   private modifierWatchdogTimer: number = -1;
   private static readonly MODIFIER_WATCHDOG_INTERVAL: number = 300; // ms
@@ -224,7 +230,7 @@ export class StreamInputHandler {
   ];
 
   // ── 失焦释放时被强制抬起的普通键，恢复焦点时需复核是否仍物理按下 ──
-  private releasedVkKeys: Set<number> = new Set<number>();
+  private releasedVkKeys: Map<number, PhysicalKey> = new Map<number, PhysicalKey>();
 
   /**
    * 释放所有按下但未释放的键（含修饰键），并清空本地修饰键状态。
@@ -249,18 +255,19 @@ export class StreamInputHandler {
       // 1. 释放所有追踪到的按键，并补齐 8 个 Windows 修饰键，兜底处理
       //    修饰键状态与按键追踪状态不一致的边缘情况。
       //    对未按下的键补发 KEY_UP 在 Windows 端是安全的 no-op。
-      const keysToRelease = new Set<number>(this.activeVkKeys);
-      StreamInputHandler.MODIFIER_VK_CODES.forEach((vkCode: number) => {
-        keysToRelease.add(vkCode);
+      this.activeVkKeys.forEach((key: PhysicalKey) => {
+        session.sendKeyboardInput(key.vkCode, KEY_ACTION_UP, 0, key.flags);
       });
-      keysToRelease.forEach((vkCode: number) => {
-        session.sendKeyboardInput(vkCode, KEY_ACTION_UP, 0);
+      StreamInputHandler.MODIFIER_VK_CODES.forEach((vkCode: number) => {
+        if (!this.activeVkKeys.has(vkCode)) {
+          session.sendKeyboardInput(vkCode, KEY_ACTION_UP, 0);
+        }
       });
     }
     // 累积记录被强制抬起的键（失焦与退后台可能连续触发，第二次
     // activeVkKeys 已为空，覆盖赋值会丢掉记录），由 reconcileKeyState 消费后清空
-    this.activeVkKeys.forEach((vkCode: number) => {
-      this.releasedVkKeys.add(vkCode);
+    this.activeVkKeys.forEach((key: PhysicalKey, vkCode: number) => {
+      this.releasedVkKeys.set(vkCode, key);
     });
     this.activeVkKeys.clear();
     // 2. 清空本地修饰键位掩码，防止后续按键被错误拼上残留的 Alt/Ctrl 位
@@ -295,35 +302,29 @@ export class StreamInputHandler {
 
     // 1. 组装待查询的 HarmonyOS 键码：8 个修饰键 + 失焦时被强制释放的普通键
     //    （修饰键已在 RECONCILE 列表中，跳过避免重复查询）
-    const harmonyCodes: number[] = StreamInputHandler.RECONCILE_KEY_CODES.slice(0);
-    const vkCodes: number[] = StreamInputHandler.RECONCILE_VK_CODES.slice(0);
-    this.releasedVkKeys.forEach((vkCode: number) => {
-      if (StreamInputHandler.RECONCILE_VK_CODES.indexOf(vkCode) >= 0) return;
-      const harmony = KeyboardTranslator.reverseTranslate(vkCode);
-      if (harmony > 0) {
-        harmonyCodes.push(harmony);
-        vkCodes.push(vkCode);
+    const keys: PhysicalKey[] = [];
+    StreamInputHandler.RECONCILE_KEY_CODES.forEach((harmonyCode: number, index: number) => {
+      keys.push({ harmonyCode: harmonyCode, vkCode: StreamInputHandler.RECONCILE_VK_CODES[index], flags: 0 });
+    });
+    this.releasedVkKeys.forEach((key: PhysicalKey) => {
+      if (KeyboardTranslator.isKeyboardKey(key.harmonyCode) && !StreamInputHandler.isModifierKeyCode(key.harmonyCode)) {
+        keys.push(key);
       }
     });
 
     // 2. 查询真实物理状态（null = API 不可用，维持现状）
+    const harmonyCodes = keys.map((key: PhysicalKey) => key.harmonyCode);
     const states = InputInterceptorService.getInstance().queryKeyStates(harmonyCodes);
     if (states === null || states.length !== harmonyCodes.length) return;
 
     // 3. 差量同步：只对与本地状态不一致的键补发事件
     let resynced = 0;
-    for (let i = 0; i < vkCodes.length; i++) {
+    for (let i = 0; i < keys.length; i++) {
       if (states[i] < 0) continue; // 单键查询失败，保守跳过
-      const vkCode = vkCodes[i];
+      const key = keys[i];
       const pressed = states[i] === 1;
-      if (pressed === this.activeVkKeys.has(vkCode)) continue;
-      this.updateModifierFlags(vkCode, pressed);
-      session.sendKeyboardInput(vkCode, pressed ? KEY_ACTION_DOWN : KEY_ACTION_UP, this.modifierFlags);
-      if (pressed) {
-        this.activeVkKeys.add(vkCode);
-      } else {
-        this.activeVkKeys.delete(vkCode);
-      }
+      if (pressed === this.activeVkKeys.has(key.vkCode)) continue;
+      this.sendPhysicalKey(key, pressed);
       resynced++;
     }
     this.releasedVkKeys.clear();
@@ -378,10 +379,10 @@ export class StreamInputHandler {
     // 1. 收集本地认为仍按下的修饰键（无则直接返回，正常输入路径无额外开销）
     const vkCodes: number[] = [];
     const harmonyCodes: number[] = [];
-    this.activeVkKeys.forEach((vkCode: number) => {
-      const harmony = StreamInputHandler.harmonyCodeForModifierVk(vkCode);
+    this.activeVkKeys.forEach((key: PhysicalKey) => {
+      const harmony = StreamInputHandler.harmonyCodeForModifierVk(key.vkCode);
       if (harmony > 0) {
-        vkCodes.push(vkCode);
+        vkCodes.push(key.vkCode);
         harmonyCodes.push(harmony);
       }
     });
@@ -423,8 +424,8 @@ export class StreamInputHandler {
    */
   private rebuildModifierFlags(): void {
     this.modifierFlags = 0;
-    this.activeVkKeys.forEach((vkCode: number) => {
-      this.updateModifierFlags(vkCode, true);
+    this.activeVkKeys.forEach((key: PhysicalKey) => {
+      this.updateModifierFlags(key.vkCode, true);
     });
   }
 
@@ -738,7 +739,7 @@ export class StreamInputHandler {
    *
    * 区分手柄按键与键盘按键：
    * - 手柄按键（传统 InputKit 19-22/96-110，GCK 2300-2320）→ GamepadManager
-   * - 键盘按键（2000-2120）→ 翻译为 Windows VK 码后通过 sendKeyboardInput 发送
+   * - 键盘按键 → 翻译为 Windows VK 码后通过 sendKeyboardInput 发送
    *
    * @param event 按键事件
    * @returns 是否已处理该事件
@@ -792,32 +793,38 @@ export class StreamInputHandler {
       // 第一次或超时 → fall through 正常透传给主机
     }
 
-    // 键盘按键 → 翻译为 Windows VK 码并发送
-    if (KeyboardTranslator.isKeyboardKey(keyCode)) {
-      const vkCode = KeyboardTranslator.translate(keyCode);
-      if (vkCode > 0) {
-        // 三修饰键本地热键：命中即消费，不转发主机（对齐 Android Game.java）
-        if (this.tryHandleLocalHotkey(vkCode, event.type === KeyType.Down)) {
-          return true;
-        }
-        this.updateModifierFlags(vkCode, event.type === KeyType.Down);
-        const session = this.viewModel?.getSession();
-        if (session) {
-          const keyAction = event.type === KeyType.Down ? KEY_ACTION_DOWN : KEY_ACTION_UP;
-          session.sendKeyboardInput(vkCode, keyAction, this.modifierFlags);
-          // 跟踪按下的键，便于焦点丢失时释放
-          if (event.type === KeyType.Down) {
-            this.activeVkKeys.add(vkCode);
-          } else {
-            this.activeVkKeys.delete(vkCode);
-          }
-        }
-      }
-      return true;
-    }
+    return this.handlePhysicalKeyboardKey(keyCode, event.type === KeyType.Down);
+  }
 
-    // 未识别的按键，不拦截
-    return false;
+  private handlePhysicalKeyboardKey(keyCode: number, pressed: boolean): boolean {
+    if (!KeyboardTranslator.isKeyboardKey(keyCode)) return false;
+
+    const vkCode = KeyboardTranslator.translate(keyCode);
+    if (vkCode > 0 && !this.tryHandleLocalHotkey(vkCode, pressed)) {
+      this.sendPhysicalKey({
+        harmonyCode: keyCode,
+        vkCode: vkCode,
+        flags: KeyboardTranslator.getKeyboardFlags(keyCode)
+      }, pressed);
+    }
+    return true;
+  }
+
+  private sendPhysicalKey(key: PhysicalKey, pressed: boolean): void {
+    this.updateModifierFlags(key.vkCode, pressed);
+    const session = this.viewModel?.getSession();
+    if (!session) return;
+
+    const sentKey = pressed ? key : (this.activeVkKeys.get(key.vkCode) ?? key);
+    session.sendKeyboardInput(sentKey.vkCode, pressed ? KEY_ACTION_DOWN : KEY_ACTION_UP,
+      this.modifierFlags, sentKey.flags);
+    // 实时事件比失焦快照更新，避免对账重新发送已经处理的按键。
+    this.releasedVkKeys.delete(key.vkCode);
+    if (pressed) {
+      this.activeVkKeys.set(key.vkCode, key);
+    } else {
+      this.activeVkKeys.delete(key.vkCode);
+    }
   }
 
   // ==================== 本地热键 ====================
@@ -1087,27 +1094,8 @@ export class StreamInputHandler {
         // 第一次或超时 → fall through 正常透传给主机
       }
 
-      // 4. 键盘按键（2000-2120）— 翻译为 Windows VK 码后发送
-      if (KeyboardTranslator.isKeyboardKey(keyCode)) {
-        const vkCode = KeyboardTranslator.translate(keyCode);
-        if (vkCode > 0) {
-          // 三修饰键本地热键：命中即消费，不转发主机（与 ArkUI 路径一致）
-          if (this.tryHandleLocalHotkey(vkCode, isPressed)) {
-            return;
-          }
-          this.updateModifierFlags(vkCode, isPressed);
-          const session = this.viewModel?.getSession();
-          if (session) {
-            const keyAction = isPressed ? KEY_ACTION_DOWN : KEY_ACTION_UP;
-            session.sendKeyboardInput(vkCode, keyAction, this.modifierFlags);
-            // 拦截器路径同样需要跟踪按键，否则失焦时无法补发普通键 KEY_UP
-            if (isPressed) {
-              this.activeVkKeys.add(vkCode);
-            } else {
-              this.activeVkKeys.delete(vkCode);
-            }
-          }
-        }
+      // 4. 键盘按键与 ArkUI 路径共用映射和按键状态。
+      if (this.handlePhysicalKeyboardKey(keyCode, isPressed)) {
         return;
       }
 
@@ -1120,19 +1108,9 @@ export class StreamInputHandler {
       ]);
 
       if (SYSTEM_HIJACKED_KEYS.has(keyCode)) {
-        const session = this.viewModel?.getSession();
-        if (session) {
-          // HarmonyOS keyCode -> Windows VK 映射
-          const vkCode = this.mapSystemKeyToVK(keyCode);
-          if (vkCode > 0) {
-            const keyAction = isPressed ? 0x03 : 0x04; // KEY_DOWN : KEY_UP
-            session.sendKeyboardInput(vkCode, keyAction, this.modifierFlags);
-            if (isPressed) {
-              this.activeVkKeys.add(vkCode);
-            } else {
-              this.activeVkKeys.delete(vkCode);
-            }
-          }
+        const vkCode = this.mapSystemKeyToVK(keyCode);
+        if (vkCode > 0) {
+          this.sendPhysicalKey({ harmonyCode: keyCode, vkCode: vkCode, flags: 0 }, isPressed);
         }
       }
     });
