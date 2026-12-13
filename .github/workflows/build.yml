@@ -334,6 +334,8 @@ jobs:
 
     # ── SDK 补丁 ──
     - name: Patch SDK
+      env:
+        MOONLIGHT_OAUTH_CLIENT_ID: ${{ vars.MOONLIGHT_OAUTH_CLIENT_ID }}
       run: |
         chmod +x ci/patch-sdk.sh
         ci/patch-sdk.sh ~/ohos-sdk
