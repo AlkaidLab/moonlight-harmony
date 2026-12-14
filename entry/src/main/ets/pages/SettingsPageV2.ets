@@ -2304,7 +2304,7 @@ struct SettingsPageV2 {
               {
                 title: Str.get($r('app.string.settings_usb_subnets_title')),
                 subtitle: this.getUsbSubnetsSubtitle(),
-                tooltip: Str.get($r('app.string.settings_usb_tether_desc')) +
+                tooltip: Str.get($r('app.string.settings_usb_tether_desc')) + '\n' +
                   Str.get($r('app.string.settings_usb_subnets_tip')),
                 type: 'select',
                 action: () => {
