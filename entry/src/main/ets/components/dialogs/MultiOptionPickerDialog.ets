@@ -15,6 +15,7 @@
  */
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
+import { Str } from '../../common/Str';
 
 /**
  * 多选选项配置
@@ -195,7 +196,7 @@ export struct MultiOptionPickerDialog {
       // 按钮区域
       Row({ space: AppSpacing.Medium }) {
         // 取消按钮
-        Button('取消')
+        Button(Str.get($r('app.string.main_cancel')))
           .layoutWeight(1)
           .height(48)
           .fontSize(AppSizes.FontBody)
@@ -210,7 +211,7 @@ export struct MultiOptionPickerDialog {
           })
         
         // 确认按钮
-        Button('确定')
+        Button(Str.get($r('app.string.main_ok')))
           .layoutWeight(1)
           .height(48)
           .fontSize(AppSizes.FontBody)

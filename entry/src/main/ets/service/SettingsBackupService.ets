@@ -34,6 +34,7 @@ import { ToastQueue } from '../utils/ToastQueue';
 import { SettingsMigration } from './SettingsMigration';
 import { StringUtil } from '../utils/StringUtil';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 const TAG = '[SettingsBackup]';
 
@@ -311,12 +312,12 @@ export class SettingsBackupService {
 
         const parsed = JSON.parse(json) as BackupData;
         const settingsCount = Object.keys(parsed.settings).length;
-        ToastQueue.show({ message: `已导出 ${settingsCount} 项设置（已加密）`, duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.misc_export_done'), settingsCount), duration: 2000 });
         return true;
       }
     } catch (e) {
       Logger.error('SettingsBackupService', `${TAG} 导出到文件失败: ${JSON.stringify(e)}`);
-      ToastQueue.show({ message: '导出失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.misc_export_failed')), duration: 2000 });
     }
     return false;
   }
@@ -348,8 +349,8 @@ export class SettingsBackupService {
           } catch (e) {
             Logger.error('SettingsBackupService', `${TAG} 解密失败 (v${version}): ${JSON.stringify(e)}`);
             const hint = version === 1
-              ? '解密失败：该备份使用旧版加密（设备绑定密钥），卸载重装后无法恢复'
-              : '解密失败：密钥不匹配或文件损坏';
+              ? Str.get($r('app.string.misc_decrypt_old'))
+              : Str.get($r('app.string.misc_decrypt_failed'));
             ToastQueue.show({ message: hint, duration: 4000 });
             return false;
           }
@@ -362,15 +363,15 @@ export class SettingsBackupService {
           (): Promise<number> => SettingsBackupService.importThenReloadInMemory(json));
 
         if (count >= 0) {
-          ToastQueue.show({ message: `已导入 ${count} 项设置`, duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.misc_import_done'), count), duration: 2000 });
           return true;
         } else {
-          ToastQueue.show({ message: '导入失败：文件格式无效', duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.misc_import_invalid')), duration: 2000 });
         }
       }
     } catch (e) {
       Logger.error('SettingsBackupService', `${TAG} 从文件导入失败: ${JSON.stringify(e)}`);
-      ToastQueue.show({ message: '导入失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.misc_import_failed')), duration: 2000 });
     }
     return false;
   }
@@ -417,12 +418,12 @@ export class SettingsBackupService {
 
         // 保存 URI 到 Preferences
         await PreferencesUtil.put(AUTO_BACKUP_URI_KEY, uri);
-        ToastQueue.show({ message: '自动备份已启用', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.misc_autobackup_on')), duration: 2000 });
         return true;
       }
     } catch (e) {
       Logger.error('SettingsBackupService', `${TAG} 启用自动备份失败: ${JSON.stringify(e)}`);
-      ToastQueue.show({ message: '启用失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.misc_autobackup_failed')), duration: 2000 });
     }
     return false;
   }
@@ -446,7 +447,7 @@ export class SettingsBackupService {
       }
     }
     await PreferencesUtil.put(AUTO_BACKUP_URI_KEY, '');
-    ToastQueue.show({ message: '自动备份已关闭', duration: 2000 });
+    ToastQueue.show({ message: Str.get($r('app.string.misc_autobackup_off')), duration: 2000 });
   }
 
   /**

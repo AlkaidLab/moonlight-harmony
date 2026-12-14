@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { Str } = require('./test-helpers/load-arkts.cjs');
 let ts;
 if (process.argv[2]) {
   ts = require(path.resolve(process.argv[2]));
@@ -55,10 +56,11 @@ function load(relative, extra = '') {
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, TouchType,
+    exports, TouchType, $r: name => name.replace('app.string.', ''),
     setTimeout() { throw new Error('Pure mouse look must not schedule clicks or drags'); },
     require(name) {
       if (name.endsWith('MoonBridge')) return { MoonBridge: bridge, BUTTON_ACTION_PRESS: 7, BUTTON_ACTION_RELEASE: 8 };
+      if (name.endsWith('common/Str')) return { Str };
       if (name.endsWith('CustomKeyTypes')) return types;
       if (name.endsWith('KeyMenuController')) return keyMenu;
       return {};

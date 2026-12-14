@@ -18,6 +18,7 @@ import { ComputerManager } from '../service/ComputerManager';
 import { AppColors, AppSizes, AppSpacing, AppShadows } from '../common/Theme';
 import { buildHostWebUiUrl } from '../utils/HostWebUiUtil';
 import { ToastQueue } from '../utils/ToastQueue';
+import { Str } from '../common/Str';
 
 
 @Component
@@ -59,14 +60,14 @@ struct HostWebUiPage {
     const params = AppNav.topParams<HostWebUiPageParams>();
     if (!params?.computerId) {
       this.isLoading = false;
-      this.loadError = '缺少主机信息';
+      this.loadError = Str.get($r('app.string.main_webui_no_host_info'));
       return;
     }
 
     const computer = await this.findComputer(params.computerId);
     if (!computer) {
       this.isLoading = false;
-      this.loadError = '找不到这台主机';
+      this.loadError = Str.get($r('app.string.main_webui_host_missing'));
       return;
     }
 
@@ -74,7 +75,7 @@ struct HostWebUiPage {
     this.webUiUrl = buildHostWebUiUrl(computer);
     if (!this.webUiUrl) {
       this.isLoading = false;
-      this.loadError = '没有可用的主机地址';
+      this.loadError = Str.get($r('app.string.main_webui_no_address'));
     }
   }
 
@@ -110,7 +111,7 @@ struct HostWebUiPage {
         } catch (_e2) {
           // 兜底加载也失败：停止 loading 并展示错误面板
           this.isLoading = false;
-          this.loadError = 'WebUI 加载失败';
+          this.loadError = Str.get($r('app.string.main_webui_load_failed'));
         }
       }
     }
@@ -123,9 +124,9 @@ struct HostWebUiPage {
     const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.webUiUrl);
     try {
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
-      ToastQueue.show({ message: 'WebUI 地址已复制' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_webui_copied')) });
     } catch (_e) {
-      ToastQueue.show({ message: '复制失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_copy_failed')) });
     }
   }
 
@@ -139,7 +140,7 @@ struct HostWebUiPage {
       const want: Want = { action: 'ohos.want.action.viewData', uri: this.webUiUrl };
       await context.startAbility(want);
     } catch (_e) {
-      ToastQueue.show({ message: '无法打开外部浏览器' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_webui_browser_failed')) });
     }
   }
 
@@ -162,7 +163,7 @@ struct HostWebUiPage {
     this.authHandler = null;
     this.showAuthDialog = false;
     if (!confirmed) {
-      ToastQueue.show({ message: 'WebUI 登录失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_webui_login_failed')) });
     } else {
       this.isLoading = true;
       this.loadError = '';
@@ -175,7 +176,7 @@ struct HostWebUiPage {
       this.authHandler = null;
     }
     this.showAuthDialog = false;
-    this.loadError = '需要 Sunshine WebUI 用户名和密码';
+    this.loadError = Str.get($r('app.string.main_webui_needs_login'));
   }
 
   build() {
@@ -212,7 +213,7 @@ struct HostWebUiPage {
               this.isLoading = false;
               const errorInfo = event?.error;
               const description = errorInfo?.getErrorInfo ? errorInfo.getErrorInfo() : '';
-              this.loadError = description || 'WebUI 加载失败';
+              this.loadError = description || Str.get($r('app.string.main_webui_load_failed'));
             })
 
           if (this.isLoading) {
@@ -324,7 +325,7 @@ struct HostWebUiPage {
         .width(40)
         .height(40)
         .color(AppColors.Primary)
-      Text('正在打开 WebUI...')
+      Text(Str.get($r('app.string.main_webui_opening')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
         .margin({ top: AppSpacing.Medium })
@@ -358,7 +359,7 @@ struct HostWebUiPage {
         .margin({ bottom: AppSpacing.Large })
 
       Row() {
-        Button('重试')
+        Button(Str.get($r('app.string.main_retry')))
           .height(40)
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextOnPrimary)
@@ -367,7 +368,7 @@ struct HostWebUiPage {
           .layoutWeight(1)
           .onClick(() => this.reload())
 
-        Button('外部打开')
+        Button(Str.get($r('app.string.main_webui_open_external')))
           .height(40)
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextPrimary)
@@ -389,7 +390,7 @@ struct HostWebUiPage {
   @Builder
   private EmptyState() {
     Column() {
-      Text(this.loadError || '无法打开 WebUI')
+      Text(this.loadError || Str.get($r('app.string.main_webui_open_failed')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
     }
@@ -414,7 +415,7 @@ struct HostWebUiAuthDialog {
     Stack() {
       Column() {
         Column() {
-          Text('登录 Sunshine WebUI')
+          Text(Str.get($r('app.string.main_webui_login_title')))
             .fontSize(AppSizes.FontTitle)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TextPrimary)
@@ -427,7 +428,7 @@ struct HostWebUiAuthDialog {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .margin({ bottom: AppSpacing.Large })
 
-          TextInput({ placeholder: '用户名', text: this.userName })
+          TextInput({ placeholder: Str.get($r('app.string.main_username')), text: this.userName })
             .width('100%')
             .height(48)
             .fontSize(AppSizes.FontBody)
@@ -440,7 +441,7 @@ struct HostWebUiAuthDialog {
             .margin({ bottom: AppSpacing.Medium })
             .onChange((value: string) => this.onUserNameChange(value))
 
-          TextInput({ placeholder: '密码', text: this.password })
+          TextInput({ placeholder: Str.get($r('app.string.main_password')), text: this.password })
             .type(InputType.Password)
             .width('100%')
             .height(48)
@@ -456,7 +457,7 @@ struct HostWebUiAuthDialog {
             .onSubmit(() => this.onConfirm())
 
           Row({ space: AppSpacing.Medium }) {
-            Button('取消')
+            Button(Str.get($r('app.string.main_cancel')))
               .layoutWeight(1)
               .height(44)
               .fontSize(AppSizes.FontBody)
@@ -465,7 +466,7 @@ struct HostWebUiAuthDialog {
               .borderRadius(AppSizes.RadiusMedium)
               .onClick(() => this.onCancel())
 
-            Button('登录')
+            Button(Str.get($r('app.string.main_sign_in')))
               .layoutWeight(1)
               .height(44)
               .fontSize(AppSizes.FontBody)

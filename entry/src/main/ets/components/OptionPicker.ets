@@ -15,6 +15,7 @@
  * 支持控制器导航
  */
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../common/Theme';
+import { Str } from '../common/Str';
 
 /**
  * 选项配置
@@ -109,7 +110,7 @@ export struct OptionPicker {
       .constraintSize({ maxHeight: 400 })
       
       // 取消按钮
-      Button('取消')
+      Button(Str.get($r('app.string.main_cancel')))
         .width('100%')
         .height(52)
         .fontSize(AppSizes.FontBody)

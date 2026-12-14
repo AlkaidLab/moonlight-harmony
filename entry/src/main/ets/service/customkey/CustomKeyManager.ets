@@ -43,6 +43,7 @@ import {
 import { KeyActionPulseRunner } from './KeyMenuController';
 import { Logger } from '../../common/Logger';
 import { StringUtil } from '../../utils/StringUtil';
+import { Str } from '../../common/Str';
 
 // =============================================================================
 // 回调接口
@@ -401,11 +402,11 @@ export class CustomKeyManager {
         const file = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
         fileIo.writeSync(file.fd, json);
         fileIo.closeSync(file);
-        ToastQueue.show({ message: `配置 "${profileName}" 已导出`, duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.keys_profile_exported'), profileName), duration: 2000 });
       }
     } catch (e) {
       Logger.error('CustomKeyManager', '[CustomKeyManager] 导出失败:', JSON.stringify(e));
-      ToastQueue.show({ message: '导出失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_export_failed')), duration: 2000 });
     }
   }
 
@@ -433,16 +434,16 @@ export class CustomKeyManager {
 
         if (success) {
           const name = await CustomKeyStore.getActiveProfileName();
-          ToastQueue.show({ message: `配置 "${name}" 已导入`, duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.keys_profile_imported'), name), duration: 2000 });
           this.host.onCustomKeysImported();
           return true;
         } else {
-          ToastQueue.show({ message: '导入失败：配置文件格式无效', duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.keys_import_invalid')), duration: 2000 });
         }
       }
     } catch (e) {
       Logger.error('CustomKeyManager', '[CustomKeyManager] 导入失败:', JSON.stringify(e));
-      ToastQueue.show({ message: '导入失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_import_failed')), duration: 2000 });
     }
     return false;
   }

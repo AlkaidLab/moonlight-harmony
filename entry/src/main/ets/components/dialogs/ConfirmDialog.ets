@@ -14,6 +14,7 @@
  * 使用 CustomDialogController 实现的弹窗
  */
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
+import { Str } from '../../common/Str';
 
 /**
  * 确认弹窗按钮配置
@@ -50,7 +51,7 @@ export struct ConfirmDialog {
   config: ConfirmDialogConfig = {
     title: '',
     message: '',
-    confirmButton: { text: '确定', onClick: () => {} }
+    confirmButton: { text: Str.get($r('app.string.main_ok')), onClick: () => {} }
   };
   
   build() {
@@ -72,7 +73,7 @@ export struct ConfirmDialog {
       // 按钮区域
       Row({ space: AppSpacing.Medium }) {
         // 取消按钮
-        Button(this.config.cancelButton?.text ?? '取消')
+        Button(this.config.cancelButton?.text ?? Str.get($r('app.string.main_cancel')))
           .layoutWeight(1)
           .height(48)
           .fontSize(AppSizes.FontBody)
@@ -158,7 +159,7 @@ export struct InfoDialog {
       .margin({ bottom: AppSpacing.Large })
       
       // 关闭按钮
-      Button(this.config.closeButtonText ?? '知道了')
+      Button(this.config.closeButtonText ?? Str.get($r('app.string.main_got_it')))
         .width('100%')
         .height(48)
         .fontSize(AppSizes.FontBody)
@@ -271,7 +272,7 @@ export struct ActionDialog {
       })
       
       // 取消按钮
-      Button(this.config.cancelText ?? '取消')
+      Button(this.config.cancelText ?? Str.get($r('app.string.main_cancel')))
         .width('100%')
         .height(48)
         .fontSize(AppSizes.FontBody)

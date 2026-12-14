@@ -31,6 +31,7 @@ import { DeviceVibrationCoordinator } from '../../service/input/DeviceVibrationC
 import { display } from '@kit.ArkUI';
 import { Logger } from '../../common/Logger';
 import { KeyDef, KeyType, VirtualKeyboardKey } from './VirtualKeyboardKey';
+import { Str } from '../../common/Str';
 
 // =============================================================================
 // Windows 虚拟键码
@@ -352,7 +353,7 @@ export struct VirtualKeyboard {
     Stack({ alignContent: Alignment.Top }) {
       // 控制栏（底层）
       Row() {
-        Text('PC 键盘')
+        Text(Str.get($r('app.string.stream_pc_keyboard')))
           .fontSize(12)
           .fontColor('#B0FFFFFF')
           .fontWeight(FontWeight.Medium)
@@ -364,7 +365,7 @@ export struct VirtualKeyboard {
             .fontSize(13)
             .fontColor(this.comboMode ? '#FFFFFF' : '#80FFFFFF')
             .fontWeight(FontWeight.Bold)
-          Text('组合键')
+          Text(Str.get($r('app.string.stream_shortcut_combo')))
             .fontSize(10)
             .fontColor(this.comboMode ? '#FFFFFF' : '#80FFFFFF')
             .fontWeight(FontWeight.Medium)

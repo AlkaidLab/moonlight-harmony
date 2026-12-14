@@ -11,6 +11,7 @@
 import { preferences } from '@kit.ArkData';
 import { Context } from '@kit.AbilityKit';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * Preferences 工具类
@@ -90,7 +91,7 @@ export class PreferencesUtil {
       value = await prefs.get(key, defaultValue as preferences.ValueType);
     } catch (e) {
       // 读取失败照旧上抛，由调用方决定：get 吞成默认值，getStrict 交给调用方处理
-      throw new Error(`PreferencesUtil: get(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_get_failed'), key, e));
     }
     // 如果期望返回数字但得到字符串，尝试转换
     if (typeof defaultValue === 'number' && typeof value === 'string') {
@@ -113,7 +114,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 写入失败上抛，调用方可感知（CustomKeyStore.save 等依赖此契约）
       Logger.error('PreferencesUtil', `PreferencesUtil: put(${key}) 失败`, e);
-      throw new Error(`PreferencesUtil: put(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_put_failed'), key, e));
     }
   }
 
@@ -137,7 +138,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 写入失败上抛，调用方可感知
       Logger.error('PreferencesUtil', `PreferencesUtil: setString(${key}) 失败`, e);
-      throw new Error(`PreferencesUtil: setString(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_set_string_failed'), key, e));
     }
   }
 
@@ -161,7 +162,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 写入失败上抛，调用方可感知
       Logger.error('PreferencesUtil', `PreferencesUtil: setNumber(${key}) 失败`, e);
-      throw new Error(`PreferencesUtil: setNumber(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_set_number_failed'), key, e));
     }
   }
 
@@ -185,7 +186,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 写入失败上抛，调用方可感知
       Logger.error('PreferencesUtil', `PreferencesUtil: setBoolean(${key}) 失败`, e);
-      throw new Error(`PreferencesUtil: setBoolean(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_set_boolean_failed'), key, e));
     }
   }
 
@@ -197,7 +198,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 删除失败上抛，调用方可感知
       Logger.error('PreferencesUtil', `PreferencesUtil: remove(${key}) 失败`, e);
-      throw new Error(`PreferencesUtil: remove(${key}) 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_remove_failed'), key, e));
     }
   }
 
@@ -209,7 +210,7 @@ export class PreferencesUtil {
     } catch (e) {
       // 清空失败上抛，调用方可感知
       Logger.error('PreferencesUtil', 'PreferencesUtil: clear 失败', e);
-      throw new Error(`PreferencesUtil: clear 失败: ${e}`);
+      throw new Error(Str.get($r('app.string.misc_prefs_clear_failed'), e));
     }
   }
 }

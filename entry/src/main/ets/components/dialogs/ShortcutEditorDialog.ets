@@ -15,6 +15,7 @@
  */
 import { ShortcutManager, Shortcut, KeyOption } from '../ShortcutManager';
 import { AppAnimation } from '../../common/Theme';
+import { Str } from '../../common/Str';
 
 /**
  * 快捷键编辑数据（不包含 id 和 isBuiltin）
@@ -115,7 +116,7 @@ export struct ShortcutEditorDialog {
     Column() {
       // 标题栏
       Row() {
-        Text(this.editingShortcut ? '编辑快捷键' : '添加快捷键')
+        Text(this.editingShortcut ? Str.get($r('app.string.stream_shortcut_edit')) : Str.get($r('app.string.stream_shortcut_add')))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor('#FFFFFF')
@@ -138,11 +139,11 @@ export struct ShortcutEditorDialog {
       Row() {
         // 名称输入
         Column() {
-          Text('名称')
+          Text(Str.get($r('app.string.stream_shortcut_name')))
             .fontSize(11)
             .fontColor('#666')
             .margin({ bottom: 4 })
-          TextInput({ placeholder: '快捷键名称', text: this.name })
+          TextInput({ placeholder: Str.get($r('app.string.stream_shortcut_name_hint')), text: this.name })
             .fontSize(13)
             .fontColor('#FFF')
             .placeholderColor('#555')
@@ -156,7 +157,7 @@ export struct ShortcutEditorDialog {
         // 图标选择
         if (this.showAppearanceOptions) {
           Column() {
-            Text('图标')
+            Text(Str.get($r('app.string.stream_shortcut_icon')))
               .fontSize(11)
               .fontColor('#666')
               .margin({ bottom: 4 })
@@ -183,7 +184,7 @@ export struct ShortcutEditorDialog {
       // 颜色选择
       if (this.showAppearanceOptions) {
         Row() {
-          Text('颜色')
+          Text(Str.get($r('app.string.stream_shortcut_color')))
             .fontSize(11)
             .fontColor('#666')
           Blank()
@@ -207,19 +208,19 @@ export struct ShortcutEditorDialog {
       
       // 模式切换
       Row() {
-        Text('模式')
+        Text(Str.get($r('app.string.stream_shortcut_mode')))
           .fontSize(11)
           .fontColor('#666')
         Blank()
         Row() {
-          Text('组合键')
+          Text(Str.get($r('app.string.stream_shortcut_combo')))
             .fontSize(10)
             .fontColor(this.isSequenceMode ? '#888' : '#FFF')
             .padding({ left: 10, right: 10, top: 4, bottom: 4 })
             .backgroundColor(this.isSequenceMode ? 'transparent' : '#444')
             .borderRadius(4)
             .onClick(() => { this.isSequenceMode = false; })
-          Text('按键序列')
+          Text(Str.get($r('app.string.stream_shortcut_sequence')))
             .fontSize(10)
             .fontColor(this.isSequenceMode ? '#FFF' : '#888')
             .padding({ left: 10, right: 10, top: 4, bottom: 4 })
@@ -239,15 +240,15 @@ export struct ShortcutEditorDialog {
       if (this.isSequenceMode) {
         Column() {
           Row() {
-            Text('步骤列表')
+            Text(Str.get($r('app.string.stream_shortcut_steps')))
               .fontSize(11)
               .fontColor('#666')
-            Text(`  ${this.sequenceSteps.length} 步`)
+            Text('  ' + Str.get($r('app.string.stream_shortcut_step_count'), this.sequenceSteps.length))
               .fontSize(10)
               .fontColor('#888')
             Blank()
             if (this.sequenceSteps.length > 0) {
-              Text('清空')
+              Text(Str.get($r('app.string.stream_shortcut_clear')))
                 .fontSize(10)
                 .fontColor('#FF6B6B')
                 .onClick(() => { this.sequenceSteps = []; })
@@ -301,13 +302,13 @@ export struct ShortcutEditorDialog {
       // 按键选择区
       Column() {
         Row() {
-          Text(this.isSequenceMode ? '选择当前步骤按键' : '按键组合')
+          Text(this.isSequenceMode ? Str.get($r('app.string.stream_shortcut_step_keys')) : Str.get($r('app.string.stream_shortcut_keys')))
             .fontSize(11)
             .fontColor('#666')
           Blank()
           if (this.selectedKeys.length > 0) {
             if (this.isSequenceMode) {
-              Text('添加步骤')
+              Text(Str.get($r('app.string.stream_shortcut_add_step')))
                 .fontSize(10)
                 .fontColor('#4ECDC4')
                 .onClick(() => {
@@ -317,7 +318,7 @@ export struct ShortcutEditorDialog {
                   }
                 })
             }
-            Text('清空')
+            Text(Str.get($r('app.string.stream_shortcut_clear')))
               .fontSize(10)
               .fontColor('#FF6B6B')
               .margin({ left: 8 })
@@ -330,7 +331,7 @@ export struct ShortcutEditorDialog {
         // 已选按键显示
         Row() {
           if (this.selectedKeys.length === 0) {
-            Text(this.isSequenceMode ? '选择按键后点击「添加步骤」' : '点击下方选择按键')
+            Text(this.isSequenceMode ? Str.get($r('app.string.stream_shortcut_step_hint')) : Str.get($r('app.string.stream_shortcut_keys_hint')))
               .fontSize(12)
               .fontColor('#555')
           } else {
@@ -375,7 +376,7 @@ export struct ShortcutEditorDialog {
             .margin({ right: 8 })
         }
         Column() {
-          Text(this.name || '名称')
+          Text(this.name || Str.get($r('app.string.stream_shortcut_name')))
             .fontSize(13)
             .fontColor('#FFF')
           Text(this.getPreviewText())
@@ -387,7 +388,7 @@ export struct ShortcutEditorDialog {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
         Blank()
-        Text(this.isSequenceMode ? '序列' : '预览')
+        Text(this.isSequenceMode ? Str.get($r('app.string.stream_shortcut_sequence_short')) : Str.get($r('app.string.stream_shortcut_preview')))
           .fontSize(10)
           .fontColor('#666')
       }
@@ -408,7 +409,7 @@ export struct ShortcutEditorDialog {
       
       // 操作按钮
       Row() {
-        Button('取消')
+        Button(Str.get($r('app.string.stream_cancel')))
           .fontSize(13)
           .fontColor('#AAA')
           .backgroundColor('#333')
@@ -420,7 +421,7 @@ export struct ShortcutEditorDialog {
             this.callbacks.onCancel();
           })
         
-        Button('保存')
+        Button(Str.get($r('app.string.stream_save')))
           .fontSize(13)
           .fontColor('#FFF')
           .backgroundColor(this.canSave() ? this.selectedColor : '#444')
@@ -446,23 +447,23 @@ export struct ShortcutEditorDialog {
   KeyPicker() {
     Column() {
       // 修饰键
-      this.KeySection('修饰键', 'modifier')
+      this.KeySection(Str.get($r('app.string.stream_keys_modifier')), 'modifier')
       // 功能键
-      this.KeySection('功能键', 'function')
+      this.KeySection(Str.get($r('app.string.stream_keys_function')), 'function')
       // 方向键
-      this.KeySection('方向键', 'arrow')
+      this.KeySection(Str.get($r('app.string.stream_keys_arrow')), 'arrow')
       // F键
       this.KeySection('F1-F12', 'fkey')
       // 字母
-      this.KeySection('字母', 'letter')
+      this.KeySection(Str.get($r('app.string.stream_keys_letter')), 'letter')
       // 数字
-      this.KeySection('数字', 'number')
+      this.KeySection(Str.get($r('app.string.stream_keys_number')), 'number')
       // 符号
-      this.KeySection('符号', 'symbol')
+      this.KeySection(Str.get($r('app.string.stream_keys_symbol')), 'symbol')
       // 小键盘
-      this.KeySection('小键盘', 'numpad')
+      this.KeySection(Str.get($r('app.string.stream_keys_numpad')), 'numpad')
       // 媒体键
-      this.KeySection('媒体', 'media')
+      this.KeySection(Str.get($r('app.string.stream_keys_media')), 'media')
     }
     .width('100%')
     .padding(8)

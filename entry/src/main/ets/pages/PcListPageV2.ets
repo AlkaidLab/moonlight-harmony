@@ -37,6 +37,7 @@ import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { ToastQueue } from '../utils/ToastQueue';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 
 /**
  * 电脑列表页面 (现代化版本)
@@ -232,10 +233,10 @@ struct PcListPageV2 {
     if (this.disclaimerDialogShowing) return;
     this.disclaimerDialogShowing = true;
     const config: ConfirmDialogConfig = {
-      title: '背景壁纸功能说明',
+      title: Str.get($r('app.string.main_wallpaper_info_title')),
       message: this.backgroundUtil.getDisclaimerText(),
       cancelButton: {
-        text: '关闭壁纸',
+        text: Str.get($r('app.string.main_wallpaper_turn_off')),
         onClick: async () => {
           this.disclaimerDialogShowing = false;
           // 用户选择关闭壁纸，设置为 NONE
@@ -246,7 +247,7 @@ struct PcListPageV2 {
         }
       },
       confirmButton: {
-        text: '知悉并继续',
+        text: Str.get($r('app.string.main_wallpaper_accept')),
         onClick: async () => {
           this.disclaimerDialogShowing = false;
           // 用户同意，保存状态并加载壁纸
@@ -312,16 +313,16 @@ struct PcListPageV2 {
       if (this.viewModel.computers.length > 0) return;
 
       this.showConfirmDialog({
-        title: '恢复设置',
-        message: '检测到首次使用，是否从备份文件恢复设置？',
+        title: Str.get($r('app.string.main_restore_title')),
+        message: Str.get($r('app.string.main_restore_msg')),
         confirmButton: {
-          text: '选择备份文件',
+          text: Str.get($r('app.string.main_restore_choose')),
           onClick: async () => {
             await SettingsBackupService.importFromFile();
           }
         },
         cancelButton: {
-          text: '跳过',
+          text: Str.get($r('app.string.main_skip')),
           onClick: () => {}
         }
       });
@@ -574,7 +575,7 @@ struct PcListPageV2 {
         .width(48)
         .height(48)
         .color(AppColors.Primary)
-      Text('正在加载...')
+      Text(Str.get($r('app.string.main_loading')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
         .margin({ top: AppSpacing.Large })
@@ -603,19 +604,19 @@ struct PcListPageV2 {
       .justifyContent(FlexAlign.Center)
       .margin({ bottom: AppSpacing.XLarge })
 
-      Text('开始连接')
+      Text(Str.get($r('app.string.main_get_started')))
         .fontSize(AppSizes.FontTitle)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.Primary)
         .margin({ bottom: AppSpacing.Small })
 
-      Text('自动发现局域网内运行 Foundation Sunshine 的电脑')
+      Text(Str.get($r('app.string.main_get_started_desc')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
         .textAlign(TextAlign.Center)
         .padding({ left: AppSpacing.XXLarge, right: AppSpacing.XXLarge })
 
-      Text('或手动输入 IP 地址添加')
+      Text(Str.get($r('app.string.main_get_started_manual')))
         .fontSize(AppSizes.FontCaption)
         .fontColor(AppColors.TextTertiary)
         .margin({ top: AppSpacing.Small })
@@ -629,7 +630,7 @@ struct PcListPageV2 {
               .height(20)
               .fillColor(AppColors.TextOnPrimary)
               .margin({ right: 8 })
-            Text('刷新')
+            Text(Str.get($r('app.string.main_refresh')))
               .fontSize(AppSizes.FontBody)
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.TextOnPrimary)
@@ -649,7 +650,7 @@ struct PcListPageV2 {
               .height(20)
               .fillColor(AppColors.Primary)
               .margin({ right: 8 })
-            Text('手动添加')
+            Text(Str.get($r('app.string.main_add_manually')))
               .fontSize(AppSizes.FontBody)
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.Primary)
@@ -816,15 +817,15 @@ struct PcListPageV2 {
   // 刷新壁纸（获取新的随机图片）- 由摇一摇触发
   private async refreshWallpaper(): Promise<void> {
     try {
-      ToastQueue.show({ message: '正在刷新壁纸...' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_wallpaper_refreshing')) });
       await this.loadBackgroundImage(true);
       if (this.backgroundImageUrl) {
-        ToastQueue.show({ message: '壁纸已刷新' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_wallpaper_refreshed')) });
       } else {
-        ToastQueue.show({ message: '刷新失败' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_refresh_failed')) });
       }
     } catch (err) {
-      ToastQueue.show({ message: '刷新壁纸失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_wallpaper_refresh_failed')) });
     }
   }
 
@@ -843,7 +844,7 @@ struct PcListPageV2 {
       await this.backgroundUtil.saveImageToGallery(this.backgroundImageUrl, context);
     } else if (result === SaveButtonOnClickResult.TEMPORARY_AUTHORIZATION_FAILED) {
       Logger.error('PcListPageV2', '保存授权失败', error);
-      ToastQueue.show({ message: '保存授权失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_save_permission_failed')) });
     }
   };
 
@@ -865,7 +866,7 @@ struct PcListPageV2 {
   private async scanAndImportKeys(): Promise<void> {
     if (!QrShareService.isScanQrCodeSupported()) {
       ToastQueue.show({
-        message: QrShareService.getScanUnsupportedMessage() + '，请使用刷新或手动添加',
+        message: Str.get($r('app.string.main_scan_unsupported_hint'), QrShareService.getScanUnsupportedMessage()),
         duration: 2500
       });
       this.canScanQrCode = false;
@@ -874,7 +875,7 @@ struct PcListPageV2 {
 
     const result = await QrShareService.scanQrCode();
     if (!result) {
-      ToastQueue.show({ message: '扫码取消或失败', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_scan_canceled')), duration: 1500 });
       return;
     }
 
@@ -888,27 +889,27 @@ struct PcListPageV2 {
 
     const parsed = await QrShareService.deserialize(trimmed);
     if (!parsed) {
-      ToastQueue.show({ message: '无法识别的二维码内容', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_scan_unknown')), duration: 2000 });
       return;
     }
     const name = parsed[0];
     const keys = parsed[1];
     this.optionPickerDialogConfig = {
-      title: `导入配置: ${name}`,
-      subtitle: `包含 ${keys.length} 个按键`,
+      title: Str.get($r('app.string.main_import_keys_title'), name),
+      subtitle: Str.get($r('app.string.main_import_keys_count'), keys.length),
       options: [
-        { title: '替换导入', value: 'replace' } as OptionItem,
-        { title: '合并导入', value: 'merge' } as OptionItem,
+        { title: Str.get($r('app.string.main_import_replace')), value: 'replace' } as OptionItem,
+        { title: Str.get($r('app.string.main_import_merge')), value: 'merge' } as OptionItem,
       ],
       selectedValue: '',
       onSelect: async (option: OptionItem) => {
         if (option.value === 'replace') {
           await CustomKeyStore.saveKeys(keys);
-          ToastQueue.show({ message: `已导入 "${name}" (${keys.length} 个按键)`, duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.main_import_replaced'), name, keys.length), duration: 2000 });
         } else {
           const existing = await CustomKeyStore.getKeys();
           await CustomKeyStore.saveKeys(existing.concat(keys));
-          ToastQueue.show({ message: `已合并 ${keys.length} 个按键`, duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.main_import_merged'), keys.length), duration: 2000 });
         }
       }
     };
@@ -941,12 +942,12 @@ struct PcListPageV2 {
     const serverName = params.get('name') ?? host;
 
     if (!host || !pin) {
-      ToastQueue.show({ message: '二维码缺少必要信息', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_scan_incomplete')), duration: 2000 });
       return;
     }
 
     const address = portStr ? `${host}:${portStr}` : host;
-    ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
+    ToastQueue.show({ message: Str.get($r('app.string.main_connecting_to'), serverName), duration: 2000 });
 
     try {
       // 1. 添加电脑
@@ -954,12 +955,12 @@ struct PcListPageV2 {
       this.syncViewModelFromManager();
 
       if (computer.pairState === PairState.PAIRED) {
-        ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_already_paired'), serverName), duration: 2000 });
         return;
       }
 
       // 2. 使用 QR 码中的 PIN 自动配对（服务端已 preset，无需用户输入）
-      ToastQueue.show({ message: `正在与 ${serverName} 配对...`, duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_pairing_with'), serverName), duration: 2000 });
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       const pairingManager = new PairingManager(
         selectBestAddress(computer), computer.uuid, context, computer.httpPort
@@ -977,17 +978,17 @@ struct PcListPageV2 {
           pairName: result.pairName || ''
         });
         this.syncViewModelFromManager();
-        ToastQueue.show({ message: `已成功配对 ${serverName}！` });
+        ToastQueue.show({ message: Str.get($r('app.string.main_paired_with'), serverName) });
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_scan_expired')), duration: 3000 });
       } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_busy')), duration: 2000 });
       } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}`, duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_failed'), result.state), duration: 2000 });
       }
     } catch (error) {
-      ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_connect_failed_reason'), (error as Error).message), duration: 3000 });
     }
   }
 
@@ -1014,7 +1015,7 @@ struct PcListPageV2 {
       });
     } catch (err) {
       Logger.error('PcListPageV2', '刷新失败', err);
-      ToastQueue.show({ message: '刷新失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_refresh_failed')) });
     } finally {
       this.isScanning = false;
     }
@@ -1023,15 +1024,15 @@ struct PcListPageV2 {
   /** 刷新结果提示：USB 链路在线但没扫到已添加的主机时，提示用户检查 PC 侧 */
   private describeRefreshResult(usb: UsbDiscoveryResult, noUsbHost: boolean): string {
     if (!usb.linkOnline) {
-      return '刷新完成';
+      return Str.get($r('app.string.main_refresh_done'));
     }
     if (usb.matched > 0) {
       // matched 是在 USB 网段内认出的已添加主机数；主机锁定了别的地址时实际连接并不走 USB
-      return `刷新完成，USB 链路上发现 ${usb.matched} 台已添加的主机`;
+      return Str.get($r('app.string.main_refresh_done_usb'), usb.matched);
     }
     return noUsbHost
-      ? '刷新完成。USB 共享网络已开启，但未发现已添加的主机，请确认电脑已连接并运行 Sunshine'
-      : '刷新完成';
+      ? Str.get($r('app.string.main_refresh_done_usb_none'))
+      : Str.get($r('app.string.main_refresh_done'));
   }
 
   private showComputerMenu(computer: ObservableComputer): void {

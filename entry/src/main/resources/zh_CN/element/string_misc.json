@@ -1,0 +1,624 @@
+{
+  "string": [
+    {
+      "name": "misc_btn_lt",
+      "value": "LT (按钮)"
+    },
+    {
+      "name": "misc_btn_rt",
+      "value": "RT (按钮)"
+    },
+    {
+      "name": "misc_btn_home",
+      "value": "Home/Mode (可自定义)"
+    },
+    {
+      "name": "misc_btn_unknown",
+      "value": "未知(%1$s)"
+    },
+    {
+      "name": "misc_gck_init",
+      "value": "Game Controller Kit 测试视图初始化"
+    },
+    {
+      "name": "misc_pressed",
+      "value": "按下"
+    },
+    {
+      "name": "misc_released",
+      "value": "释放"
+    },
+    {
+      "name": "misc_gck_mode_key",
+      "value": "⭐ 收到 2313 (Mode) 按键！GC Kit 不支持此按键，通过 KeyEvent 捕获"
+    },
+    {
+      "name": "misc_available",
+      "value": "可用"
+    },
+    {
+      "name": "misc_unavailable",
+      "value": "不可用"
+    },
+    {
+      "name": "misc_gck_hint",
+      "value": "可以测试蓝牙/系统手柄输入"
+    },
+    {
+      "name": "misc_gck_warn_unavailable",
+      "value": "警告: Game Controller Kit 不可用，可能需要 API 21+"
+    },
+    {
+      "name": "misc_gck_error_unavailable",
+      "value": "错误: Game Controller Kit 不可用"
+    },
+    {
+      "name": "misc_gck_already",
+      "value": "已在监听中"
+    },
+    {
+      "name": "misc_gck_usb_released",
+      "value": "已释放 USB 驱动独占，等待 GC Kit 重新识别设备..."
+    },
+    {
+      "name": "misc_gck_usb_release_failed",
+      "value": "释放 USB 驱动独占失败（可忽略）: %1$s"
+    },
+    {
+      "name": "misc_gck_error_init",
+      "value": "错误: 初始化失败"
+    },
+    {
+      "name": "misc_gck_error_start",
+      "value": "错误: 开始监听失败"
+    },
+    {
+      "name": "misc_gck_started",
+      "value": "开始监听 Game Controller Kit 事件"
+    },
+    {
+      "name": "misc_gck_cached",
+      "value": "当前 GCK 缓存设备数: %1$s"
+    },
+    {
+      "name": "misc_gck_refreshed",
+      "value": "刷新(%1$sms): 新发现 %2$s 个设备，总计 %3$s"
+    },
+    {
+      "name": "misc_gck_refresh_failed",
+      "value": "刷新(%1$sms): 查询失败"
+    },
+    {
+      "name": "misc_gck_none_replug",
+      "value": "⚠ 未检测到手柄设备。如果之前使用过 USB 驱动测试，可能需要重新插拔手柄。"
+    },
+    {
+      "name": "misc_gck_stopped",
+      "value": "停止监听（已恢复 GamepadManager 回调）"
+    },
+    {
+      "name": "misc_gck_skip_address",
+      "value": "跳过重复接口: %1$s (物理地址: %2$s)"
+    },
+    {
+      "name": "misc_gck_skip_name",
+      "value": "跳过重复接口: %1$s (name+product去重)"
+    },
+    {
+      "name": "misc_gck_found",
+      "value": "发现设备: %1$s (ID: %2$s)"
+    },
+    {
+      "name": "misc_gck_none",
+      "value": "未发现已连接的手柄设备"
+    },
+    {
+      "name": "misc_gck_connected",
+      "value": "设备连接: %1$s"
+    },
+    {
+      "name": "misc_gck_disconnected",
+      "value": "设备断开: %1$s"
+    },
+    {
+      "name": "misc_monitoring",
+      "value": "监听中"
+    },
+    {
+      "name": "misc_ready",
+      "value": "就绪"
+    },
+    {
+      "name": "misc_stop_monitoring",
+      "value": "停止监听"
+    },
+    {
+      "name": "misc_start_monitoring",
+      "value": "开始监听"
+    },
+    {
+      "name": "misc_refresh_devices",
+      "value": "刷新设备"
+    },
+    {
+      "name": "misc_gck_manual_refresh",
+      "value": "手动刷新: 新发现 %1$s 个设备"
+    },
+    {
+      "name": "misc_connected_devices",
+      "value": "已连接设备 (%1$s)"
+    },
+    {
+      "name": "misc_no_gamepad",
+      "value": "未检测到手柄设备\n请确保蓝牙手柄已配对连接"
+    },
+    {
+      "name": "misc_raw_events",
+      "value": "原始按键事件"
+    },
+    {
+      "name": "misc_raw_events_hint",
+      "value": "按手柄按键查看码值"
+    },
+    {
+      "name": "misc_raw_events_empty",
+      "value": "等待按键输入...\n按下手柄上的任意按键"
+    },
+    {
+      "name": "misc_log",
+      "value": "日志"
+    },
+    {
+      "name": "misc_button_state",
+      "value": "按键状态"
+    },
+    {
+      "name": "misc_left_stick",
+      "value": "左摇杆"
+    },
+    {
+      "name": "misc_right_stick",
+      "value": "右摇杆"
+    },
+    {
+      "name": "misc_triggers",
+      "value": "扳机"
+    },
+    {
+      "name": "misc_sensor_init",
+      "value": "传感器测试视图初始化"
+    },
+    {
+      "name": "misc_gyroscope",
+      "value": "陀螺仪"
+    },
+    {
+      "name": "misc_accelerometer",
+      "value": "加速度计"
+    },
+    {
+      "name": "misc_orientation",
+      "value": "屏幕方向"
+    },
+    {
+      "name": "misc_sensor_no_gyro",
+      "value": "错误: 设备没有陀螺仪传感器"
+    },
+    {
+      "name": "misc_sensor_gyro_started",
+      "value": "陀螺仪测试启动: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_gyro_stopped",
+      "value": "陀螺仪测试停止"
+    },
+    {
+      "name": "misc_sensor_no_accel",
+      "value": "错误: 设备没有加速度计传感器"
+    },
+    {
+      "name": "misc_sensor_accel_started",
+      "value": "加速度计测试启动: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_accel_stopped",
+      "value": "加速度计测试停止"
+    },
+    {
+      "name": "misc_sensor_all_stopped",
+      "value": "所有传感器测试停止"
+    },
+    {
+      "name": "misc_sensor_stats_reset",
+      "value": "统计数据已重置"
+    },
+    {
+      "name": "misc_sensor_availability",
+      "value": "传感器可用性"
+    },
+    {
+      "name": "misc_sampling",
+      "value": "采集中"
+    },
+    {
+      "name": "misc_test_controls",
+      "value": "测试控制"
+    },
+    {
+      "name": "misc_sample_rate",
+      "value": "采样频率:"
+    },
+    {
+      "name": "misc_stop_gyro",
+      "value": "停止陀螺仪"
+    },
+    {
+      "name": "misc_start_gyro",
+      "value": "启动陀螺仪"
+    },
+    {
+      "name": "misc_stop_accel",
+      "value": "停止加速度计"
+    },
+    {
+      "name": "misc_start_accel",
+      "value": "启动加速度计"
+    },
+    {
+      "name": "misc_stop_all",
+      "value": "全部停止"
+    },
+    {
+      "name": "misc_reset_stats",
+      "value": "重置统计"
+    },
+    {
+      "name": "misc_refresh_availability",
+      "value": "刷新可用性"
+    },
+    {
+      "name": "misc_sensor_rate_set",
+      "value": "采样频率设置为 %1$sHz"
+    },
+    {
+      "name": "misc_sensor_gyro_restarted",
+      "value": "陀螺仪重新启动: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_accel_restarted",
+      "value": "加速度计重新启动: %1$sHz"
+    },
+    {
+      "name": "misc_gyro_data",
+      "value": "陀螞仪数据"
+    },
+    {
+      "name": "misc_gyro_hint",
+      "value": "点击\"启动陀螺仪\"开始采集\n单位: deg/s (已从 rad/s 转换)"
+    },
+    {
+      "name": "misc_accel_data",
+      "value": "加速度计数据"
+    },
+    {
+      "name": "misc_accel_hint",
+      "value": "点击\"启动加速度计\"开始采集\n单位: m/s²"
+    },
+    {
+      "name": "misc_accel_total",
+      "value": "合加速度: %1$s m/s² (静止时约 9.8)"
+    },
+    {
+      "name": "misc_orientation_fix",
+      "value": "设备方向校正"
+    },
+    {
+      "name": "misc_portrait",
+      "value": "竖屏"
+    },
+    {
+      "name": "misc_landscape_left",
+      "value": "横屏↺"
+    },
+    {
+      "name": "misc_portrait_inverted",
+      "value": "倒竖屏"
+    },
+    {
+      "name": "misc_landscape_right",
+      "value": "横屏↻"
+    },
+    {
+      "name": "misc_orientation_hint",
+      "value": "传感器数据会根据当前屏幕方向自动校正坐标轴\n确保不同握持姿势下数据方向一致"
+    },
+    {
+      "name": "misc_current",
+      "value": "当前"
+    },
+    {
+      "name": "misc_statistics",
+      "value": "统计信息"
+    },
+    {
+      "name": "misc_stat_samples",
+      "value": "采样数:"
+    },
+    {
+      "name": "misc_stat_rate",
+      "value": "有效频率:"
+    },
+    {
+      "name": "misc_stat_peak",
+      "value": "峰值:"
+    },
+    {
+      "name": "misc_usb_init",
+      "value": "USB 手柄测试视图初始化"
+    },
+    {
+      "name": "misc_usb_duplicate",
+      "value": "设备已存在，跳过重复: %1$s"
+    },
+    {
+      "name": "misc_usb_connected",
+      "value": "设备已连接: %1$s"
+    },
+    {
+      "name": "misc_usb_disconnected",
+      "value": "设备已断开: %1$s"
+    },
+    {
+      "name": "misc_usb_found",
+      "value": "发现 %1$s 个 USB 设备"
+    },
+    {
+      "name": "misc_usb_device",
+      "value": "设备 %1$s: VID=0x%2$s, PID=0x%3$s"
+    },
+    {
+      "name": "misc_usb_check_failed",
+      "value": "检查设备失败: %1$s"
+    },
+    {
+      "name": "misc_usb_started",
+      "value": "USB 驱动服务已启动（测试模式）"
+    },
+    {
+      "name": "misc_usb_stopped",
+      "value": "USB 驱动测试已停止（已释放设备独占）"
+    },
+    {
+      "name": "misc_rate_pro",
+      "value": "专业级响应"
+    },
+    {
+      "name": "misc_rate_smooth",
+      "value": "流畅游戏"
+    },
+    {
+      "name": "misc_rate_standard",
+      "value": "标准响应"
+    },
+    {
+      "name": "misc_rate_laggy",
+      "value": "可能有延迟"
+    },
+    {
+      "name": "misc_rate_slow",
+      "value": "响应较慢"
+    },
+    {
+      "name": "misc_rate_waiting",
+      "value": "等待数据"
+    },
+    {
+      "name": "misc_device_status",
+      "value": "设备状态"
+    },
+    {
+      "name": "misc_stop",
+      "value": "停止"
+    },
+    {
+      "name": "misc_start",
+      "value": "启动"
+    },
+    {
+      "name": "misc_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "misc_usb_devices",
+      "value": "USB 设备"
+    },
+    {
+      "name": "misc_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "misc_input_state",
+      "value": "输入状态"
+    },
+    {
+      "name": "misc_live",
+      "value": "实时"
+    },
+    {
+      "name": "misc_debug_log",
+      "value": "调试日志"
+    },
+    {
+      "name": "misc_log_count",
+      "value": "%1$s 条"
+    },
+    {
+      "name": "misc_gamepad_test",
+      "value": "手柄测试"
+    },
+    {
+      "name": "misc_mode_usb",
+      "value": "USB 驱动模式"
+    },
+    {
+      "name": "misc_mode_gck",
+      "value": "Game Controller Kit 模式"
+    },
+    {
+      "name": "misc_mode_sensor",
+      "value": "设备传感器测试"
+    },
+    {
+      "name": "misc_tab_sensors",
+      "value": "传感器"
+    },
+    {
+      "name": "misc_tab_usb",
+      "value": "USB 驱动"
+    },
+    {
+      "name": "misc_tab_usb_desc",
+      "value": "有线手柄"
+    },
+    {
+      "name": "misc_tab_system",
+      "value": "系统/蓝牙"
+    },
+    {
+      "name": "misc_tab_sensors_desc",
+      "value": "陀螺仪/加速度计"
+    },
+    {
+      "name": "misc_keyevent_log",
+      "value": "KeyEvent 日志 (直接按键)"
+    },
+    {
+      "name": "misc_export_done",
+      "value": "已导出 %1$s 项设置（已加密）"
+    },
+    {
+      "name": "misc_export_failed",
+      "value": "导出失败"
+    },
+    {
+      "name": "misc_decrypt_old",
+      "value": "解密失败：该备份使用旧版加密（设备绑定密钥），卸载重装后无法恢复"
+    },
+    {
+      "name": "misc_decrypt_failed",
+      "value": "解密失败：密钥不匹配或文件损坏"
+    },
+    {
+      "name": "misc_import_done",
+      "value": "已导入 %1$s 项设置"
+    },
+    {
+      "name": "misc_import_invalid",
+      "value": "导入失败：文件格式无效"
+    },
+    {
+      "name": "misc_import_failed",
+      "value": "导入失败"
+    },
+    {
+      "name": "misc_autobackup_on",
+      "value": "自动备份已启用"
+    },
+    {
+      "name": "misc_autobackup_failed",
+      "value": "启用失败"
+    },
+    {
+      "name": "misc_autobackup_off",
+      "value": "自动备份已关闭"
+    },
+    {
+      "name": "misc_addr_lan",
+      "value": "局域网"
+    },
+    {
+      "name": "misc_addr_ipv6_link",
+      "value": "IPv6 链路本地"
+    },
+    {
+      "name": "misc_addr_ipv6_lan",
+      "value": "IPv6 局域网"
+    },
+    {
+      "name": "misc_addr_ipv6_public",
+      "value": "IPv6 公网"
+    },
+    {
+      "name": "misc_addr_ipv6_tunnel",
+      "value": "IPv6 隧道"
+    },
+    {
+      "name": "misc_addr_remote",
+      "value": "远程网络"
+    },
+    {
+      "name": "misc_addr_loopback",
+      "value": "本机环回"
+    },
+    {
+      "name": "misc_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "misc_prefs_get_failed",
+      "value": "PreferencesUtil: get(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_put_failed",
+      "value": "PreferencesUtil: put(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_string_failed",
+      "value": "PreferencesUtil: setString(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_number_failed",
+      "value": "PreferencesUtil: setNumber(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_boolean_failed",
+      "value": "PreferencesUtil: setBoolean(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_remove_failed",
+      "value": "PreferencesUtil: remove(%1$s) 失败: %2$s"
+    },
+    {
+      "name": "misc_prefs_clear_failed",
+      "value": "PreferencesUtil: clear 失败: %1$s"
+    },
+    {
+      "name": "misc_xml_parse_failed",
+      "value": "XML 解析失败，未找到必需的标签: %1$s"
+    },
+    {
+      "name": "misc_xml_tag_missing",
+      "value": "XML 中未找到必需的标签: %1$s"
+    },
+    {
+      "name": "misc_change_added",
+      "value": "新增"
+    },
+    {
+      "name": "misc_change_improved",
+      "value": "优化"
+    },
+    {
+      "name": "misc_change_fixed",
+      "value": "修复"
+    },
+    {
+      "name": "misc_change_removed",
+      "value": "移除"
+    },
+    {
+      "name": "misc_change_other",
+      "value": "其他"
+    }
+  ]
+}

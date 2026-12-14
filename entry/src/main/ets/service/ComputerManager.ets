@@ -32,6 +32,7 @@ import { connection } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
 import { buffer } from '@kit.ArkTS';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * 地址解析结果
@@ -332,7 +333,7 @@ export class ComputerManager {
       }
       const target = this.resolveComputerIdentity(computer, serverInfo.uniqueId, 'mDNS 验证');
       if (!target) {
-        throw new Error('mDNS 验证返回无效的主机身份');
+        throw new Error(Str.get($r('app.string.stream_mdns_identity')));
       }
 
       // 走单一合并入口，保证与轮询/添加路径使用同一套守卫规则
@@ -626,7 +627,7 @@ export class ComputerManager {
     const subnetsReady = await this.usbTetherMonitor.ensureExtraSubnetsLoaded();
     // 自定义 USB 网段不限于私网；读不到配置时，任何 IPv4 字面量都可能是 USB 网卡地址。
     if (!subnetsReady && isIPv4Address(parsed.host)) {
-      throw new Error('USB 网段设置还没读取成功，暂时无法识别 IPv4 地址，请稍后重试');
+      throw new Error(Str.get($r('app.string.stream_usb_subnet_not_ready')));
     }
     // 输入的是 USB 共享网络网段地址：先确认链路状态，合并守卫才能识别出 USB 传输
     if (this.usbTetherMonitor.isCandidateAddress(parsed.host)) {
@@ -783,7 +784,7 @@ export class ComputerManager {
         })
         : await nvHttp.getServerInfo(false);
       if (!serverInfo.uniqueId) {
-        throw new Error('服务器响应缺少主机 UUID');
+        throw new Error(Str.get($r('app.string.stream_no_uuid')));
       }
 
       // 检查是否已存在相同 UUID 的电脑
@@ -881,7 +882,7 @@ export class ComputerManager {
         Logger.info('ComputerManager', `ComputerManager: 添加未确认电脑 ${computer.name}`);
         return computer;
       }
-      throw new Error(`无法连接到 ${address}: ${err}`);
+      throw new Error(Str.get($r('app.string.stream_cannot_connect'), address, err));
     }
   }
 
@@ -1686,7 +1687,7 @@ export class ComputerManager {
   async pairComputer(uuid: string): Promise<string> {
     const computer = this.computers.get(uuid);
     if (!computer) {
-      throw new Error('电脑不存在');
+      throw new Error(Str.get($r('app.string.stream_computer_missing')));
     }
 
     const pin = this.generatePin();
@@ -1709,13 +1710,13 @@ export class ComputerManager {
         return pin;
       } else if (result.state === PMPairState.PIN_WRONG) {
         computer.pairState = PairState.FAILED;
-        throw new Error('PIN 码错误');
+        throw new Error(Str.get($r('app.string.stream_pin_wrong')));
       } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
         computer.pairState = PairState.FAILED;
-        throw new Error('另一个设备正在配对中');
+        throw new Error(Str.get($r('app.string.stream_pairing_busy')));
       } else {
         computer.pairState = PairState.FAILED;
-        throw new Error(`配对失败: ${result.state}`);
+        throw new Error(Str.get($r('app.string.stream_pair_failed'), result.state));
       }
     } catch (err) {
       if (computer.pairState !== PairState.FAILED) {
@@ -1724,7 +1725,7 @@ export class ComputerManager {
       if (err instanceof Error) {
         throw err;
       }
-      throw new Error(`配对失败: ${err}`);
+      throw new Error(Str.get($r('app.string.stream_pair_failed'), err));
     }
   }
 
@@ -1734,7 +1735,7 @@ export class ComputerManager {
   async unpairComputer(uuid: string): Promise<void> {
     const computer = this.computers.get(uuid);
     if (!computer) {
-      throw new Error('电脑不存在');
+      throw new Error(Str.get($r('app.string.stream_computer_missing')));
     }
 
     const nvHttp = NvHttp.fromComputer(computer, this.context || undefined);
@@ -1751,7 +1752,7 @@ export class ComputerManager {
   async wakeComputer(uuid: string): Promise<void> {
     const computer = this.computers.get(uuid);
     if (!computer || !computer.macAddress) {
-      throw new Error('无法唤醒：缺少 MAC 地址');
+      throw new Error(Str.get($r('app.string.stream_wake_no_mac')));
     }
 
     await WakeOnLan.sendWolToAddresses(

@@ -12,6 +12,7 @@
  * PC 列表页面标题栏组件
  */
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
+import { Str } from '../common/Str';
 
 /**
  * 标题栏配置
@@ -77,10 +78,10 @@ export struct PcListTitleBar {
                   .height(6)
                   .fill(AppColors.Online)
                   .margin({ right: 6 })
-                Text(`${this.config.onlineCount} 在线`)
+                Text(Str.get($r('app.string.main_online_count'), this.config.onlineCount))
                   .fontSize(AppSizes.FontCaption)
                   .fontColor(AppColors.Online)
-                Text(` / ${this.config.totalCount} 台设备`)
+                Text(' / ' + Str.get($r('app.string.main_device_count'), this.config.totalCount))
                   .fontSize(AppSizes.FontCaption)
                   .fontColor(AppColors.TextSecondary)
               }

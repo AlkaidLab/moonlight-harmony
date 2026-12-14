@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { Str } = require('./test-helpers/load-arkts.cjs');
 
 function findTypeScript() {
   if (process.argv[2]) return require(path.resolve(process.argv[2]));
@@ -43,7 +44,7 @@ function load(relative, extra = '', transform = source => source) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(compiled, {
-    exports, TouchType, RenderingContextSettings: class {}, CanvasRenderingContext2D: class {},
+    exports, TouchType, $r: name => name.replace('app.string.', ''), RenderingContextSettings: class {}, CanvasRenderingContext2D: class {},
     setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, at: now + delay }); return id; },
     clearTimeout(id) { timers.delete(id); },
     require(name) {
@@ -53,6 +54,7 @@ function load(relative, extra = '', transform = source => source) {
       for (const [suffix, value] of Object.entries(modules)) if (name.endsWith(suffix)) return value;
       if (name === '@kit.ArkUI') return { display: { getDefaultDisplaySync: () => ({ width: 1000, height: 600 }) } };
       if (name.endsWith('/UI')) return { UI: { get: () => ({ px2vp: n => n }) } };
+      if (name.endsWith('common/Str')) return { Str };
       if (name.endsWith('PreferencesUtil')) return { PreferencesUtil: {
         getPreferences: async () => ({ get: async (k, fallback) => prefs.get(k) ?? fallback }),
         put: async (k, value) => prefs.set(k, value)
@@ -416,7 +418,7 @@ assert.equal(menu.isKeyMenuItemAction({ type: 'combo', actions: [{ type: 'keyboa
 assert.equal(menu.isKeyMenuItemAction({ type: 'shortcut', keys: [], keySequence: [[91, 88], [85], [83]] }), true);
 
 // Presets, duplicates and undo snapshots own their mutable descendants.
-const preset = types.KEY_PRESET_CATEGORIES.find(c => c.name === '快捷菜单').presets[0];
+const preset = types.getKeyPresetCategories().find(c => c.name === '快捷菜单').presets[0];
 const first = types.createDefaultKeyDef({ label: '背包|菜单', action: preset.action });
 const second = types.cloneKeyDef(first);
 second.action.items[0].label = 'Changed';

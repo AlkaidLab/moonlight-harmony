@@ -1,3 +1,5 @@
+import { Str } from '../common/Str';
+
 /**
  * 串流连接中显示的小课堂提示。
  * 内容偏向真实存在但少有人知的隐藏技巧/小彩蛋，从历次 CHANGELOG 挖掘而来。
@@ -6,62 +8,62 @@
  * 在 StreamPage 的 ConnectingOverlay 中随机展示一条，让等待 launchApp / 首帧
  * 的几秒钟（HTTPS + TLS + RTSP + 解码器初始化）不至于纯黑等待。
  */
-export const STREAM_CONNECTING_TIPS: readonly string[] = [
+export const STREAM_CONNECTING_TIPS: readonly Resource[] = [
   // —— 隐藏手势 / 双击 / 长按彩蛋 ——
-  '🐚 双击 ESC 可以呼出游戏菜单，不想用可以在设置里换成 F1/F12/~ 哦～',
-  '🐚 长按 Start 键也能呼出游戏菜单，不用伸手摸屏幕～',
-  '🐚 性能覆盖层双击切换横/竖布局，长按锁定后画面事件可以穿透过去～',
-  '🐚 自定义按键的双击绑定可以单独设置一个动作，摇杆的 L3/R3 就是这么做的～',
-  '🐚 双指捏合可以缩放画面最高 10x，单指还能继续平移～',
-  '🐚 触控板模式支持双指滚动、长按拖拽、双击拖拽全套手势～',
+  $r('app.string.stream_tip_esc'),
+  $r('app.string.stream_tip_start'),
+  $r('app.string.stream_tip_overlay'),
+  $r('app.string.stream_tip_double_bind'),
+  $r('app.string.stream_tip_zoom'),
+  $r('app.string.stream_tip_trackpad'),
 
   // —— 振动黑魔法（差异化卖点） ——
-  '🐚 没有手柄也能感受振动反馈：开启音频振动，手机马达跟着低频/鼓点震起来～',
-  '🐚 音频振动有"音乐/节奏"模式，听歌时手机会跟节拍跳～',
-  '🐚 USB 手柄支持立体声空间感振动：声源偏左低频马达增强，偏右高频马达增强～',
-  '🐚 自定义按键支持 HD Haptic 触感分级，按下去的回馈也能定制～',
+  $r('app.string.stream_tip_vibration'),
+  $r('app.string.stream_tip_music'),
+  $r('app.string.stream_tip_stereo'),
+  $r('app.string.stream_tip_haptic'),
 
   // —— 画质冷知识 ——
-  '🐚 鸿蒙的 HDR Vivid 比 HDR10 强：色准、亮度映射、暗部细节都不在一个量级～',
-  '🐚 XEngine 是华为 GPU 加速的硬件超分，开了不掉帧还更清晰～',
-  '🐚 超分辨率"自动"模式会优先 XEngine，不支持时回退 FSR 1～',
-  '🐚 SDR→HDR 映像增强可以让普通 SDR 画面焕发 HDR 光彩～',
-  '🐚 OLED 暗部校正可以消除低亮度模式切换的闪烁（MatePad Pro 12.2 适配）～',
-  '🐚 画面位置支持 9 宫格 + 水平/垂直百分比偏移，刘海挡画面终结～',
+  $r('app.string.stream_tip_hdr_vivid'),
+  $r('app.string.stream_tip_xengine'),
+  $r('app.string.stream_tip_upscale_auto'),
+  $r('app.string.stream_tip_sdr_hdr'),
+  $r('app.string.stream_tip_oled'),
+  $r('app.string.stream_tip_position'),
 
   // —— 输入小技巧 ——
-  '🐚 没接鼠标？摇杆可以模拟鼠标，桌面和策略游戏照样操作～',
-  '🐚 陀螺仪体感瞄准是真的能用，FPS 微调比纯摇杆精准多了～',
-  '🐚 DualSense / DualShock4 USB 连接时可以把触摸板当鼠标用～',
-  '🐚 Xbox / PS 手柄自动启用 USB 高速模式，理论可达 1000Hz 轮询～',
-  '🐚 Joy-Con / Pro Controller 也能用，按键映射已经内置好～',
-  '🐚 蓝牙手柄的 Home 键已防误触，再也不会被弹出去了～',
+  $r('app.string.stream_tip_stick_mouse'),
+  $r('app.string.stream_tip_gyro'),
+  $r('app.string.stream_tip_ds_touchpad'),
+  $r('app.string.stream_tip_usb_polling'),
+  $r('app.string.stream_tip_switch'),
+  $r('app.string.stream_tip_home'),
 
   // —— 界面彩蛋 / 高级技巧 ——
-  '🐚 应用列表的背景图会跟着你长按选中的应用自动切换，是当前应用的封面哦～',
-  '🐚 应用列表右上角图标可以切换小图标列表模式，长列表更省空间～',
-  '🐚 主题有巧克力深色和 Gura 鲨鱼蓝浅色两套，设置里切换试试～',
-  '🐚 IME 输入面板右上角 🔒/🔓 可以锁定快捷条，避免误触收起～',
-  '🐚 自定义按键支持多档配置档案，不同游戏自动加载上次用的那套～',
-  '🐚 自定义按键支持智能配色：12 套预设 + 屏幕取色一键匹配壁纸～',
-  '🐚 自定义按键的蜂窝六边形群组可以一键生成 7 枚六边形按键～',
-  '🐚 自定义按键编辑模式有 PPT 风格的对齐吸附线，拖拽就能对齐～',
-  '🐚 自定义按键二维码分享用 v3 压缩算法，最多 30 个按键也能塞进一张码～',
-  '🐚 每个应用可以配置专属的"超级指令"，启动时自动按顺序执行～',
+  $r('app.string.stream_tip_background'),
+  $r('app.string.stream_tip_small_icons'),
+  $r('app.string.stream_tip_theme'),
+  $r('app.string.stream_tip_ime_lock'),
+  $r('app.string.stream_tip_profiles'),
+  $r('app.string.stream_tip_colors'),
+  $r('app.string.stream_tip_honeycomb'),
+  $r('app.string.stream_tip_snap'),
+  $r('app.string.stream_tip_qr'),
+  $r('app.string.stream_tip_super_cmd'),
 
   // —— 网络 / 连接小技巧 ——
-  '🐚 网络测试后可以锁定首选地址，跨网络场景下连接更可靠～',
-  '🐚 智能码率（ABR）会实时监控丢包延迟自动调节，弱网时主动请求关键帧加速恢复～',
-  '🐚 串流中可以动态调节码率，不用退出重连就能找到网络最佳值～',
-  '🐚 Foundation Sunshine 服务端能解锁更多增强：HDR Vivid、振动反馈、剪贴板同步、LLM 决策中心～',
+  $r('app.string.stream_tip_pin_address'),
+  $r('app.string.stream_tip_abr'),
+  $r('app.string.stream_tip_live_bitrate'),
+  $r('app.string.stream_tip_foundation'),
 
   // —— 安全 / 备份 / 战报 ——
-  '🐚 设置自动备份会加密保存到本地（HUKS + AES-256-GCM），换设备也能秒恢复～',
-  '🐚 串流结束有「杂鱼串流战报」可以看，还能生成 PNG 分享图～'
+  $r('app.string.stream_tip_backup'),
+  $r('app.string.stream_tip_report')
 ];
 
 /** 随机选一条提示语 */
 export function pickRandomConnectingTip(): string {
   const idx = Math.floor(Math.random() * STREAM_CONNECTING_TIPS.length);
-  return STREAM_CONNECTING_TIPS[idx];
+  return Str.get(STREAM_CONNECTING_TIPS[idx]);
 }

@@ -21,6 +21,7 @@ import { NvHttp } from '../streaming/NvHttp';
 import { parseAddressAndPort, formatAddressForUrl } from '../../utils/NetHelper';
 import { Logger } from '../../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
+import { Str } from '../../common/Str';
 
 /**
  * 配对状态
@@ -200,7 +201,7 @@ export class PairingManager {
     const keyPair = await CryptoUtil.generateRsaKeyPair();
     if (!keyPair) {
       // 密钥对生成失败（系统能力缺失或加密异常），保持既有失败语义：向上抛出
-      throw new Error('生成 RSA 密钥对失败');
+      throw new Error(Str.get($r('app.string.main_cert_rsa_failed')));
     }
     this.keyPair = keyPair;
     Logger.info('PairingManager', 'PairingManager: RSA 密钥对生成完成');
@@ -208,7 +209,7 @@ export class PairingManager {
     const clientCertDer = await CryptoUtil.generateSelfSignedCert(keyPair);
     if (!clientCertDer) {
       // 证书生成失败，避免保存半成品证书，保持既有失败语义：向上抛出
-      throw new Error('生成自签名证书失败');
+      throw new Error(Str.get($r('app.string.main_cert_self_signed_failed')));
     }
     this.clientCertDer = clientCertDer;
     Logger.info('PairingManager', `PairingManager: 证书 DER 生成完成，长度 = ${this.clientCertDer.length}`);
@@ -223,7 +224,7 @@ export class PairingManager {
       this.keyPair = null;
       this.clientCertDer = null;
       this.clientCertPem = null;
-      throw new Error('保存客户端证书失败');
+      throw new Error(Str.get($r('app.string.main_cert_save_failed')));
     }
 
     Logger.info('PairingManager', 'PairingManager: 密钥对和证书生成完成');

@@ -12,6 +12,7 @@ import { socket, connection } from '@kit.NetworkKit';
 import { NvHttp } from '../streaming/NvHttp';
 import { isIPv6Address, isIPv4Address } from '../../utils/NetHelper';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 /**
  * Wake-on-LAN 魔术包发送器
@@ -182,7 +183,7 @@ export class WakeOnLan {
         }
       }
       if (sent === 0) {
-        throw new Error(`WOL 发送失败: 所有端口均无法到达 ${address}`);
+        throw new Error(Str.get($r('app.string.stream_wol_failed'), address));
       }
     } finally {
       try {
@@ -219,7 +220,7 @@ export class WakeOnLan {
       }
     }
     if (resolved.length === 0) {
-      throw new Error(`DNS 解析 ${address} 返回空结果`);
+      throw new Error(Str.get($r('app.string.stream_dns_empty'), address));
     }
     return resolved;
   }
@@ -232,7 +233,7 @@ export class WakeOnLan {
 
   private static validateMacAddress(macAddress: string): void {
     if (!macAddress || macAddress === WakeOnLan.ZERO_MAC) {
-      throw new Error('MAC 地址无效，无法发送 WOL 包');
+      throw new Error(Str.get($r('app.string.stream_wol_bad_mac')));
     }
   }
 

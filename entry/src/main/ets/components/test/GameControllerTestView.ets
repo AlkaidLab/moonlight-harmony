@@ -19,6 +19,7 @@ import { UsbDriverService } from '../../service/usbdriver';
 import { gcButtonMap, AXIS_MAX, TRIGGER_MAX, MoonlightButton } from '../../service/input/GamepadTypes';
 import { AppColors } from '../../common/Theme';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 // @Builder 按引用传参接口
 interface ButtonIndicatorParams {
@@ -72,11 +73,11 @@ class ButtonEventLog {
       case 2306: return 'Z';
       case 2307: return 'L1';
       case 2308: return 'R1';
-      case 2309: return 'LT (按钮)';
-      case 2310: return 'RT (按钮)';
+      case 2309: return Str.get($r('app.string.misc_btn_lt'));
+      case 2310: return Str.get($r('app.string.misc_btn_rt'));
       case 2311: return 'Select';
       case 2312: return 'Start';
-      case 2313: return 'Home/Mode (可自定义)';  // 设置 → 手柄 → Home 键动作
+      case 2313: return Str.get($r('app.string.misc_btn_home'));  // 设置 → 手柄 → Home 键动作
       case 2314: return 'L3';
       case 2315: return 'R3';
       // D-Pad
@@ -84,7 +85,7 @@ class ButtonEventLog {
       case 2013: return 'D-Down';
       case 2014: return 'D-Left';
       case 2015: return 'D-Right';
-      default: return `未知(${code})`;
+      default: return Str.get($r('app.string.misc_btn_unknown'), code);
     }
   }
 }
@@ -125,7 +126,7 @@ export struct GameControllerTestView {
   private uiRefreshTimer: number = -1;
 
   aboutToAppear(): void {
-    this.addLog('Game Controller Kit 测试视图初始化');
+    this.addLog(Str.get($r('app.string.misc_gck_init')));
     this.checkAvailability();
     this.startUiRefreshTimer();
     
@@ -196,14 +197,15 @@ export struct GameControllerTestView {
     // 记录所有 2300+ 范围的按键（手柄相关）
     if (keyCode >= 2300 && keyCode <= 2320) {
       const buttonName = ButtonEventLog.getButtonName(keyCode);
-      const logEntry = `[${timestamp}] KeyEvent: code=${keyCode} (${buttonName}) ${isPressed ? '按下' : '释放'}`;
+      const state = isPressed ? Str.get($r('app.string.misc_pressed')) : Str.get($r('app.string.misc_released'));
+      const logEntry = `[${timestamp}] KeyEvent: code=${keyCode} (${buttonName}) ` + state;
       this.internalKeyEventLogs = [logEntry, ...this.internalKeyEventLogs.slice(0, 29)];
       this.keyEventsDirty = true;
-      this.addLog(`KeyEvent: ${keyCode} (${buttonName}) ${isPressed ? '按下' : '释放'}`);
+      this.addLog(`KeyEvent: ${keyCode} (${buttonName}) ` + state);
       
       // 特别标记 2313
       if (keyCode === 2313) {
-        this.addLog(`⭐ 收到 2313 (Mode) 按键！GC Kit 不支持此按键，通过 KeyEvent 捕获`);
+        this.addLog(Str.get($r('app.string.misc_gck_mode_key')));
       }
       
       return true;  // 已处理
@@ -214,12 +216,12 @@ export struct GameControllerTestView {
   
   private checkAvailability(): void {
     this.isAvailable = gameControllerService.isAvailable();
-    this.addLog(`Game Controller Kit 可用性: ${this.isAvailable ? '可用' : '不可用'}`);
+    this.addLog('Game Controller Kit: ' + (this.isAvailable ? Str.get($r('app.string.misc_available')) : Str.get($r('app.string.misc_unavailable'))));
     
     if (this.isAvailable) {
-      this.addLog('可以测试蓝牙/系统手柄输入');
+      this.addLog(Str.get($r('app.string.misc_gck_hint')));
     } else {
-      this.addLog('警告: Game Controller Kit 不可用，可能需要 API 21+');
+      this.addLog(Str.get($r('app.string.misc_gck_warn_unavailable')));
     }
   }
 
@@ -232,19 +234,20 @@ export struct GameControllerTestView {
   private addButtonEventLog(deviceId: string, buttonCode: number, isPressed: boolean): void {
     const log = new ButtonEventLog(deviceId, buttonCode, isPressed);
     this.internalButtonEventLogs = [log, ...this.internalButtonEventLogs.slice(0, 49)];
-    this.internalRawButtonEvents = [`[${log.timestamp}] ${isPressed ? '按下' : '释放'} buttonCode=${buttonCode} (${log.buttonName})`, 
+    const state = isPressed ? Str.get($r('app.string.misc_pressed')) : Str.get($r('app.string.misc_released'));
+    this.internalRawButtonEvents = [`[${log.timestamp}] ${state} buttonCode=${buttonCode} (${log.buttonName})`, 
                             ...this.internalRawButtonEvents.slice(0, 29)];
     this.buttonEventsDirty = true;
   }
   
   private startMonitoring(): void {
     if (!this.isAvailable) {
-      this.addLog('错误: Game Controller Kit 不可用');
+      this.addLog(Str.get($r('app.string.misc_gck_error_unavailable')));
       return;
     }
     
     if (this.isMonitoring) {
-      this.addLog('已在监听中');
+      this.addLog(Str.get($r('app.string.misc_gck_already')));
       return;
     }
 
@@ -252,14 +255,14 @@ export struct GameControllerTestView {
     // （例如当前是强制 USB 模式，或刚从 USB 测试页切换过来）
     try {
       UsbDriverService.getInstance().stop();
-      this.addLog('已释放 USB 驱动独占，等待 GC Kit 重新识别设备...');
+      this.addLog(Str.get($r('app.string.misc_gck_usb_released')));
     } catch (err) {
-      this.addLog(`释放 USB 驱动独占失败（可忽略）: ${err}`);
+      this.addLog(Str.get($r('app.string.misc_gck_usb_release_failed'), err));
     }
     
     // 初始化
     if (!gameControllerService.init()) {
-      this.addLog('错误: 初始化失败');
+      this.addLog(Str.get($r('app.string.misc_gck_error_init')));
       return;
     }
     
@@ -278,16 +281,16 @@ export struct GameControllerTestView {
     
     // 开始监听（如果已在监听中会直接返回 true）
     if (!gameControllerService.startMonitor()) {
-      this.addLog('错误: 开始监听失败');
+      this.addLog(Str.get($r('app.string.misc_gck_error_start')));
       return;
     }
     
     this.isMonitoring = true;
-    this.addLog('开始监听 Game Controller Kit 事件');
+    this.addLog(Str.get($r('app.string.misc_gck_started')));
     
     // 立即从缓存读取当前设备（可能为空）
     const cachedCount = gameControllerService.getDeviceCount();
-    this.addLog(`当前 GCK 缓存设备数: ${cachedCount}`);
+    this.addLog(Str.get($r('app.string.misc_gck_cached'), cachedCount));
     this.refreshConnectedDevices();
     
     // USB 驱动释放设备后，UsbDriverService 会在 300ms 后通过 native ioctl (USBDEVFS_CONNECT)
@@ -300,15 +303,15 @@ export struct GameControllerTestView {
           const newCount = gameControllerService.refreshDeviceCache();
           const totalCount = gameControllerService.getDeviceCount();
           if (newCount > 0) {
-            this.addLog(`刷新(${delay}ms): 新发现 ${newCount} 个设备，总计 ${totalCount}`);
+            this.addLog(Str.get($r('app.string.misc_gck_refreshed'), delay, newCount, totalCount));
             this.refreshConnectedDevices();
           } else if (newCount < 0) {
-            this.addLog(`刷新(${delay}ms): 查询失败`);
+            this.addLog(Str.get($r('app.string.misc_gck_refresh_failed'), delay));
           }
           
           // 最后一次刷新：如果仍然没有设备，给出重插提示
           if (delay === 7000 && totalCount === 0) {
-            this.addLog('⚠ 未检测到手柄设备。如果之前使用过 USB 驱动测试，可能需要重新插拔手柄。');
+            this.addLog(Str.get($r('app.string.misc_gck_none_replug')));
           }
         }
       }, delay);
@@ -328,7 +331,7 @@ export struct GameControllerTestView {
     this.restoreGamepadManagerCallbacks();
     
     this.isMonitoring = false;
-    this.addLog('停止监听（已恢复 GamepadManager 回调）');
+    this.addLog(Str.get($r('app.string.misc_gck_stopped')));
   }
   
   /**
@@ -354,7 +357,7 @@ export struct GameControllerTestView {
       // 主去重：physicalAddress
       if (device.physicalAddress && device.physicalAddress.length > 0) {
         if (seenPhysicalAddresses.has(device.physicalAddress)) {
-          this.addLog(`跳过重复接口: ${device.name} (物理地址: ${device.physicalAddress})`);
+          this.addLog(Str.get($r('app.string.misc_gck_skip_address'), device.name, device.physicalAddress));
           continue;
         }
         seenPhysicalAddresses.add(device.physicalAddress);
@@ -362,7 +365,7 @@ export struct GameControllerTestView {
         // 备用去重：name + product
         const key = `${device.name}::${device.product}`;
         if (seenNameProduct.has(key)) {
-          this.addLog(`跳过重复接口: ${device.name} (name+product去重)`);
+          this.addLog(Str.get($r('app.string.misc_gck_skip_name'), device.name));
           continue;
         }
         seenNameProduct.add(key);
@@ -373,20 +376,20 @@ export struct GameControllerTestView {
       info.name = device.name;
       info.productId = device.product;
       this.connectedDevices.push(info);
-      this.addLog(`发现设备: ${device.name} (ID: ${device.deviceId})`);
+      this.addLog(Str.get($r('app.string.misc_gck_found'), device.name, device.deviceId));
     }
     
     if (this.connectedDevices.length === 0) {
-      this.addLog('未发现已连接的手柄设备');
+      this.addLog(Str.get($r('app.string.misc_gck_none')));
     }
   }
   
   private onDeviceChanged(deviceId: string, isConnected: boolean, info: object | null): void {
     if (isConnected) {
-      this.addLog(`设备连接: ${deviceId}`);
+      this.addLog(Str.get($r('app.string.misc_gck_connected'), deviceId));
       this.refreshConnectedDevices();
     } else {
-      this.addLog(`设备断开: ${deviceId}`);
+      this.addLog(Str.get($r('app.string.misc_gck_disconnected'), deviceId));
       this.connectedDevices = this.connectedDevices.filter(d => d.deviceId !== deviceId);
       // 重置状态
       this.internalState = new ControllerInputState();
@@ -469,14 +472,14 @@ export struct GameControllerTestView {
             .width(12)
             .height(12)
             .fill(this.isAvailable ? (this.isMonitoring ? AppColors.Success : AppColors.Warning) : AppColors.Error)
-          Text(this.isAvailable ? (this.isMonitoring ? '监听中' : '就绪') : '不可用')
+          Text(this.isAvailable ? (this.isMonitoring ? Str.get($r('app.string.misc_monitoring')) : Str.get($r('app.string.misc_ready'))) : Str.get($r('app.string.misc_unavailable')))
             .fontSize(14)
             .fontColor(AppColors.TextPrimary)
         }
         
         // 控制按钮
         Row({ space: 12 }) {
-          Button(this.isMonitoring ? '停止监听' : '开始监听')
+          Button(this.isMonitoring ? Str.get($r('app.string.misc_stop_monitoring')) : Str.get($r('app.string.misc_start_monitoring')))
             .onClick(() => {
               if (this.isMonitoring) {
                 this.stopMonitoring();
@@ -492,12 +495,12 @@ export struct GameControllerTestView {
             .borderRadius(20)
             .enabled(this.isAvailable)
 
-          Button('刷新设备')
+          Button(Str.get($r('app.string.misc_refresh_devices')))
             .onClick(() => {
               // 先查询系统设备列表更新缓存，再从缓存读取
               const newCount = gameControllerService.refreshDeviceCache();
               if (newCount > 0) {
-                this.addLog(`手动刷新: 新发现 ${newCount} 个设备`);
+                this.addLog(Str.get($r('app.string.misc_gck_manual_refresh'), newCount));
               }
               this.refreshConnectedDevices();
             })
@@ -512,14 +515,14 @@ export struct GameControllerTestView {
 
         // 已连接设备
         Column({ space: 8 }) {
-          Text(`已连接设备 (${this.connectedDevices.length})`)
+          Text(Str.get($r('app.string.misc_connected_devices'), this.connectedDevices.length))
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TextPrimary)
             .width('100%')
 
           if (this.connectedDevices.length === 0) {
-            Text('未检测到手柄设备\n请确保蓝牙手柄已配对连接')
+            Text(Str.get($r('app.string.misc_no_gamepad')))
               .fontSize(13)
               .fontColor(AppColors.TextSecondary)
               .textAlign(TextAlign.Center)
@@ -560,19 +563,19 @@ export struct GameControllerTestView {
         // 原始按键事件（重要诊断信息）
         Column({ space: 8 }) {
           Row() {
-            Text('原始按键事件')
+            Text(Str.get($r('app.string.misc_raw_events')))
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TextPrimary)
             Blank()
-            Text('按手柄按键查看码值')
+            Text(Str.get($r('app.string.misc_raw_events_hint')))
               .fontSize(11)
               .fontColor(AppColors.TextTertiary)
           }
           .width('100%')
 
           if (this.rawButtonEvents.length === 0) {
-            Text('等待按键输入...\n按下手柄上的任意按键')
+            Text(Str.get($r('app.string.misc_raw_events_empty')))
               .fontSize(13)
               .fontColor(AppColors.TextSecondary)
               .textAlign(TextAlign.Center)
@@ -600,7 +603,7 @@ export struct GameControllerTestView {
 
         // 日志
         Column({ space: 8 }) {
-          Text('日志')
+          Text(Str.get($r('app.string.misc_log')))
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TextPrimary)
@@ -632,7 +635,7 @@ export struct GameControllerTestView {
   @Builder
   buildButtonsDisplay() {
     Column({ space: 8 }) {
-      Text('按键状态')
+      Text(Str.get($r('app.string.misc_button_state')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
@@ -661,7 +664,7 @@ export struct GameControllerTestView {
       // 摇杆和扳机
       Row({ space: 16 }) {
         Column({ space: 4 }) {
-          Text('左摇杆')
+          Text(Str.get($r('app.string.misc_left_stick')))
             .fontSize(11)
             .fontColor(AppColors.TextSecondary)
           Text(`X: ${this.formatStickValue(this.displayLSX)}`)
@@ -673,7 +676,7 @@ export struct GameControllerTestView {
         }
         
         Column({ space: 4 }) {
-          Text('右摇杆')
+          Text(Str.get($r('app.string.misc_right_stick')))
             .fontSize(11)
             .fontColor(AppColors.TextSecondary)
           Text(`X: ${this.formatStickValue(this.displayRSX)}`)
@@ -685,7 +688,7 @@ export struct GameControllerTestView {
         }
         
         Column({ space: 4 }) {
-          Text('扳机')
+          Text(Str.get($r('app.string.misc_triggers')))
             .fontSize(11)
             .fontColor(AppColors.TextSecondary)
           Text(`LT: ${this.displayLT}`)

@@ -10,6 +10,7 @@
 
 import { ComputerInfo, ComputerState, PairState, NvHttpHost } from '../model/ComputerInfo';
 import { ComputerManager } from '../service/ComputerManager';
+import { Str } from '../common/Str';
 
 /**
  * 可观察的电脑数据类
@@ -46,7 +47,7 @@ export class ObservableComputer implements NvHttpHost {
   isOnline: boolean = false;
   isPaired: boolean = false;
   isGaming: boolean = false;
-  statusText: string = '离线';
+  statusText: string = Str.get($r('app.string.main_offline'));
   onlineTransitionVersion: number = 0;
   private presentedOnlineTransitionVersion: number = 0;
 
@@ -108,13 +109,13 @@ export class ObservableComputer implements NvHttpHost {
     this.isGaming = this.runningGameId > 0;
 
     if (!this.isOnline) {
-      this.statusText = '离线';
+      this.statusText = Str.get($r('app.string.main_offline'));
     } else if (!this.isPaired) {
-      this.statusText = '未配对';
+      this.statusText = Str.get($r('app.string.main_not_paired'));
     } else if (this.isGaming) {
-      this.statusText = '正在运行游戏';
+      this.statusText = Str.get($r('app.string.main_in_game'));
     } else {
-      this.statusText = '在线';
+      this.statusText = Str.get($r('app.string.main_online'));
     }
   }
 
@@ -191,7 +192,7 @@ export class ComputerListViewModel {
       this.updateComputerList(computerInfos);
     } catch (error) {
       const err = error as Error;
-      this.errorMessage = `加载失败: ${err.message}`;
+      this.errorMessage = Str.get($r('app.string.main_load_failed'), err.message);
     } finally {
       this.isLoading = false;
     }
@@ -214,7 +215,7 @@ export class ComputerListViewModel {
       this.updateComputerList(await this.computerManager.getComputers());
     } catch (error) {
       const err = error as Error;
-      this.errorMessage = `刷新失败: ${err.message}`;
+      this.errorMessage = Str.get($r('app.string.main_refresh_failed_reason'), err.message);
     } finally {
       this.isRefreshing = false;
     }
@@ -271,7 +272,7 @@ export class ComputerListViewModel {
         this.updateComputerList(await this.computerManager.getComputers());
         return true;
       } else {
-        this.errorMessage = '无法连接到主机';
+        this.errorMessage = Str.get($r('app.string.main_host_unreachable'));
         return false;
       }
     } catch (error) {

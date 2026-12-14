@@ -10,6 +10,7 @@
 
 import { xml } from '@kit.ArkTS';
 import { StringUtil } from './StringUtil';
+import { Str } from '../common/Str';
 
 class XmlFrame {
   readonly name: string;
@@ -82,12 +83,12 @@ export class XmlUtil {
       }
     } catch (error) {
       if (required) {
-        throw new Error(`XML 解析失败，未找到必需的标签: ${tag}`);
+        throw new Error(Str.get($r('app.string.misc_xml_parse_failed'), tag));
       }
     }
     
     if (required && !value) {
-      throw new Error(`XML 中未找到必需的标签: ${tag}`);
+      throw new Error(Str.get($r('app.string.misc_xml_tag_missing'), tag));
     }
     
     return value;

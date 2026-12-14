@@ -30,6 +30,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { image } from '@kit.ImageKit';
 import { Logger } from '../../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
+import { Str } from '../../common/Str';
 
 const TAG = '[BackgroundStreamService]';
 const BACKGROUND_PLAY_MODE_ENABLE = 0; // avSession.BackgroundPlayMode.ENABLE_BACKGROUND_PLAY (API 24+)
@@ -53,7 +54,7 @@ export class BackgroundStreamService {
   private isRunning: boolean = false;
   private context: common.UIAbilityContext | null = null;
   private notificationId: number = 0;  // 长时任务通知 ID（用于更新通知内容）
-  private gameName: string = 'Moonlight 串流';
+  private gameName: string = Str.get($r('app.string.stream_notification_default'));
   private controlCallbacks: BroadcastControlCallbacks | null = null;
 
   private constructor() {}
@@ -79,7 +80,7 @@ export class BackgroundStreamService {
     }
 
     this.context = context;
-    this.gameName = gameName || 'Moonlight 串流';
+    this.gameName = gameName || Str.get($r('app.string.stream_notification_default'));
     this.controlCallbacks = callbacks || null;
 
     try {
@@ -184,7 +185,7 @@ export class BackgroundStreamService {
       const metadata: AVSessionManager.AVMetadata = {
         assetId: 'moonlight_streaming',
         title: gameName,
-        artist: 'Moonlight 游戏串流',
+        artist: Str.get($r('app.string.stream_notification_artist')),
         mediaImage: coverImage,
       } as AVSessionManager.AVMetadata;
       await this.session.setAVMetadata(metadata);
@@ -217,7 +218,7 @@ export class BackgroundStreamService {
     } catch (err) {
       const error = err as BusinessError;
       Logger.error('BackgroundStreamService', `${TAG} 创建 AVSession 失败: code=${error.code}, msg=${error.message}`);
-      throw new Error(`创建 AVSession 失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_avsession_failed'), error.message));
     }
   }
 
@@ -293,7 +294,7 @@ export class BackgroundStreamService {
     } catch (err) {
       const error = err as BusinessError;
       Logger.error('BackgroundStreamService', `${TAG} 启动长时任务失败: code=${error.code}, msg=${error.message}`);
-      throw new Error(`启动长时任务失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_background_failed'), error.message));
     }
   }
 
@@ -310,7 +311,7 @@ export class BackgroundStreamService {
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
           normal: {
-            title: 'Moonlight 串流中',
+            title: Str.get($r('app.string.stream_notification_title')),
             text: this.gameName,
           }
         },

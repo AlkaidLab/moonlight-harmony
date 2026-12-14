@@ -53,6 +53,7 @@ import { Logger } from '../../common/Logger';
 import { UI } from '../../common/UI';
 import { StringUtil } from '../../utils/StringUtil';
 import { normalizeKeyMenuAction } from '../customkey/KeyMenuController';
+import { Str } from '../../common/Str';
 
 export interface QrCodeResult {
   pixelMap: image.PixelMap | null;
@@ -102,7 +103,6 @@ const COMPRESSED_PREFIX = 'MLC:';
 /** 系统扫码 UI 能力。HarmonyOS PC/2in1 只提供生成二维码能力，不提供 ScanBarcode。 */
 const SCAN_BARCODE_SYSCAP = 'SystemCapability.Multimedia.Scan.ScanBarcode';
 
-const SCAN_UNSUPPORTED_MESSAGE = '当前设备不支持扫码';
 
 // =============================================================================
 // zlib 压缩 / 解压
@@ -614,7 +614,7 @@ export class QrShareService {
   }
 
   static getScanUnsupportedMessage(): string {
-    return SCAN_UNSUPPORTED_MESSAGE;
+    return Str.get($r('app.string.main_scan_unsupported'));
   }
 
   /**
@@ -688,7 +688,7 @@ export class QrShareService {
       if (!keyArr || !Array.isArray(keyArr) || keyArr.length === 0) {
         return null;
       }
-      const profileName = (raw['n'] as string) ?? '导入配置';
+      const profileName = (raw['n'] as string) ?? Str.get($r('app.string.main_imported_layout'));
 
       if (version >= 2) {
         // v2: 动作编码为字符串

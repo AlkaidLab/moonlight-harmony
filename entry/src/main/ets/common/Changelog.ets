@@ -14,6 +14,7 @@
 import { common } from '@kit.AbilityKit';
 import { Logger } from './Logger';
 import { StringUtil } from '../utils/StringUtil';
+import { Str } from './Str';
 
 /**
  * 单条变更项
@@ -53,15 +54,15 @@ export interface ChangeTypeConfig {
 export function getChangeTypeConfig(type: string): ChangeTypeConfig {
   switch (type) {
     case 'added':
-      return { label: '新增', color: '#34C759' } as ChangeTypeConfig;
+      return { label: Str.get($r('app.string.misc_change_added')), color: '#34C759' } as ChangeTypeConfig;
     case 'improved':
-      return { label: '优化', color: '#007AFF' } as ChangeTypeConfig;
+      return { label: Str.get($r('app.string.misc_change_improved')), color: '#007AFF' } as ChangeTypeConfig;
     case 'fixed':
-      return { label: '修复', color: '#FF9500' } as ChangeTypeConfig;
+      return { label: Str.get($r('app.string.misc_change_fixed')), color: '#FF9500' } as ChangeTypeConfig;
     case 'removed':
-      return { label: '移除', color: '#FF3B30' } as ChangeTypeConfig;
+      return { label: Str.get($r('app.string.misc_change_removed')), color: '#FF3B30' } as ChangeTypeConfig;
     default:
-      return { label: '其他', color: '#8E8E93' } as ChangeTypeConfig;
+      return { label: Str.get($r('app.string.misc_change_other')), color: '#8E8E93' } as ChangeTypeConfig;
   }
 }
 

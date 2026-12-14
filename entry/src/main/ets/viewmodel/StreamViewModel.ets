@@ -28,6 +28,7 @@ import { common } from '@kit.AbilityKit';
 import { inputDevice } from '@kit.InputKit';
 import { GridPositionIds, PerfOverlayOrientationIds } from '../model/SettingValueIds';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * 串流连接状态
@@ -447,7 +448,7 @@ export class StreamViewModel {
       const session = this.streamingSession;
       this.streamingSession.setDecoderStartedCallback(() => {
         if (this.streamingSession !== session || this.connectionState !== StreamConnectionState.CONNECTING) return;
-        this.connectionStageText = '等待首帧...';
+        this.connectionStageText = Str.get($r('app.string.stream_waiting_frame'));
         const deadline = Date.now() + 1500;
         this.stopFirstFrameWatcher();
         this.firstFrameTimer = setInterval(() => {
@@ -458,7 +459,7 @@ export class StreamViewModel {
           const decoded = session.getStats()?.decodedFrames ?? 0;
           if (decoded > 0 || Date.now() >= deadline) {
             this.connectionProgress = 1.0;
-            this.connectionStageText = '已连接';
+            this.connectionStageText = Str.get($r('app.string.stream_connected'));
             this.connectionState = StreamConnectionState.CONNECTED;
             this.onConnected?.();
             this.stopFirstFrameWatcher();
@@ -468,7 +469,7 @@ export class StreamViewModel {
       
       // 更新进度：获取服务器信息
       this.connectionProgress = 0.05;
-      this.connectionStageText = '正在获取服务器信息...';
+      this.connectionStageText = Str.get($r('app.string.stream_getting_serverinfo'));
       
       await session.start(computerId, appId, this.streamConfig!, surfaceId, context, displayGuid, useVdd);
       if (this.disposed || generation !== this.startGeneration || this.streamingSession !== session) return;
@@ -517,7 +518,7 @@ export class StreamViewModel {
       this.stopFirstFrameWatcher();
       this.connectionState = StreamConnectionState.ERROR;
       const error = err as Error;
-      this.errorMessage = `连接失败: ${error.message}`;
+      this.errorMessage = Str.get($r('app.string.stream_connect_failed'), error.message);
       throw error;
     }
   }
