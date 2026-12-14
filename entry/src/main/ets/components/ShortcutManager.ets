@@ -44,7 +44,10 @@ export interface KeyOption {
 }
 
 /** 各语言下内置快捷键的默认名称，与 stream_toggle_cursor / stream_sleep 保持一致 */
-const BUILTIN_DEFAULT_NAMES: string[] = ['切换远端光标', 'Toggle remote cursor', '休眠', 'Sleep'];
+const BUILTIN_DEFAULT_NAMES: Map<string, string[]> = new Map([
+  ['builtin_toggle_cursor', ['切换远端光标', 'Toggle remote cursor']],
+  ['builtin_sleep', ['休眠', 'Sleep']]
+]);
 
 /**
  * 快捷键配置管理器
@@ -275,7 +278,7 @@ export class ShortcutManager {
   private localizeBuiltinNames(saved: Shortcut[]): void {
     const defaults = this.getDefaultShortcuts();
     for (const shortcut of saved) {
-      if (!BUILTIN_DEFAULT_NAMES.includes(shortcut.name)) continue;
+      if (!BUILTIN_DEFAULT_NAMES.get(shortcut.id)?.includes(shortcut.name)) continue;
       const current = defaults.find(s => s.id === shortcut.id);
       if (current) shortcut.name = current.name;
     }

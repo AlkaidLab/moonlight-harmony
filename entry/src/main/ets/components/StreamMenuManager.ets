@@ -107,8 +107,8 @@ export class StreamMenuManager {
       case 'ready':
         return Str.get($r('app.string.stream_usb_ready'), status.deviceName);
       case 'error': {
-        const brief = status.message.length > 100
-          ? `${status.message.substring(0, 100)}…` : status.message;
+        const brief = status.message.length > 36
+          ? `${status.message.substring(0, 36)}…` : status.message;
         return Str.get($r('app.string.stream_usb_error'), brief);
       }
       default:

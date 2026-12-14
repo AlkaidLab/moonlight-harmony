@@ -38,11 +38,14 @@ function clampText(value: string | undefined, fallback: string, maxLength: numbe
   if (!text) return fallback;
   // 按显示宽度计：中日韩等全角字符算 1，拉丁字符算 0.5
   let width = 0;
-  for (let i = 0; i < text.length; i++) {
-    width += text.charCodeAt(i) < 0x2E80 ? 0.5 : 1;
-    if (width > maxLength) return text.substring(0, i);
+  let result = '';
+  // 按码点遍历，避免从 emoji 中间截断
+  for (const char of text) {
+    width += char.charCodeAt(0) < 0x2E80 ? 0.5 : 1;
+    if (width > maxLength) break;
+    result += char;
   }
-  return text;
+  return result;
 }
 
 function stripThinkTags(text: string): string {

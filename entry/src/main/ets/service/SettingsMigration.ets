@@ -70,17 +70,20 @@ export class SettingsMigration {
   /**
    * v0 -> v1：把枚举类设置的中文值改写为 ASCII ID
    *
+   * 有任何一项失败时，处理完其余项后抛错，使版本号不被提交、下次启动重试。
+   *
    * @returns 实际被改写的设置项数量
    */
   private static async migrateEnumValuesToIds(): Promise<number> {
     const keys = MigratedValueKeys.all();
     let changed = 0;
+    let failed = 0;
 
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       try {
         // 缺省值用空串，这样「未设置过」与「设置为空」都会被跳过
-        const stored = await PreferencesUtil.get<string>(key, '');
+        const stored = await PreferencesUtil.getStrict<string>(key, '');
         if (typeof stored !== 'string' || stored.length === 0) {
           continue;
         }
@@ -92,10 +95,14 @@ export class SettingsMigration {
         }
       } catch (e) {
         // 单项失败不影响其余项
+        failed++;
         Logger.warn(TAG, `迁移 ${key} 失败: ${String(e)}`);
       }
     }
 
+    if (failed > 0) {
+      throw new Error(`${failed} 项设置未能迁移`);
+    }
     return changed;
   }
 }

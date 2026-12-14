@@ -315,6 +315,33 @@ test('backup import restores files and shortcuts when appearance reads fail afte
   assert.equal(writer.snapshot().fontSize, 12);
 });
 
+test('settings migration commits its version only after every setting is converted', async () => {
+  const values = { settings_video_format: '自动', settings_audio_config: '5.1 环绕' };
+  let failingKey = 'settings_video_format';
+  const { SettingsMigration } = loadArkTsModule('entry/src/main/ets/service/SettingsMigration.ets', {
+    PreferencesUtil: {
+      get: async (key, fallback) => values[key] ?? fallback,
+      getStrict: async (key, fallback) => {
+        if (key === failingKey) throw new Error('read failed');
+        return values[key] ?? fallback;
+      },
+      put: async (key, value) => { values[key] = value; }
+    },
+    Logger: { info() {}, warn() {}, error() {} },
+    ...settingValueIds
+  }, ['SettingsMigration']);
+
+  await SettingsMigration.run();
+  assert.equal(values.settings_audio_config, 'surround51', 'one failure does not block the other settings');
+  assert.equal(values.settings_schema_version, undefined);
+
+  failingKey = '';
+  await SettingsMigration.run();
+  assert.equal(values.settings_video_format, 'auto');
+  assert.equal(values.settings_audio_config, 'surround51');
+  assert.equal(values.settings_schema_version, 1);
+});
+
 test('a replacement started during loading is awaited and read again', async () => {
   const staleRead = deferred();
   const restoring = deferred();

@@ -3586,7 +3586,7 @@ struct StreamPage {
           .fontSize(13)
           .fontColor('#EEFFFFFF')
           .constraintSize({ maxWidth: 280 })
-          .maxLines(6)
+          .maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
 
