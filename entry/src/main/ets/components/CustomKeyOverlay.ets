@@ -44,6 +44,8 @@ import {
   KEY_PRESET_CATEGORIES,
   KeyPreset,
   KeyPresetCategory,
+  KeyPresetCategoryIds,
+  findKeyPresetCategory,
 } from '../service/customkey/CustomKeyTypes';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { QrShareService } from '../service/network/QrShareService';
@@ -1880,7 +1882,7 @@ export struct CustomKeyOverlay {
   /** 当前选中的分类是否为"按键组" */
   private isGroupCategory(): boolean {
     if (this.addPanelCategoryIdx >= 0 && this.addPanelCategoryIdx < KEY_PRESET_CATEGORIES.length) {
-      return KEY_PRESET_CATEGORIES[this.addPanelCategoryIdx].name === '按键组';
+      return KEY_PRESET_CATEGORIES[this.addPanelCategoryIdx].id === KeyPresetCategoryIds.KEY_GROUP;
     }
     return false;
   }
@@ -3657,8 +3659,16 @@ export struct CustomKeyOverlay {
 
   /** 用于分区编辑的简化预设列表（排除复合类型） */
   private static readonly SEGMENT_PICKER_CATEGORIES: string[] = [
-    '常用键', '功能键', '鼠标', '手柄', '方向键', '字母', '数字', '符号', '快捷键',
+    KeyPresetCategoryIds.COMMON, KeyPresetCategoryIds.FUNCTION, KeyPresetCategoryIds.MOUSE,
+    KeyPresetCategoryIds.GAMEPAD, KeyPresetCategoryIds.DPAD, KeyPresetCategoryIds.LETTERS,
+    KeyPresetCategoryIds.NUMBERS, KeyPresetCategoryIds.SYMBOLS, KeyPresetCategoryIds.SHORTCUT,
   ];
+
+  /** 分类 id 对应的显示名称，找不到时退回 id 本身 */
+  private static categoryLabel(id: string): string {
+    const category = findKeyPresetCategory(id);
+    return category !== undefined ? category.name : id;
+  }
 
   @Builder
   SegmentActionPicker(segIndex: number) {
@@ -3666,8 +3676,8 @@ export struct CustomKeyOverlay {
       // 分类选择
       Scroll() {
         Row({ space: 4 }) {
-          ForEach(CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES, (catName: string, catIdx?: number) => {
-            Text(catName)
+          ForEach(CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES, (catId: string, catIdx?: number) => {
+            Text(CustomKeyOverlay.categoryLabel(catId))
               .fontSize(10)
               .fontColor(this.segmentPickerCategoryIdx === (catIdx ?? 0) ? OV_TEXT_WHITE : OV_TEXT_DIM)
               .fontWeight(FontWeight.Medium)
@@ -3676,7 +3686,7 @@ export struct CustomKeyOverlay {
               .backgroundColor(this.segmentPickerCategoryIdx === (catIdx ?? 0) ? OV_ACCENT_BLUE : '#15FFFFFF')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => { this.segmentPickerCategoryIdx = catIdx ?? 0; })
-          }, (catName: string) => catName)
+          }, (catId: string) => catId)
         }
       }
       .scrollable(ScrollDirection.Horizontal)
@@ -3706,37 +3716,34 @@ export struct CustomKeyOverlay {
 
   /** 获取当前分类下的按键预设 */
   private getSegmentPickerPresets(): KeyPreset[] {
-    const catName = CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES[this.segmentPickerCategoryIdx];
-    if (!catName) return [];
-    for (let i = 0; i < KEY_PRESET_CATEGORIES.length; i++) {
-      if (KEY_PRESET_CATEGORIES[i].name === catName) {
-        // 过滤掉复合类型（摇杆、十字键、轮盘等不适合作为分区动作的类型）
-        return KEY_PRESET_CATEGORIES[i].presets.filter((p: KeyPreset): boolean => {
-          if (this.getSelectedKey()?.action.type === 'keyMenu') return isKeyMenuItemAction(p.action);
-          const t = p.action.type;
-          return t !== 'mouseLook' && t !== 'analogStick' && t !== 'dpad' && t !== 'wheelPad' && t !== 'digitalStick';
-        });
-      }
-    }
-    return [];
+    const catId = CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES[this.segmentPickerCategoryIdx];
+    if (!catId) return [];
+    const category = findKeyPresetCategory(catId);
+    if (category === undefined) return [];
+    // 过滤掉复合类型（摇杆、十字键、轮盘等不适合作为分区动作的类型）
+    return category.presets.filter((p: KeyPreset): boolean => {
+      if (this.getSelectedKey()?.action.type === 'keyMenu') return isKeyMenuItemAction(p.action);
+      const t = p.action.type;
+      return t !== 'mouseLook' && t !== 'analogStick' && t !== 'dpad' && t !== 'wheelPad' && t !== 'digitalStick';
+    });
   }
 
   /** 属性面板用的 action 分类（复用添加面板的分类，排除按键组/数字摇杆等复合类型） */
   private static readonly PROP_ACTION_CATEGORIES: string[] = [
-    '常用键', '功能键', '鼠标', '手柄', '方向键', '字母', '数字', '符号', '特殊功能', '快捷键',
+    KeyPresetCategoryIds.COMMON, KeyPresetCategoryIds.FUNCTION, KeyPresetCategoryIds.MOUSE,
+    KeyPresetCategoryIds.GAMEPAD, KeyPresetCategoryIds.DPAD, KeyPresetCategoryIds.LETTERS,
+    KeyPresetCategoryIds.NUMBERS, KeyPresetCategoryIds.SYMBOLS, KeyPresetCategoryIds.SPECIAL,
+    KeyPresetCategoryIds.SHORTCUT,
   ];
 
   /** 获取属性面板 action 选择器当前分类下的预设 */
   private getPropActionPresets(): KeyPreset[] {
-    const catName = CustomKeyOverlay.PROP_ACTION_CATEGORIES[this.propActionCategoryIdx];
-    if (!catName) return [];
-    for (let i = 0; i < KEY_PRESET_CATEGORIES.length; i++) {
-      if (KEY_PRESET_CATEGORIES[i].name === catName) {
-        // 连续区域需要独立控件，不能作为普通按钮的按下/释放绑定。
-        return KEY_PRESET_CATEGORIES[i].presets.filter((preset: KeyPreset) => preset.action.type !== 'mouseLook');
-      }
-    }
-    return [];
+    const catId = CustomKeyOverlay.PROP_ACTION_CATEGORIES[this.propActionCategoryIdx];
+    if (!catId) return [];
+    const category = findKeyPresetCategory(catId);
+    if (category === undefined) return [];
+    // 连续区域需要独立控件，不能作为普通按钮的按下/释放绑定。
+    return category.presets.filter((preset: KeyPreset) => preset.action.type !== 'mouseLook');
   }
 
   /** 属性面板：键值选择器（复用 KEY_PRESET_CATEGORIES） */
@@ -3746,8 +3753,8 @@ export struct CustomKeyOverlay {
       // 分类选择
       Scroll() {
         Row({ space: 4 }) {
-          ForEach(CustomKeyOverlay.PROP_ACTION_CATEGORIES, (catName: string, catIdx?: number) => {
-            Text(catName)
+          ForEach(CustomKeyOverlay.PROP_ACTION_CATEGORIES, (catId: string, catIdx?: number) => {
+            Text(CustomKeyOverlay.categoryLabel(catId))
               .fontSize(10)
               .fontColor(this.propActionCategoryIdx === (catIdx ?? 0) ? OV_TEXT_WHITE : OV_TEXT_DIM)
               .fontWeight(FontWeight.Medium)
@@ -3756,7 +3763,7 @@ export struct CustomKeyOverlay {
               .backgroundColor(this.propActionCategoryIdx === (catIdx ?? 0) ? OV_ACCENT_BLUE : '#15FFFFFF')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => { this.propActionCategoryIdx = catIdx ?? 0; })
-          }, (catName: string) => catName)
+          }, (catId: string) => catId)
         }
       }
       .scrollable(ScrollDirection.Horizontal)

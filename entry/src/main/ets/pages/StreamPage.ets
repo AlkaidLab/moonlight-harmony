@@ -77,6 +77,7 @@ import { ClipboardSyncObserver, ClipboardSyncService } from '../service/clipboar
 import { ClipboardSyncConfig } from '../service/clipboard/ClipboardSyncConfig';
 import { SunshineClipboardBlobTransport } from '../service/clipboard/SunshineClipboardBlobTransport';
 import { ThreeFingerImeGestureHandler, ThreeFingerImeGestureResult } from '../service/input/ThreeFingerImeGestureHandler';
+import { GridPositionIds } from '../model/SettingValueIds';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
 
@@ -1357,15 +1358,15 @@ struct StreamPage {
    */
   private getAlignmentFromPosition(position: string): Alignment {
     switch (position) {
-      case '左上': return Alignment.TopStart;
-      case '上': return Alignment.Top;
-      case '右上': return Alignment.TopEnd;
-      case '左': return Alignment.Start;
-      case '居中': return Alignment.Center;
-      case '右': return Alignment.End;
-      case '左下': return Alignment.BottomStart;
-      case '下': return Alignment.Bottom;
-      case '右下': return Alignment.BottomEnd;
+      case GridPositionIds.TOP_LEFT: return Alignment.TopStart;
+      case GridPositionIds.TOP: return Alignment.Top;
+      case GridPositionIds.TOP_RIGHT: return Alignment.TopEnd;
+      case GridPositionIds.CENTER_LEFT: return Alignment.Start;
+      case GridPositionIds.CENTER: return Alignment.Center;
+      case GridPositionIds.CENTER_RIGHT: return Alignment.End;
+      case GridPositionIds.BOTTOM_LEFT: return Alignment.BottomStart;
+      case GridPositionIds.BOTTOM: return Alignment.Bottom;
+      case GridPositionIds.BOTTOM_RIGHT: return Alignment.BottomEnd;
       default: return Alignment.Center;
     }
   }

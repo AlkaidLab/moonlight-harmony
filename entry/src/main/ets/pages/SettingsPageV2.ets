@@ -39,6 +39,17 @@ import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundIma
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
 import { SettingsKeys, UiSettings } from '../service/SettingsService';
+import {
+  AudioConfigIds,
+  AudioVibrationSceneIds,
+  FpsValues,
+  GridPositionIds,
+  PerfOverlayOrientationIds,
+  ScreenCombinationModeIds,
+  VibrationModeIds,
+  VideoFormatIds,
+  normalizeSettingValue
+} from '../model/SettingValueIds';
 import { AppearanceSettingsWriter, OverlayAppearanceValues } from '../service/OverlayAppearanceSettings';
 import { loadChangelog, ChangelogEntry, ChangeItem, getChangeTypeConfig } from '../common/Changelog';
 import { InlineSegmentPicker } from '../components/InlineSegmentPicker';
@@ -182,11 +193,11 @@ struct SettingsPageV2 {
   @State enableHdrHighBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
-  @State videoFormat: string = '自动';
+  @State videoFormat: string = VideoFormatIds.AUTO;
   @State videoFecPercentage: number = VIDEO_FEC_HOST;
   @State fixedVideoFecPercentage: number = 20;
   @State stretchVideo: boolean = false;
-  @State screenPosition: string = '居中';
+  @State screenPosition: string = GridPositionIds.CENTER;
   @State screenOffsetX: number = 0;
   @State screenOffsetY: number = 0;
   @State fullRange: boolean = false;
@@ -194,7 +205,7 @@ struct SettingsPageV2 {
   @State rotableScreen: boolean = false;
   
   // 音频设置
-  @State audioConfig: string = '立体声';
+  @State audioConfig: string = AudioConfigIds.STEREO;
   @State enableLocalAudio: boolean = false;
   @State enableSpatializer: boolean = false;
   @State controlOnly: boolean = false;
@@ -208,11 +219,11 @@ struct SettingsPageV2 {
   
   // 输入 - 手柄设置
   @State enableVibration: boolean = true;
-  @State vibrationMode: string = '自动';  // 自动/仅手柄/仅设备/协同
+  @State vibrationMode: string = VibrationModeIds.AUTO;  // 取值见 VibrationModeIds
   @State gameVibrationStrength: number = GAME_VIBRATION_STRENGTH_DEFAULT;
   @State enableAudioVibration: boolean = false;
   @State audioVibrationStrength: number = 60;
-  @State audioVibrationSceneMode: string = '游戏/电影';
+  @State audioVibrationSceneMode: string = AudioVibrationSceneIds.GAME_MOVIE;
   @State multiController: boolean = true;
   @State flipFaceButtons: boolean = false;
   @State deadzone: number = 7;
@@ -256,7 +267,7 @@ struct SettingsPageV2 {
   
   // 主机设置
   @State enableSops: boolean = true;
-  @State screenCombinationMode: string = '主机默认';
+  @State screenCombinationMode: string = ScreenCombinationModeIds.HOST_DEFAULT;
   @State lockScreenAfterDisconnect: boolean = false;
   
   // 高级设置
@@ -276,8 +287,8 @@ struct SettingsPageV2 {
   @State sdrToHdrContrast: number = 100;       // SDR→HDR 对比度 (50-200)
   @State performanceMode: boolean = false;  // 性能模式，默认禁用
   @State enablePerfOverlay: boolean = false;
-  @State perfOverlayOrientation: string = '垂直';
-  @State perfOverlayPosition: string = '右上角';
+  @State perfOverlayOrientation: string = PerfOverlayOrientationIds.VERTICAL;
+  @State perfOverlayPosition: string = GridPositionIds.TOP_RIGHT;
   @State perfOverlayLocked: boolean = false;
   @State perfOverlayVerticalPadding: number = 12;
   @State perfOverlayFontSize: number = 12;
@@ -482,7 +493,7 @@ struct SettingsPageV2 {
   }
 
   private formatFps(value: string): string {
-    return value.startsWith('自定义:') ? value.split(':')[1] + ' FPS (自定义)' : value;
+    return FpsValues.isCustom(value) ? FpsValues.parseCustom(value).toString() + ' FPS (自定义)' : value;
   }
 
   private remoteBitrateDescription(): string {
@@ -529,9 +540,9 @@ struct SettingsPageV2 {
     
     // 解析帧率
     let fps = 60;
-    if (this.fps.startsWith('自定义:')) {
+    if (FpsValues.isCustom(this.fps)) {
       // 自定义帧率
-      fps = parseInt(this.fps.split(':')[1]) || 60;
+      fps = FpsValues.parseCustom(this.fps) || 60;
     } else {
       switch (this.fps) {
         case '30 FPS': fps = 30; break;
@@ -554,12 +565,12 @@ struct SettingsPageV2 {
       // 加载自定义分辨率列表
       const customResStr = await PreferencesUtil.get<string>(SettingsKeys.CUSTOM_RESOLUTIONS, '');
       this.customResolutions = customResStr ? customResStr.split(',').filter(s => s.length > 0) : [];
-      this.fps = await PreferencesUtil.get<string>(SettingsKeys.FPS, '60 FPS');
+      this.fps = await this.getEnumSetting(SettingsKeys.FPS, '60 FPS');
       this.customFps = await PreferencesUtil.get<number>(SettingsKeys.CUSTOM_FPS, 0);
       this.bitrate = await PreferencesUtil.get<number>(SettingsKeys.BITRATE, 0);
       this.remoteStreamEnabled = await this.loadBoolean(SettingsKeys.REMOTE_STREAM_ENABLED, false);
       this.remoteResolution = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_RESOLUTION, '');
-      this.remoteFps = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_FPS, '');
+      this.remoteFps = await this.getEnumSetting(SettingsKeys.REMOTE_FPS, '');
       this.remoteBitrate = await PreferencesUtil.get<number>(SettingsKeys.REMOTE_BITRATE, -1);
       this.bandwidthProbeEnabled = await this.loadBoolean(SettingsKeys.BANDWIDTH_PROBE_ENABLED, false);
       this.meteredBandwidthProbeEnabled = await this.loadBoolean(
@@ -576,9 +587,9 @@ struct SettingsPageV2 {
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
-      this.videoFormat = await PreferencesUtil.get<string>(SettingsKeys.VIDEO_FORMAT, '自动');
+      this.videoFormat = await this.getEnumSetting(SettingsKeys.VIDEO_FORMAT, VideoFormatIds.AUTO);
       this.stretchVideo = await this.loadBoolean(SettingsKeys.STRETCH_VIDEO, false);
-      this.screenPosition = await PreferencesUtil.get<string>(SettingsKeys.SCREEN_POSITION, '居中');
+      this.screenPosition = await this.getEnumSetting(SettingsKeys.SCREEN_POSITION, GridPositionIds.CENTER);
       this.screenOffsetX = await PreferencesUtil.get<number>(SettingsKeys.SCREEN_OFFSET_X, 0);
       this.screenOffsetY = await PreferencesUtil.get<number>(SettingsKeys.SCREEN_OFFSET_Y, 0);
       this.fullRange = await this.loadBoolean(SettingsKeys.FULL_RANGE, false);
@@ -586,7 +597,7 @@ struct SettingsPageV2 {
       this.rotableScreen = await this.loadBoolean(SettingsKeys.ROTABLE_SCREEN, false);
       
       // 音频设置
-      this.audioConfig = await PreferencesUtil.get<string>(SettingsKeys.AUDIO_CONFIG, '立体声');
+      this.audioConfig = await this.getEnumSetting(SettingsKeys.AUDIO_CONFIG, AudioConfigIds.STEREO);
       this.enableLocalAudio = await this.loadBoolean(SettingsKeys.ENABLE_LOCAL_AUDIO, false);
       this.enableSpatializer = await this.loadBoolean(SettingsKeys.ENABLE_SPATIALIZER, false);
       this.controlOnly = await this.loadBoolean(SettingsKeys.CONTROL_ONLY, false);
@@ -600,11 +611,11 @@ struct SettingsPageV2 {
       
       // 输入 - 手柄设置
       this.enableVibration = await this.loadBoolean(SettingsKeys.ENABLE_VIBRATION, true);
-      this.vibrationMode = await PreferencesUtil.get<string>(SettingsKeys.VIBRATION_MODE, '自动');
+      this.vibrationMode = await this.getEnumSetting(SettingsKeys.VIBRATION_MODE, VibrationModeIds.AUTO);
       this.gameVibrationStrength = await this.loadGameVibrationStrength();
       this.enableAudioVibration = await this.loadBoolean(SettingsKeys.ENABLE_AUDIO_VIBRATION, false);
       this.audioVibrationStrength = await PreferencesUtil.get<number>(SettingsKeys.AUDIO_VIBRATION_STRENGTH, 60);
-      this.audioVibrationSceneMode = await PreferencesUtil.get<string>(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, '游戏/电影');
+      this.audioVibrationSceneMode = await this.getEnumSetting(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, AudioVibrationSceneIds.GAME_MOVIE);
       this.multiController = await this.loadBoolean(SettingsKeys.MULTI_CONTROLLER, true);
       this.flipFaceButtons = await this.loadBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
       this.deadzone = await PreferencesUtil.get<number>(SettingsKeys.DEADZONE, 7);
@@ -653,7 +664,7 @@ struct SettingsPageV2 {
       
       // 主机设置
       this.enableSops = await this.loadBoolean(SettingsKeys.ENABLE_SOPS, true);
-      this.screenCombinationMode = await PreferencesUtil.get<string>(SettingsKeys.SCREEN_COMBINATION_MODE, '主机默认');
+      this.screenCombinationMode = await this.getEnumSetting(SettingsKeys.SCREEN_COMBINATION_MODE, ScreenCombinationModeIds.HOST_DEFAULT);
       this.lockScreenAfterDisconnect = await this.loadBoolean(SettingsKeys.LOCK_SCREEN_AFTER_DISCONNECT, false);
       
       // 高级设置
@@ -675,8 +686,8 @@ struct SettingsPageV2 {
       this.sdrToHdrContrast = await PreferencesUtil.get<number>(SettingsKeys.SDR_TO_HDR_CONTRAST, 100);
       this.performanceMode = await this.loadBoolean(SettingsKeys.PERFORMANCE_MODE, false);  // 性能模式默认禁用
       this.enablePerfOverlay = await this.loadBoolean(SettingsKeys.ENABLE_PERF_OVERLAY, false);
-      this.perfOverlayOrientation = await PreferencesUtil.get<string>(SettingsKeys.PERF_OVERLAY_ORIENTATION, '垂直');
-      this.perfOverlayPosition = await PreferencesUtil.get<string>(SettingsKeys.PERF_OVERLAY_POSITION, '右上角');
+      this.perfOverlayOrientation = await this.getEnumSetting(SettingsKeys.PERF_OVERLAY_ORIENTATION, PerfOverlayOrientationIds.VERTICAL);
+      this.perfOverlayPosition = await this.getEnumSetting(SettingsKeys.PERF_OVERLAY_POSITION, GridPositionIds.TOP_RIGHT);
       this.perfOverlayLocked = await this.loadBoolean(SettingsKeys.PERF_OVERLAY_LOCKED, false);
       await this.appearanceSettingsWriter.load();
       if (!this.settingsPageVisible) return;
@@ -780,6 +791,17 @@ struct SettingsPageV2 {
       this.saveSetting(SettingsKeys.VIBRATE_FALLBACK_STRENGTH, normalizedValue);
     }
     return normalizedValue;
+  }
+
+  /**
+   * 读取枚举类设置
+   *
+   * 这类设置的存储值是 SettingValueIds 里的 ASCII ID，但老版本存的是中文显示
+   * 文字。SettingsMigration 会在启动时改写，这里再归一化一次以防迁移尚未落盘。
+   */
+  private async getEnumSetting(key: string, defaultValue: string): Promise<string> {
+    const stored = await PreferencesUtil.get<string>(key, defaultValue);
+    return normalizeSettingValue(key, stored);
   }
 
   private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
@@ -1213,8 +1235,8 @@ struct SettingsPageV2 {
               },
               {
                 title: '帧率',
-                subtitle: this.fps.startsWith('自定义:') 
-                  ? `${this.fps.split(':')[1]} FPS (自定义)` 
+                subtitle: FpsValues.isCustom(this.fps)
+                  ? `${FpsValues.parseCustom(this.fps)} FPS (自定义)`
                   : this.fps,
                 type: 'select',
                 action: () => this.showFpsPicker()
@@ -1379,15 +1401,18 @@ struct SettingsPageV2 {
                 type: 'segment',
                 value: this.videoFormat,
                 segmentLabels: ['自动', 'H.264', 'HEVC', 'AV1'],
+                segmentValues: [
+                  VideoFormatIds.AUTO, VideoFormatIds.H264, VideoFormatIds.HEVC, VideoFormatIds.AV1
+                ],
                 onSegmentChange: (value: string) => {
-                  if ((value === 'HEVC' && !(this.decoderCapabilities?.supportsHEVC)) ||
-                      (value === 'AV1' && !(this.decoderCapabilities?.supportsAV1)) ||
-                      (value === 'H.264' && !(this.decoderCapabilities?.supportsH264 ?? true))) {
-                    this.showToast(`警告: 设备不支持 ${value}，串流可能失败`, 3000);
+                  if ((value === VideoFormatIds.HEVC && !(this.decoderCapabilities?.supportsHEVC)) ||
+                      (value === VideoFormatIds.AV1 && !(this.decoderCapabilities?.supportsAV1)) ||
+                      (value === VideoFormatIds.H264 && !(this.decoderCapabilities?.supportsH264 ?? true))) {
+                    this.showToast(`警告: 设备不支持 ${this.getVideoFormatLabel(value)}，串流可能失败`, 3000);
                   }
                   this.videoFormat = value;
                   this.saveSetting(SettingsKeys.VIDEO_FORMAT, value);
-                  if (value === 'H.264' && this.enableHdr) {
+                  if (value === VideoFormatIds.H264 && this.enableHdr) {
                     this.enableHdr = false;
                     this.hdrBrightnessOverride = false;
                     this.saveSetting(SettingsKeys.ENABLE_HDR, false);
@@ -1398,14 +1423,14 @@ struct SettingsPageV2 {
               },
               {
                 title: '串流 HDR',
-                subtitle: this.videoFormat === 'H.264' 
+                subtitle: this.videoFormat === VideoFormatIds.H264 
                   ? 'H.264 不支持 HDR' 
                   : '需要支持 HDR 的显示器',
                 type: 'toggle',
                 value: this.enableHdr,
-                disabled: this.videoFormat === 'H.264',
+                disabled: this.videoFormat === VideoFormatIds.H264,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
+                  if (this.videoFormat === VideoFormatIds.H264) {
                     this.showToast('H.264 编码不支持 HDR，请选择 HEVC 或 AV1');
                     return;
                   }
@@ -1425,7 +1450,7 @@ struct SettingsPageV2 {
                 type: 'segment',
                 value: this.hdrMode,
                 visible: this.enableHdr,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 segmentLabels: ['HDR10 (PQ)', 'HLG'],
                 segmentValues: ['HDR10', 'HLG'],
                 onSegmentChange: (value: string) => {
@@ -1435,15 +1460,15 @@ struct SettingsPageV2 {
               },
               {
                 title: '本机 HDR 屏幕增亮',
-                subtitle: this.videoFormat === 'H.264'
+                subtitle: this.videoFormat === VideoFormatIds.H264
                   ? '需要 HEVC/AV1'
                   : '提高本机屏幕亮度，与上报给主机的峰值亮度无关',
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.enableHdrHighBrightness,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
+                  if (this.videoFormat === VideoFormatIds.H264) {
                     this.showToast('H.264 编码不支持 HDR');
                     return;
                   }
@@ -1459,9 +1484,9 @@ struct SettingsPageV2 {
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
+                  if (this.videoFormat === VideoFormatIds.H264) {
                     this.showToast('H.264 编码不支持 HDR');
                     return;
                   }
@@ -1479,7 +1504,7 @@ struct SettingsPageV2 {
                 max: 4000,
                 step: 50,
                 unit: ' nits',
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr || !this.hdrBrightnessOverride,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr || !this.hdrBrightnessOverride,
                 snapValues: [300, 500, 800, 1000, 1500, 2000, 4000],
                 snapThreshold: 25,
                 formatValue: (v: number) => v.toString() + ' nits',
@@ -1505,7 +1530,11 @@ struct SettingsPageV2 {
                 visible: !this.stretchVideo,
                 value: this.screenPosition,
                 gridLabels: ['左上', '上', '右上', '左', '居中', '右', '左下', '下', '右下'],
-                gridValues: ['左上', '上', '右上', '左', '居中', '右', '左下', '下', '右下'],
+                gridValues: [
+                  GridPositionIds.TOP_LEFT, GridPositionIds.TOP, GridPositionIds.TOP_RIGHT,
+                  GridPositionIds.CENTER_LEFT, GridPositionIds.CENTER, GridPositionIds.CENTER_RIGHT,
+                  GridPositionIds.BOTTOM_LEFT, GridPositionIds.BOTTOM, GridPositionIds.BOTTOM_RIGHT
+                ],
                 gridColumns: 3,
                 onGridSelect: (value: string) => {
                   this.screenPosition = value;
@@ -1597,6 +1626,9 @@ struct SettingsPageV2 {
                 type: 'segment',
                 value: this.audioConfig,
                 segmentLabels: ['立体声', '5.1 环绕', '7.1 环绕'],
+                segmentValues: [
+                  AudioConfigIds.STEREO, AudioConfigIds.SURROUND_51, AudioConfigIds.SURROUND_71
+                ],
                 onSegmentChange: (value: string) => {
                   this.audioConfig = value;
                   this.saveSetting(SettingsKeys.AUDIO_CONFIG, value);
@@ -1732,6 +1764,11 @@ struct SettingsPageV2 {
                 value: this.audioVibrationSceneMode,
                 visible: this.enableAudioVibration,
                 segmentLabels: ['游戏/电影', '音乐/节奏', '自动'],
+                segmentValues: [
+                  AudioVibrationSceneIds.GAME_MOVIE,
+                  AudioVibrationSceneIds.MUSIC_RHYTHM,
+                  AudioVibrationSceneIds.AUTO
+                ],
                 onSegmentChange: (value: string) => {
                   this.audioVibrationSceneMode = value;
                   this.saveSetting(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, value);
@@ -1744,6 +1781,10 @@ struct SettingsPageV2 {
                 value: this.vibrationMode,
                 visible: this.enableVibration || this.enableAudioVibration,
                 segmentLabels: ['自动', '仅手柄', '仅设备', '协同'],
+                segmentValues: [
+                  VibrationModeIds.AUTO, VibrationModeIds.GAMEPAD_ONLY,
+                  VibrationModeIds.DEVICE_ONLY, VibrationModeIds.COOP
+                ],
                 onSegmentChange: (value: string) => {
                   this.vibrationMode = value;
                   this.saveSetting(SettingsKeys.VIBRATION_MODE, value);
@@ -2200,7 +2241,11 @@ struct SettingsPageV2 {
                 type: 'segment',
                 value: this.screenCombinationMode,
                 segmentLabels: ['默认', '不修改', '确保开启', '主屏', '仅此屏'],
-                segmentValues: ['主机默认', '不修改', '确保开启', '设为主屏', '仅此屏幕'],
+                segmentValues: [
+                  ScreenCombinationModeIds.HOST_DEFAULT, ScreenCombinationModeIds.NO_OPERATION,
+                  ScreenCombinationModeIds.ENSURE_ACTIVE, ScreenCombinationModeIds.ENSURE_PRIMARY,
+                  ScreenCombinationModeIds.ENSURE_ONLY_DISPLAY
+                ],
                 onSegmentChange: (value: string) => {
                   this.screenCombinationMode = value;
                   this.saveSetting(SettingsKeys.SCREEN_COMBINATION_MODE, value);
@@ -2456,6 +2501,9 @@ struct SettingsPageV2 {
                 value: this.perfOverlayOrientation,
                 visible: this.enablePerfOverlay,
                 segmentLabels: ['水平', '垂直'],
+                segmentValues: [
+                  PerfOverlayOrientationIds.HORIZONTAL, PerfOverlayOrientationIds.VERTICAL
+                ],
                 onSegmentChange: (value: string) => {
                   this.perfOverlayOrientation = value;
                   this.saveSetting(SettingsKeys.PERF_OVERLAY_ORIENTATION, value);
@@ -2467,7 +2515,11 @@ struct SettingsPageV2 {
                 visible: this.enablePerfOverlay,
                 value: this.perfOverlayPosition,
                 gridLabels: ['左上角', '顶部', '右上角', '左侧', '居中', '右侧', '左下角', '底部', '右下角'],
-                gridValues: ['左上角', '顶部', '右上角', '左侧', '居中', '右侧', '左下角', '底部', '右下角'],
+                gridValues: [
+                  GridPositionIds.TOP_LEFT, GridPositionIds.TOP, GridPositionIds.TOP_RIGHT,
+                  GridPositionIds.CENTER_LEFT, GridPositionIds.CENTER, GridPositionIds.CENTER_RIGHT,
+                  GridPositionIds.BOTTOM_LEFT, GridPositionIds.BOTTOM, GridPositionIds.BOTTOM_RIGHT
+                ],
                 gridColumns: 3,
                 onGridSelect: (value: string) => {
                   this.perfOverlayPosition = value;
@@ -3046,7 +3098,7 @@ struct SettingsPageV2 {
           fontSize: this.perfOverlayFontSize,
           verticalPadding: this.perfOverlayVerticalPadding,
           backgroundTransparency: this.perfOverlayBgOpacity,
-          isVertical: this.perfOverlayOrientation === '垂直'
+          isVertical: this.perfOverlayOrientation === PerfOverlayOrientationIds.VERTICAL
         })
       }
       .width('100%')
@@ -3774,19 +3826,19 @@ struct SettingsPageV2 {
       customOptions.push({
         title: `${this.customFps} FPS`,
         subtitle: '自定义帧率',
-        value: `自定义:${this.customFps}`
+        value: FpsValues.makeCustom(this.customFps)
       } as PickerOption);
     }
-    if (!remote && this.fps.startsWith('自定义:') &&
-      this.fps !== '自定义:' + this.customFps.toString()) {
+    if (!remote && FpsValues.isCustom(this.fps) &&
+      this.fps !== FpsValues.makeCustom(this.customFps)) {
       customOptions.push({
         title: this.fps.split(':')[1] + ' FPS',
         subtitle: '当前全局自定义帧率',
         value: this.fps
       });
     }
-    if (remote && this.remoteFps.startsWith('自定义:') &&
-      this.remoteFps !== '自定义:' + this.customFps.toString()) {
+    if (remote && FpsValues.isCustom(this.remoteFps) &&
+      this.remoteFps !== FpsValues.makeCustom(this.customFps)) {
       customOptions.push({
         title: `${this.remoteFps.split(':')[1]} FPS`,
         subtitle: '当前远程自定义帧率',
@@ -3865,7 +3917,7 @@ struct SettingsPageV2 {
   private showCustomFpsInput(): void {
     this.textInputTitle = '自定义帧率';
     this.textInputPlaceholder = '输入帧率值 (如: 144)';
-    this.textInputValue = this.customFpsForRemote && this.remoteFps.startsWith('自定义:') ?
+    this.textInputValue = this.customFpsForRemote && FpsValues.isCustom(this.remoteFps) ?
       this.remoteFps.split(':')[1] : this.customFps > 0 ? this.customFps.toString() : '';
     this.textInputCallback = (value: string) => {
       if (value && value.trim()) {
@@ -3895,13 +3947,13 @@ struct SettingsPageV2 {
     
     // 远程帧率保存在独立设置中，避免覆盖全局的自定义选项。
     if (this.customFpsForRemote) {
-      this.remoteFps = `自定义:${fps}`;
+      this.remoteFps = FpsValues.makeCustom(fps);
       this.saveSetting(SettingsKeys.REMOTE_FPS, this.remoteFps);
       this.customFpsForRemote = false;
     } else {
       this.customFps = fps;
       this.saveSetting(SettingsKeys.CUSTOM_FPS, fps);
-      this.fps = `自定义:${fps}`;
+      this.fps = FpsValues.makeCustom(fps);
       this.saveSetting(SettingsKeys.FPS, this.fps);
     }
     
@@ -3934,9 +3986,9 @@ struct SettingsPageV2 {
 
   private showAudioConfigPicker(): void {
     const options: PickerOption[] = [
-      { title: '立体声', subtitle: '双声道', value: '立体声' } as PickerOption,
-      { title: '5.1 环绕', subtitle: '家庭影院', value: '5.1 环绕' } as PickerOption,
-      { title: '7.1 环绕', subtitle: '专业音响', value: '7.1 环绕' } as PickerOption
+      { title: '立体声', subtitle: '双声道', value: AudioConfigIds.STEREO } as PickerOption,
+      { title: '5.1 环绕', subtitle: '家庭影院', value: AudioConfigIds.SURROUND_51 } as PickerOption,
+      { title: '7.1 环绕', subtitle: '专业音响', value: AudioConfigIds.SURROUND_71 } as PickerOption
     ];
     const config: PickerConfig = {
       title: '选择音频配置',
@@ -3975,21 +4027,21 @@ struct SettingsPageV2 {
     const av1Supported = caps?.supportsAV1 ?? false;
     
     const options: PickerOption[] = [
-      { title: '自动', subtitle: '系统自动选择', value: '自动' } as PickerOption,
+      { title: '自动', subtitle: '系统自动选择', value: VideoFormatIds.AUTO } as PickerOption,
       { 
         title: 'H.264', 
         subtitle: h264Supported ? '兼容性最好' : '设备不支持', 
-        value: 'H.264' 
+        value: VideoFormatIds.H264 
       } as PickerOption,
       { 
         title: 'HEVC', 
         subtitle: hevcSupported ? 'H.265，高效压缩' : '设备不支持（可能是模拟器）', 
-        value: 'HEVC' 
+        value: VideoFormatIds.HEVC 
       } as PickerOption,
       { 
         title: 'AV1', 
         subtitle: av1Supported ? '最新编码，高效压缩' : '设备不支持', 
-        value: 'AV1' 
+        value: VideoFormatIds.AV1 
       } as PickerOption
     ];
     
@@ -4009,15 +4061,15 @@ struct SettingsPageV2 {
       onSelect: (option: PickerOption) => {
         const value = option.value as string;
         // 警告用户选择了不支持的编码
-        if ((value === 'HEVC' && !hevcSupported) || 
-            (value === 'AV1' && !av1Supported) ||
-            (value === 'H.264' && !h264Supported)) {
-          this.showToast(`警告: 设备不支持 ${value}，串流可能失败`, 3000);
+        if ((value === VideoFormatIds.HEVC && !hevcSupported) ||
+            (value === VideoFormatIds.AV1 && !av1Supported) ||
+            (value === VideoFormatIds.H264 && !h264Supported)) {
+          this.showToast(`警告: 设备不支持 ${this.getVideoFormatLabel(value)}，串流可能失败`, 3000);
         }
         this.videoFormat = value;
         this.saveSetting(SettingsKeys.VIDEO_FORMAT, value);
         // H.264 不支持 HDR，自动禁用
-        if (value === 'H.264' && this.enableHdr) {
+        if (value === VideoFormatIds.H264 && this.enableHdr) {
           this.enableHdr = false;
           this.saveSetting(SettingsKeys.ENABLE_HDR, false);
           ToastQueue.show({
@@ -4132,18 +4184,29 @@ struct SettingsPageV2 {
   /** 振动模式分段项下方的说明文字，随所选模式变化。 */
   private getVibrationModeSubtitle(): string {
     switch (this.vibrationMode) {
-      case '仅手柄': return '只使用手柄振动';
-      case '仅设备': return '只使用设备振动';
-      case '协同': return '手柄承载高频细节，机身补充低频量感';
-      case '自动':
+      case VibrationModeIds.GAMEPAD_ONLY: return '只使用手柄振动';
+      case VibrationModeIds.DEVICE_ONLY: return '只使用设备振动';
+      case VibrationModeIds.COOP: return '手柄承载高频细节，机身补充低频量感';
+      case VibrationModeIds.AUTO:
       default: return '有手柄用手柄振动，无手柄用设备振动';
+    }
+  }
+
+  /** 视频编码格式 ID 对应的显示文字 */
+  private getVideoFormatLabel(formatId: string): string {
+    switch (formatId) {
+      case VideoFormatIds.H264: return 'H.264';
+      case VideoFormatIds.HEVC: return 'HEVC';
+      case VideoFormatIds.AV1: return 'AV1';
+      case VideoFormatIds.AUTO:
+      default: return '自动';
     }
   }
   private showAudioVibrationSceneModePicker(): void {
     const options: PickerOption[] = [
-      { title: '游戏/电影', subtitle: '持续低频驱动，适合爆炸、枪声、引擎等场景', value: '游戏/电影' } as PickerOption,
-      { title: '音乐/节奏', subtitle: '鼓点节拍检测，按节奏脉冲振动', value: '音乐/节奏' } as PickerOption,
-      { title: '自动', subtitle: '根据音频特征自动切换振动策略', value: '自动' } as PickerOption
+      { title: '游戏/电影', subtitle: '持续低频驱动，适合爆炸、枪声、引擎等场景', value: AudioVibrationSceneIds.GAME_MOVIE } as PickerOption,
+      { title: '音乐/节奏', subtitle: '鼓点节拍检测，按节奏脉冲振动', value: AudioVibrationSceneIds.MUSIC_RHYTHM } as PickerOption,
+      { title: '自动', subtitle: '根据音频特征自动切换振动策略', value: AudioVibrationSceneIds.AUTO } as PickerOption
     ];
     const config: PickerConfig = {
       title: '选择音频振动场景',
@@ -4161,11 +4224,11 @@ struct SettingsPageV2 {
   
   private showScreenCombinationModePicker(): void {
     const options: PickerOption[] = [
-      { title: '主机默认', subtitle: '使用 Sunshine 服务端配置', value: '主机默认' } as PickerOption,
-      { title: '不修改', subtitle: '保持当前屏幕布局不变', value: '不修改' } as PickerOption,
-      { title: '确保开启', subtitle: '确保串流屏幕已点亮', value: '确保开启' } as PickerOption,
-      { title: '设为主屏', subtitle: '将串流屏幕设为主显示器', value: '设为主屏' } as PickerOption,
-      { title: '仅此屏幕', subtitle: '仅使用串流屏幕，关闭其他显示器', value: '仅此屏幕' } as PickerOption
+      { title: '主机默认', subtitle: '使用 Sunshine 服务端配置', value: ScreenCombinationModeIds.HOST_DEFAULT } as PickerOption,
+      { title: '不修改', subtitle: '保持当前屏幕布局不变', value: ScreenCombinationModeIds.NO_OPERATION } as PickerOption,
+      { title: '确保开启', subtitle: '确保串流屏幕已点亮', value: ScreenCombinationModeIds.ENSURE_ACTIVE } as PickerOption,
+      { title: '设为主屏', subtitle: '将串流屏幕设为主显示器', value: ScreenCombinationModeIds.ENSURE_PRIMARY } as PickerOption,
+      { title: '仅此屏幕', subtitle: '仅使用串流屏幕，关闭其他显示器', value: ScreenCombinationModeIds.ENSURE_ONLY_DISPLAY } as PickerOption
     ];
     const config: PickerConfig = {
       title: '选择屏幕组合模式',
@@ -4182,8 +4245,8 @@ struct SettingsPageV2 {
   
   private showPerfOverlayOrientationPicker(): void {
     const options: PickerOption[] = [
-      { title: '水平', value: '水平' } as PickerOption,
-      { title: '垂直', value: '垂直' } as PickerOption
+      { title: '水平', value: PerfOverlayOrientationIds.HORIZONTAL } as PickerOption,
+      { title: '垂直', value: PerfOverlayOrientationIds.VERTICAL } as PickerOption
     ];
     const config: PickerConfig = {
       title: '选择性能覆盖层方向',

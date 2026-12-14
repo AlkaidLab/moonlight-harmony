@@ -696,8 +696,28 @@ export function getActionDisplayName(action: KeyAction): string {
 
 /** 预设按键分类 */
 export interface KeyPresetCategory {
+  /** 稳定标识，用于代码里的分类判断与查表；不随界面语言变化 */
+  id: string;
+  /** 界面显示名称 */
   name: string;
   presets: KeyPreset[];
+}
+
+/** 分类 id 常量，避免在业务代码里散落字面量 */
+export class KeyPresetCategoryIds {
+  static readonly COMMON: string = 'common';
+  static readonly FUNCTION: string = 'function';
+  static readonly MOUSE: string = 'mouse';
+  static readonly GAMEPAD: string = 'gamepad';
+  static readonly DPAD: string = 'dpad';
+  static readonly LETTERS: string = 'letters';
+  static readonly NUMBERS: string = 'numbers';
+  static readonly SYMBOLS: string = 'symbols';
+  static readonly SPECIAL: string = 'special';
+  static readonly SHORTCUT: string = 'shortcut';
+  static readonly KEY_GROUP: string = 'key_group';
+  static readonly KEY_MENU: string = 'key_menu';
+  static readonly DIGITAL_STICK: string = 'digital_stick';
 }
 
 export interface KeyPreset {
@@ -708,6 +728,7 @@ export interface KeyPreset {
 /** 所有预设分类 */
 export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
   {
+    id: 'common',
     name: '常用键',
     presets: [
       { label: 'ESC', action: { type: 'keyboard', vk: 0x1B } },
@@ -730,6 +751,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'function',
     name: '功能键',
     presets: [
       { label: 'F1', action: { type: 'keyboard', vk: 0x70 } },
@@ -747,6 +769,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'mouse',
     name: '鼠标',
     presets: [
       { label: '左键', action: { type: 'mouse', button: 1 } },
@@ -758,6 +781,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'gamepad',
     name: '手柄',
     presets: [
       { label: 'A', action: { type: 'gamepadButton', mask: GamepadButton.A } },
@@ -803,6 +827,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'dpad',
     name: '方向键',
     presets: [
       { label: '↑', action: { type: 'keyboard', vk: 0x26 } },
@@ -812,14 +837,17 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'letters',
     name: '字母',
     presets: buildLetterPresets(),
   },
   {
+    id: 'numbers',
     name: '数字',
     presets: buildNumberPresets(),
   },
   {
+    id: 'symbols',
     name: '符号',
     presets: [
       { label: '`', action: { type: 'keyboard', vk: 0xC0 } },
@@ -836,6 +864,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'special',
     name: '特殊功能',
     presets: [
       { label: '键盘', action: { type: 'special', id: 'toggleKeyboard' } as SpecialAction },
@@ -848,6 +877,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'shortcut',
     name: '快捷键',
     presets: [
       { label: 'Alt+Tab', action: { type: 'shortcut', keys: [0x12, 0x09], keySequence: undefined } as ShortcutAction },
@@ -865,10 +895,12 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
+    id: 'key_group',
     name: '按键组',
     presets: buildWheelPadPresets(),
   },
   {
+    id: 'key_menu',
     name: '快捷菜单',
     presets: [{
       label: '快捷菜单',
@@ -885,6 +917,7 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     }],
   },
   {
+    id: 'digital_stick',
     name: '数字摇杆',
     presets: buildDigitalStickPresets(),
   },
@@ -1012,4 +1045,14 @@ function buildDigitalStickPresets(): KeyPreset[] {
     },
   ];
   return list;
+}
+
+/** 按 id 查找预设分类 */
+export function findKeyPresetCategory(id: string): KeyPresetCategory | undefined {
+  for (let i = 0; i < KEY_PRESET_CATEGORIES.length; i++) {
+    if (KEY_PRESET_CATEGORIES[i].id === id) {
+      return KEY_PRESET_CATEGORIES[i];
+    }
+  }
+  return undefined;
 }

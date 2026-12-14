@@ -33,6 +33,7 @@ import { SettingsKeys } from '../../service/SettingsService';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { DeviceSensorService } from '../../service/input/DeviceSensorService';
 import { ToastQueue } from '../../utils/ToastQueue';
+import { AudioVibrationSceneIds } from '../../model/SettingValueIds';
 import { TOUCH_MODE_MENU_OPTIONS } from '../TouchModeMenuOptions';
 import {
   StreamMenuColors,
@@ -189,7 +190,7 @@ export struct GameMenuDialog {
   // 音频振动会话设置
   @State private audioVibrationEnabled: boolean = false;
   @State private audioVibrationStrength: number = 60;
-  @State private audioVibrationSceneMode: string = '游戏/电影';
+  @State private audioVibrationSceneMode: string = AudioVibrationSceneIds.GAME_MOVIE;
 
   // 体感助手状态
   @State private gyroEnabled: boolean = false;
@@ -265,9 +266,9 @@ export struct GameMenuDialog {
         10, Math.min(100, streamConfig.audioVibrationStrength));
       // ABI v1 的 AUTO 当前按 GAME 处理，菜单只展示两个实际不同的场景。
       this.audioVibrationSceneMode =
-        streamConfig.audioVibrationSceneMode === '音乐/节奏'
-          ? '音乐/节奏'
-          : '游戏/电影';
+        streamConfig.audioVibrationSceneMode === AudioVibrationSceneIds.MUSIC_RHYTHM
+          ? AudioVibrationSceneIds.MUSIC_RHYTHM
+          : AudioVibrationSceneIds.GAME_MOVIE;
     }
     this.controllerOpacityLocal = this.controllerOpacity;
     this.controllerScaleLocal = this.controllerScale;
@@ -1557,8 +1558,8 @@ export struct GameMenuDialog {
             .width('100%')
             .padding({ bottom: 6 })
           Row({ space: 8 }) {
-            this.AudioVibrationSceneButton('游戏', '游戏/电影')
-            this.AudioVibrationSceneButton('音乐', '音乐/节奏')
+            this.AudioVibrationSceneButton('游戏', AudioVibrationSceneIds.GAME_MOVIE)
+            this.AudioVibrationSceneButton('音乐', AudioVibrationSceneIds.MUSIC_RHYTHM)
           }
           .width('100%')
         }

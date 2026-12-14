@@ -26,6 +26,7 @@ import {
 } from '../service/streaming/MoonBridge';
 import { common } from '@kit.AbilityKit';
 import { inputDevice } from '@kit.InputKit';
+import { GridPositionIds, PerfOverlayOrientationIds } from '../model/SettingValueIds';
 import { Logger } from '../common/Logger';
 
 /**
@@ -88,7 +89,7 @@ export class DisplayInfo {
   xComponentWidth: Length = '100%';
   xComponentHeight: Length = '100%';
   stretchVideo: boolean = false;
-  screenPosition: string = '居中';
+  screenPosition: string = GridPositionIds.CENTER;
   screenOffsetX: number = 0;
   screenOffsetY: number = 0;
 }
@@ -260,7 +261,7 @@ export class StreamViewModel {
     this.displayInfo.screenOffsetY = this.displaySettings.screenOffsetY;
     
     // 配置覆盖层
-    this.overlayState.config.isVertical = this.displaySettings.perfOverlayOrientation === '垂直';
+    this.overlayState.config.isVertical = this.displaySettings.perfOverlayOrientation === PerfOverlayOrientationIds.VERTICAL;
     this.overlayState.config.isLocked = this.displaySettings.perfOverlayLocked || false;
     
     // 加载启用的项目
@@ -630,23 +631,23 @@ export class StreamViewModel {
    */
   private parseOverlayPosition(positionStr: string): SnapPosition {
     switch (positionStr) {
-      case '顶部':
+      case GridPositionIds.TOP:
         return SnapPosition.TOP_CENTER;
-      case '底部':
+      case GridPositionIds.BOTTOM:
         return SnapPosition.BOTTOM_CENTER;
-      case '左上角':
+      case GridPositionIds.TOP_LEFT:
         return SnapPosition.TOP_LEFT;
-      case '右上角':
+      case GridPositionIds.TOP_RIGHT:
         return SnapPosition.TOP_RIGHT;
-      case '左下角':
+      case GridPositionIds.BOTTOM_LEFT:
         return SnapPosition.BOTTOM_LEFT;
-      case '右下角':
+      case GridPositionIds.BOTTOM_RIGHT:
         return SnapPosition.BOTTOM_RIGHT;
-      case '左侧':
+      case GridPositionIds.CENTER_LEFT:
         return SnapPosition.CENTER_LEFT;
-      case '居中':
+      case GridPositionIds.CENTER:
         return SnapPosition.CENTER;
-      case '右侧':
+      case GridPositionIds.CENTER_RIGHT:
         return SnapPosition.CENTER_RIGHT;
       default:
         return SnapPosition.TOP_RIGHT;

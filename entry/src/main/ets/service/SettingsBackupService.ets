@@ -31,6 +31,7 @@ import { NvHttp } from './streaming/NvHttp';
 import { ComputerManager } from './ComputerManager';
 import { SettingsKeys } from './SettingsService';
 import { ToastQueue } from '../utils/ToastQueue';
+import { SettingsMigration } from './SettingsMigration';
 import { StringUtil } from '../utils/StringUtil';
 import { Logger } from '../common/Logger';
 
@@ -271,6 +272,10 @@ export class SettingsBackupService {
           }
         }
       }
+
+      // 老版本导出的备份里枚举类设置仍是中文值，且上面的 clear() 会让
+      // schema 版本号退回备份记录的值，这里重跑一次迁移把它们改写为 ID。
+      await SettingsMigration.runAfterImport();
 
       Logger.info('SettingsBackupService', `${TAG} 已导入 ${count} 项设置`);
       return count;

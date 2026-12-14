@@ -13,6 +13,7 @@ import { window, display } from '@kit.ArkUI';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { AppStateService } from '../service/AppStateService';
 import { UiSettings } from '../service/SettingsService';
+import { SettingsMigration } from '../service/SettingsMigration';
 import { RcpSessionPool } from '../utils/RcpSessionPool';
 import { NetworkErrorClassifierSelfCheck } from '../utils/NetworkErrorClassifierSelfCheck';
 import { UI } from '../common/UI';
@@ -31,6 +32,12 @@ export default class EntryAbility extends UIAbility {
 
     // 初始化 PreferencesUtil
     PreferencesUtil.init(this.context);
+
+    // 迁移历史设置值（中文显示文字 -> ASCII ID），必须尽早执行。
+    // 读取路径本身也会做归一化，因此这里无需阻塞启动等待其完成。
+    SettingsMigration.run().catch((e: Error) => {
+      Logger.error(TAG, 'SettingsMigration failed:', e);
+    });
 
     // 预加载 UI 偏好到 AppStorage（供 @StorageLink('smallIconMode') 使用）
     UiSettings.init();
