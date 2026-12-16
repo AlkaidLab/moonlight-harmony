@@ -7,6 +7,7 @@
 #include <array>
 #include <cstring>
 #include <iostream>
+#include <mutex>
 #include <stdexcept>
 
 namespace {
@@ -104,10 +105,53 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
     };
     return ddk;
 }
+// Counters for failingClaimDdk: the stub lambdas must stay captureless to
+// convert to the plain C function pointers in DdkApi.
+int g_failingClaimAttempts = 0;
+int g_failingClaimReleases = 0;
+int g_failingClaimRc = 0;
+
+// Mock DDK whose ClaimInterface succeeds for the first interface (0) and
+// always fails with rc afterwards, so the test exercises the partial-failure
+// rollback path in ServeImport.
+std::shared_ptr<usbip::DdkApi> failingClaimDdk(int rc) {
+    g_failingClaimAttempts = 0;
+    g_failingClaimReleases = 0;
+    g_failingClaimRc = rc;
+    auto ddk = mockDdk();
+    ddk->ClaimInterface = [](uint64_t, uint8_t iface, uint64_t *h) -> int32_t {
+        ++g_failingClaimAttempts;
+        *h = 100 + iface;
+        return iface == 0 ? 0 : g_failingClaimRc;
+    };
+    ddk->ReleaseInterface = [](uint64_t) -> int32_t {
+        ++g_failingClaimReleases;
+        return 0;
+    };
+    return ddk;
+}
 struct Fixture {
-    usbip::Server server{mockDdk()};
+    // Attach events arrive on the accept thread; the mutex keeps the test's
+    // cross-thread reads race-free instead of merely lucky.
+    std::mutex attachMutex;
+    int attachEvents = 0;
+    bool attachOk = false;
+    std::string attachDetail;
+    int claimAttempts = 0;
+    int releaseCalls = 0;
+    usbip::Server server;
     int fd = -1;
-    Fixture() {
+
+    explicit Fixture(int claimFailureRc = 0)
+        : server{claimFailureRc ? failingClaimDdk(claimFailureRc) : mockDdk()} {
+        // The header contract requires the listener before Start(): the
+        // accept thread reads it without a lock.
+        server.SetAttachListener([this](const std::string &, bool ok, const std::string &detail) {
+            std::lock_guard<std::mutex> lock(attachMutex);
+            ++attachEvents;
+            attachOk = ok;
+            attachDetail = detail;
+        });
         std::string error;
         const int port = server.Start(&error);
         require(port > 0, "server start failed");
@@ -127,11 +171,45 @@ struct Fixture {
         request[0] = 1; request[1] = 0x11; request[2] = 0x80; request[3] = 3;
         std::memcpy(request.data() + 8, "1-2", 3);
         sendBytes(fd, request.data(), request.size());
-        std::array<uint8_t, 320> reply{};
-        recvBytes(fd, reply.data(), reply.size());
-        require(read32(reply.data() + 4) == 0, "import failed");
+        std::array<uint8_t, 8> header{};
+        recvBytes(fd, header.data(), header.size());
+        const uint32_t status = read32(header.data() + 4);
+        if (claimFailureRc) {
+            // The listener fires on the accept thread before the ST_NA reply
+            // is written, so it is already observable once the reply arrives.
+            require(status == 1, "expected ST_NA after claim failure");
+            int events;
+            bool ok;
+            std::string detail;
+            {
+                std::lock_guard<std::mutex> lock(attachMutex);
+                events = attachEvents;
+                ok = attachOk;
+                detail = attachDetail;
+            }
+            require(events == 1 && !ok, "attach failure not reported");
+            require(detail.find("ClaimInterface") != std::string::npos, "missing claim detail");
+            claimAttempts = g_failingClaimAttempts;
+            releaseCalls = g_failingClaimReleases;
+            return;
+        }
+        require(status == 0, "import failed");
+        std::array<uint8_t, 312> entry{};
+        recvBytes(fd, entry.data(), entry.size());
     }
     ~Fixture() { if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); } server.Stop(); }
+    // The success event is emitted after the ST_OK reply, so it may land on
+    // the accept thread shortly after the client sees the reply.
+    bool waitAttach() {
+        for (int i = 0; i < 200; ++i) {
+            {
+                std::lock_guard<std::mutex> lock(attachMutex);
+                if (attachEvents > 0) return true;
+            }
+            usleep(5000);
+        }
+        return false;
+    }
     void sendSubmit(uint32_t seqnum, uint32_t direction, uint32_t ep, uint32_t length,
                     std::array<uint8_t, 8> setup = {}) {
         std::array<uint8_t, 48> pdu{};
@@ -165,11 +243,31 @@ struct Fixture {
 };
 } // namespace
 int main() {
+    std::cout << std::unitbuf; // flush every PASS/FAIL so a late crash still shows progress
     int failures = 0;
     const auto test = [&](const char *name, auto run) {
         try { Fixture f; run(f); std::cout << "PASS " << name << '\n'; }
         catch (const std::exception &e) { ++failures; std::cout << "FAIL " << name << ": " << e.what() << '\n'; }
     };
+    const auto testClaimFailure = [&](const char *name, int rc, auto run) {
+        try { Fixture f{rc}; run(f); std::cout << "PASS " << name << '\n'; }
+        catch (const std::exception &e) { ++failures; std::cout << "FAIL " << name << ": " << e.what() << '\n'; }
+    };
+    test("successful import reports attach", [](Fixture &f) {
+        require(f.waitAttach() && f.attachOk, "attach success not reported");
+        require(f.attachDetail.empty(), "unexpected attach detail");
+    });
+    testClaimFailure("claim failure answers ST_NA, reports attach error, releases earlier handles", 27400002,
+                     [](Fixture &f) {
+                         // Interface 0 claims, interface 3 fails: 1 successful
+                         // claim + 1 try + 3 retries, and the handle claimed
+                         // before the failure must be rolled back.
+                         if (f.claimAttempts != 5) {
+                             throw std::runtime_error("expected 5 claim attempts (1 ok + 1 try + 3 retries), got " +
+                                                      std::to_string(f.claimAttempts));
+                         }
+                         require(f.releaseCalls == 1, "the claimed interface was not released");
+                     });
     test("GET_DESCRIPTOR 18-byte little-endian setup", [](Fixture &f) {
         const auto data = f.submit(1, 0, 18, {0x80,6,0,1,0,0,18,0});
         require(data.size() == 18 && data[0] == 18 && data[1] == 1 && data[8] == 0x4c,

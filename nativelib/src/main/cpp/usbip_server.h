@@ -139,6 +139,14 @@ public:
     // The tunnel binds its local socket first and authorizes itself here.
     void AuthorizePort(uint16_t port) noexcept;
 
+    // Observer for OP_REQ_IMPORT outcomes, invoked on the accept thread:
+    // ok=true right after the ST_OK reply is written (the host now owns the
+    // device), ok=false when interfaces could not be claimed and ST_NA was
+    // returned; detail carries the claim error. Must be set before Start():
+    // the accept thread reads it without a lock.
+    using AttachListener = std::function<void(const std::string &busId, bool ok, const std::string &detail)>;
+    void SetAttachListener(AttachListener listener) { attachListener_ = std::move(listener); }
+
 private:
     void AcceptLoop();
     void HandleConnection(int clientFd);
@@ -148,6 +156,7 @@ private:
                      const std::vector<uint64_t> &handles);
 
     std::shared_ptr<DdkApi> ddk_;
+    AttachListener attachListener_;
     int listenFd_ = -1;
     int boundPort_ = 0;
     std::atomic<bool> running_{false};

@@ -43,7 +43,10 @@ constexpr size_t kIoBufferSize = 64 * 1024;
 bool WriteAllPlain(int fd, const uint8_t *data, size_t len) {
     size_t off = 0;
     while (off < len) {
-        const ssize_t n = ::write(fd, data + off, len - off);
+        // MSG_NOSIGNAL mirrors usbip_server's writeAll: a vanished peer must
+        // fail the write, not SIGPIPE the app (SSL_write cannot take flags;
+        // it relies on Platform's process-wide SIGPIPE ignore).
+        const ssize_t n = ::send(fd, data + off, len - off, MSG_NOSIGNAL);
         if (n <= 0) return false;
         off += static_cast<size_t>(n);
     }

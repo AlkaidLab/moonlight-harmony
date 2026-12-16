@@ -9,7 +9,7 @@ function device(address, productName, ifaceClass) {
   };
 }
 
-function fixture(autoEnabled) {
+function fixture(autoEnabled, extraBindings = {}) {
   const disk = device(2, 'U 盘', 8);
   const pad = device(3, '手柄', 3);
   const devices = [disk, pad];
@@ -37,13 +37,36 @@ function fixture(autoEnabled) {
         getInstance: () => driver, identifyKnownGamepad: d => d === pad ? '手柄' : null
       },
       ToastQueue: { show: toast => messages.push(toast.message) },
-      Logger: { info() {}, warn() {}, error() {} }
+      Logger: { info() {}, warn() {}, error() {} },
+      ...extraBindings
     }, ['UsbForwardingService']);
   const service = UsbForwardingService.getInstance();
   const begin = () => service.beginStreamForwarding({}, 'host', {
     getUsbForwardingCapability: async () => ({ available: false })
   }, {});
-  return { service, devices, disk, busy, added, begin, messages, usbManager };
+  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp };
+}
+
+// Full-path fixture: capability/certificates succeed, startTunnel captured.
+// emit(state, message) drives the native tunnel/attach state machine.
+function tunnelFixture(autoEnabled) {
+  const f = fixture(autoEnabled, {
+    fileIo: {
+      OpenMode: { READ_ONLY: 1 },
+      accessSync: () => true, open: async () => ({ fd: 7 }),
+      stat: async () => ({ size: 8 }), read: async () => {}, close: async () => {}
+    },
+    StringUtil: { uint8ArrayToString: () => 'CERT-PEM' },
+    CryptoUtil: { base64ToPem: () => '-----BEGIN CERTIFICATE-----' }
+  });
+  const tunnelConfigs = [];
+  let onState = null;
+  f.usbIp.startTunnel = (config, cb) => { tunnelConfigs.push(config); onState = cb; return { code: 0 }; };
+  const beginTunnel = () => f.service.beginStreamForwarding(
+    { serverCert: 'ZVJU' }, 'host',
+    { getUsbForwardingCapability: async () => ({ available: true, port: 3240, token: 't' }) },
+    { filesDir: '/data' });
+  return { ...f, tunnelConfigs, beginTunnel, emit: (state, message) => onState(state, message) };
 }
 
 test('automatic forwarding skips storage and keeps the first available gamepad', async () => {
@@ -92,6 +115,41 @@ test('ending the stream invalidates pending USB permission and menu actions', as
   assert.equal(f.service.getStatus().phase, 'idle');
   assert.equal(f.added.length, 0);
   assert.match(f.messages.at(-1), /串流会话/);
+});
+
+test('tunnel ready stays in starting; only attached reports success', async () => {
+  const f = tunnelFixture(true);
+  await f.beginTunnel();
+  assert.equal(f.service.getStatus().phase, 'starting');
+  assert.deepEqual(f.messages, []);
+  f.emit('ready', '');
+  // 隧道字节流就绪不代表主机已完成 USB/IP 挂载：不提示成功，菜单留在连接中
+  assert.equal(f.service.getStatus().phase, 'starting');
+  assert.deepEqual(f.messages, []);
+  f.emit('attached', '');
+  assert.equal(f.service.getStatus().phase, 'ready');
+  assert.deepEqual(f.messages, ['手柄 已直通主机']);
+  f.emit('closed', '');
+  assert.equal(f.service.getStatus().phase, 'idle');
+});
+
+test('import failure surfaces the host message and releases to the local driver', async () => {
+  const f = tunnelFixture(true);
+  await f.beginTunnel();
+  const closedPipes = [];
+  f.usbManager.closePipe = pipe => closedPipes.push(pipe);
+  const refreshed = [];
+  f.driver.refreshDevices = () => refreshed.push(1);
+  f.emit('ready', '');
+  f.emit('error', '主机端挂载 USB 设备失败（ClaimInterface(0) rc=27400002）');
+  assert.equal(f.service.getStatus().phase, 'error');
+  assert.match(f.messages.at(-1), /挂载 USB 设备失败/);
+  assert.equal(refreshed.length, 1);
+  assert.equal(closedPipes.length, 1);
+  // 随后的 closed 因 generation 失配被忽略：不重复回收、不再提示
+  f.emit('closed', '');
+  assert.equal(f.service.getStatus().phase, 'error');
+  assert.equal(f.messages.length, 1);
 });
 
 test('delayed HID rebind waits until USB forwarding releases the device', () => {

@@ -75,6 +75,48 @@ void tunnelEventOnJs(napi_env env, napi_value jsCallback, void * /*context*/, vo
     delete event;
 }
 
+TunnelState tunnelStateFromName(const char *state) {
+    if (strcmp(state, "connecting") == 0) return TunnelState::kConnecting;
+    if (strcmp(state, "ready") == 0 || strcmp(state, "attached") == 0) return TunnelState::kReady;
+    if (strcmp(state, "closed") == 0) return TunnelState::kClosed;
+    return TunnelState::kError;
+}
+
+// Updates the pollable snapshot and forwards a state event to JS through the
+// threadsafe function. Both the tunnel thread and the server accept thread
+// report through here while holding g_stateMutex, and StopTunnel/StopServer
+// release the function under the same lock, so an event can never call a
+// function that is being (or has been) released.
+void emitTunnelEvent(const char *state, const std::string &message) {
+    std::lock_guard<std::mutex> stateLock(g_stateMutex);
+    g_tunnelState = tunnelStateFromName(state);
+    g_tunnelMessage = message;
+    if (g_tunnelTsfn == nullptr) return;
+    auto *event = new (std::nothrow) TunnelEvent{};
+    if (event == nullptr) return;
+    strncpy(event->state, state, sizeof(event->state) - 1);
+    event->message = static_cast<char *>(malloc(message.size() + 1));
+    if (event->message != nullptr) {
+        memcpy(event->message, message.c_str(), message.size() + 1);
+    }
+    // On queue-full/closing the call fails and ownership of the data
+    // stays with us.
+    if (napi_call_threadsafe_function(g_tunnelTsfn, event, napi_tsfn_nonblocking) != napi_ok) {
+        if (event->message) free(event->message);
+        delete event;
+    }
+}
+
+// Releases the threadsafe function under g_stateMutex, serialized against
+// emitTunnelEvent so a concurrent event can never call a released function.
+void releaseTunnelTsfn() {
+    std::lock_guard<std::mutex> stateLock(g_stateMutex);
+    if (g_tunnelTsfn != nullptr) {
+        napi_release_threadsafe_function(g_tunnelTsfn, napi_tsfn_release);
+        g_tunnelTsfn = nullptr;
+    }
+}
+
 void setFieldInt(napi_env env, napi_value obj, const char *name, int64_t v) {
     napi_value val;
     napi_create_int64(env, v, &val);
@@ -122,6 +164,17 @@ napi_value StartServer(napi_env env, napi_callback_info info) {
         }
     }
     g_server = std::make_unique<Server>(g_ddk);
+    g_server->SetAttachListener([](const std::string &busId, bool ok, const std::string &detail) {
+        // Runs on the server accept thread. The tunnel only reports wire
+        // states; the import outcome reaches JS through the same callback so
+        // the UI can tell "tunnel up" from "device mounted on the host".
+        (void)busId;
+        if (ok) {
+            emitTunnelEvent("attached", "");
+        } else {
+            emitTunnelEvent("error", "主机端挂载 USB 设备失败（" + detail + "）");
+        }
+    });
     std::string error;
     const int port = g_server->Start(&error);
     if (port < 0) {
@@ -144,18 +197,19 @@ napi_value StopServer(napi_env env, napi_callback_info info) {
         g_tunnel->Stop();
         g_tunnel.reset();
     }
-    if (g_tunnelTsfn != nullptr) {
-        napi_release_threadsafe_function(g_tunnelTsfn, napi_tsfn_release);
-        g_tunnelTsfn = nullptr;
+    // Join the accept thread before releasing the tsfn and resetting the
+    // snapshot: a ClaimInterface retry (~300 ms) can still be sleeping in
+    // ServeImport, and its late attach event must neither call a released
+    // function nor re-dirty the just-cleared snapshot.
+    if (g_server) {
+        g_server->Stop();
+        g_server.reset();
     }
+    releaseTunnelTsfn();
     {
         std::lock_guard<std::mutex> stateLock(g_stateMutex);
         g_tunnelState = TunnelState::kIdle;
         g_tunnelMessage.clear();
-    }
-    if (g_server) {
-        g_server->Stop();
-        g_server.reset();
     }
     setFieldInt(env, result, "code", 0);
     return result;
@@ -285,18 +339,21 @@ napi_value StartTunnel(napi_env env, napi_callback_info info) {
     }
 
     // JS state callback (threadsafe; the tunnel reports from its own thread).
-    if (g_tunnelTsfn != nullptr) {
-        napi_release_threadsafe_function(g_tunnelTsfn, napi_tsfn_release);
-        g_tunnelTsfn = nullptr;
-    }
+    releaseTunnelTsfn();
     napi_value resName;
     napi_create_string_utf8(env, "UsbIpTunnelState", NAPI_AUTO_LENGTH, &resName);
+    napi_threadsafe_function tsfn = nullptr;
     if (napi_create_threadsafe_function(env, args[1], nullptr, resName, 16, 1,
                                         nullptr, nullptr, nullptr,
-                                        tunnelEventOnJs, &g_tunnelTsfn) != napi_ok) {
-        g_tunnelTsfn = nullptr;
+                                        tunnelEventOnJs, &tsfn) != napi_ok) {
         setFieldStr(env, result, "error", "failed to create state callback");
         return result;
+    }
+    // Publish under g_stateMutex so accept-thread emits read it under the
+    // same lock (see emitTunnelEvent).
+    {
+        std::lock_guard<std::mutex> stateLock(g_stateMutex);
+        g_tunnelTsfn = tsfn;
     }
 
     Server *server = g_server.get();
@@ -311,30 +368,7 @@ napi_value StartTunnel(napi_env env, napi_callback_info info) {
     g_tunnel->Start([](const char *state, const char *message) {
         // Runs on the tunnel thread: update the pollable snapshot and
         // forward to JS.
-        std::string messageCopy = message ? message : "";
-        {
-            std::lock_guard<std::mutex> stateLock(g_stateMutex);
-            if (strcmp(state, "connecting") == 0) g_tunnelState = TunnelState::kConnecting;
-            else if (strcmp(state, "ready") == 0) g_tunnelState = TunnelState::kReady;
-            else if (strcmp(state, "closed") == 0) g_tunnelState = TunnelState::kClosed;
-            else g_tunnelState = TunnelState::kError;
-            g_tunnelMessage = messageCopy;
-        }
-
-        auto *event = new (std::nothrow) TunnelEvent{};
-        if (event == nullptr) return;
-        strncpy(event->state, state, sizeof(event->state) - 1);
-        event->message = static_cast<char *>(malloc(messageCopy.size() + 1));
-        if (event->message != nullptr) {
-            memcpy(event->message, messageCopy.c_str(), messageCopy.size() + 1);
-        }
-        // On queue-full/closing the call fails and ownership of the data
-        // stays with us.
-        if (g_tunnelTsfn == nullptr ||
-            napi_call_threadsafe_function(g_tunnelTsfn, event, napi_tsfn_nonblocking) != napi_ok) {
-            if (event->message) free(event->message);
-            delete event;
-        }
+        emitTunnelEvent(state, message ? message : "");
     });
 
     setFieldInt(env, result, "code", 0);
@@ -349,10 +383,7 @@ napi_value StopTunnel(napi_env env, napi_callback_info info) {
         g_tunnel->Stop(); // joins the tunnel thread, which may report state
         g_tunnel.reset();
     }
-    if (g_tunnelTsfn != nullptr) {
-        napi_release_threadsafe_function(g_tunnelTsfn, napi_tsfn_release);
-        g_tunnelTsfn = nullptr;
-    }
+    releaseTunnelTsfn();
     {
         std::lock_guard<std::mutex> stateLock(g_stateMutex);
         g_tunnelState = TunnelState::kIdle;

@@ -25,6 +25,11 @@ Coverage:
 - Interrupt IN endpoint number 4 converted to address 0x84 and routed to its
   owning interface (which differs from the first interface).
 - Interrupt OUT endpoint 3 retained as address 0x03.
+- A successful import fires the attach listener (ok=true); a failing
+  ClaimInterface fires it (ok=false, with the claim error) before the ST_NA
+  reply is written, answers the host with ST_NA, stops after 1 try + 3
+  retries (100 ms apart) for the failing interface, and releases the handles
+  of interfaces claimed before the failure.
 
 Before the fix, the first three cases fail with USB/IP statuses -75, -5, -5.
 After the fix all four pass. This validates protocol handling, not real DDK

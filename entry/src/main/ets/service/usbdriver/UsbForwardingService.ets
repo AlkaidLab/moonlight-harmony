@@ -42,9 +42,9 @@ import { Logger } from '../../common/Logger';
  * phase:
  *   disabled  设置开关未启用
  *   no-device 开关已启用但没有可转发的 OTG 手柄
- *   starting  设备已选定，隧道建立中
- *   ready     隧道已建立，主机端设备已挂载
- *   error     失败（message 携带原因）
+ *   starting  设备已选定，隧道建立中；隧道就绪但主机尚未完成 USB/IP 挂载时也停留在此
+ *   ready     主机端设备已挂载（收到 attached 回调），此时才提示"已直通主机"
+ *   error     失败（message 携带原因，含主机端挂载失败）
  *   idle      停止/未转发状态
  */
 export interface UsbForwardingStatus {
@@ -158,7 +158,7 @@ export class UsbForwardingService {
     return this.lastMessage;
   }
 
-  /** 隧道当前状态（idle/connecting/ready/closed/error） */
+  /** 隧道轮询状态（idle/connecting/ready/closed/error；attached 事件在快照中折叠为 ready，仅经状态回调透传） */
   getTunnelState(): string {
     if (!usbIp || !this.active) {
       return 'idle';
@@ -403,16 +403,24 @@ export class UsbForwardingService {
     if (gen !== this.generation) {
       return;
     }
-    if (state === 'ready') {
+    if (state === 'attached') {
+      // OP_REQ_IMPORT 成功、主机端真正挂载后（native 回 ST_OK 时）才提示成功。
       this.lastMessage = '';
       this.phase = 'ready';
-      Logger.info('UsbForwardingService', `${TAG} USB 直通已建立，主机端设备已挂载`);
+      Logger.info('UsbForwardingService', `${TAG} USB 直通已建立，主机端已挂载 ${this.deviceName}`);
       ToastQueue.show({ message: `${this.deviceName} 已直通主机`, duration: 2500 });
+    } else if (state === 'ready') {
+      // 隧道字节流就绪 ≠ 主机已挂载；停留在 starting，等待 attached/error
+      this.lastMessage = '';
+      this.phase = 'starting';
+      Logger.info('UsbForwardingService', `${TAG} USB 直通隧道已建立，等待主机挂载设备`);
     } else if (state === 'error') {
+      // 含主机端挂载失败（claim 失败，native 回 ST_NA 后上报）
       this.failForwarding(gen, message || 'USB 隧道中断', true);
     } else if (state === 'closed') {
       this.generation++;
-      // 主机主动结束（游戏退出/设备移除）：静默回收，允许本地驱动接管
+      // 主机主动结束（游戏退出/设备移除）：静默回收，允许本地驱动接管。
+      // 挂载失败会先收到 error（可见提示）并递增 generation，随后的 closed 会被忽略。
       this.teardown(true);
       this.phase = 'idle';
     }

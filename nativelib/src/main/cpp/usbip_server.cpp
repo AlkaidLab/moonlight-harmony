@@ -136,7 +136,10 @@ void storeI32(uint8_t *p, int off, int32_t v) {
 bool writeAll(int fd, const uint8_t *data, size_t len) {
     size_t off = 0;
     while (off < len) {
-        const ssize_t n = ::write(fd, data + off, len - off);
+        // MSG_NOSIGNAL: the tunnel peer can vanish mid-write (host exit,
+        // claim-failure teardown); a dead socket must fail this write, not
+        // raise SIGPIPE and take the whole app process down.
+        const ssize_t n = ::send(fd, data + off, len - off, MSG_NOSIGNAL);
         if (n <= 0) return false;
         off += static_cast<size_t>(n);
     }
@@ -594,6 +597,11 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
         if (rc != 0) {
             LOGE("[%{public}s] ClaimInterface(%{public}u) failed: %{public}d", LOG_TAG,
                  iface.number, rc);
+            if (attachListener_) {
+                attachListener_(device.busId, false,
+                                "ClaimInterface(" + std::to_string(iface.number) + ") rc=" +
+                                    std::to_string(rc));
+            }
             for (uint64_t h : handles) {
                 if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
             }
@@ -608,6 +616,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
     }
     if (handles.empty()) {
         // Descriptor-less device: nothing the host can drive.
+        if (attachListener_) attachListener_(device.busId, false, "no claimable interfaces");
         std::vector<uint8_t> reply;
         appendU16(reply, kVersion);
         appendU16(reply, kOpRepImport);
@@ -630,6 +639,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
     }
     LOGI("[%{public}s] %{public}s imported (%{public}zu interfaces)", LOG_TAG,
          device.busId.c_str(), handles.size());
+    if (attachListener_) attachListener_(device.busId, true, "");
 
     PumpUrbLoop(clientFd, device, handles);
 
