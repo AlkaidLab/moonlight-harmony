@@ -1483,17 +1483,17 @@ void VideoDecoder::UpdateReceivedStats(int size, int frameNumber, uint16_t hostP
 }
 
 VideoDecoderStats VideoDecoder::GetStats() const {
-    const int64_t currentTimeMs = GetSteadyTimeMs();
     VideoDecoderStats snapshot;
     {
         std::lock_guard<std::mutex> lock(statsMutex_);
         snapshot = stats_;
-        snapshot.currentFps = receivedFrameRate_.GetRate(currentTimeMs);
-        codecOutputFrameRate_.Record(
-            currentTimeMs, codecOutputFrames_.load(std::memory_order_relaxed));
+        snapshot.currentFps = receivedFrameRate_.GetRate(GetSteadyTimeMs());
+    }
+    int64_t currentTimeMs = 0;
+    {
+        std::lock_guard<std::mutex> lock(outputRateMutex_);
+        currentTimeMs = GetSteadyTimeMs();
         snapshot.codecOutputFps = codecOutputFrameRate_.GetRate(currentTimeMs);
-        renderedFrameRate_.Record(
-            currentTimeMs, decodedFrames_.load(std::memory_order_relaxed));
         snapshot.renderedFps = renderedFrameRate_.GetRate(currentTimeMs);
     }
 
@@ -1775,8 +1775,15 @@ void VideoDecoder::UpdateDecodedStats(int64_t enqueueTimeMs, uint32_t flags,
                                       int64_t currentTimeMs, bool presented) {
     const uint64_t outputFrames =
         codecOutputFrames_.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (presented) {
-        decodedFrames_.fetch_add(1, std::memory_order_relaxed);
+    const uint64_t renderedFrames = presented
+        ? (decodedFrames_.fetch_add(1, std::memory_order_relaxed) + 1)
+        : 0;
+    {
+        std::lock_guard<std::mutex> lock(outputRateMutex_);
+        codecOutputFrameRate_.Record(currentTimeMs, outputFrames);
+        if (presented) {
+            renderedFrameRate_.Record(currentTimeMs, renderedFrames);
+        }
     }
     
     if (enqueueTimeMs > 0) {

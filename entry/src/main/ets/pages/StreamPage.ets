@@ -2123,11 +2123,15 @@ struct StreamPage {
       const seconds = Math.max(0.001, (now - lastTime) / 1000);
       let screenHz = 0;
       try { screenHz = display.getDefaultDisplaySync().refreshRate; } catch (_) {}
-      const stats = this.viewModel.performanceStats;
+      const rawStats = this.viewModel.getSession()?.getRawVideoStats() ?? null;
+      const rxFps = rawStats ? (rawStats.fps || 0) : 0;
+      const submittedFps = rawStats ? (rawStats.renderedFps || 0) : 0;
+      const decodeMs = rawStats ? (rawStats.avgDecodeTimeMs || 0) : 0;
+      const drops = rawStats ? (rawStats.framesDropped || 0) : 0;
       const path = this.xComponentFrameRequestActive
         ? 'XComponent'
         : this.streamDisplaySync !== null ? 'DisplaySync' : 'none';
-      Logger.info('StreamPage', `FrameRateDiagnostics: rxFps=${stats.fps.toFixed(1)} submittedFps=${stats.renderedFps.toFixed(1)} decodeMs=${stats.globalAvgDecodeLatency.toFixed(1)} drops=${stats.droppedFrames} requestedHz=${displayHz} screenHz=${screenHz} path=${path} displaySyncActive=${this.streamDisplaySync !== null} displaySyncCallbackHz=${(this.streamDisplayCallbacks / seconds).toFixed(1)}`);
+      Logger.info('StreamPage', `FrameRateDiagnostics: rxFps=${rxFps.toFixed(1)} submittedFps=${submittedFps.toFixed(1)} decodeMs=${decodeMs.toFixed(1)} drops=${drops} requestedHz=${displayHz} screenHz=${screenHz} path=${path} displaySyncActive=${this.streamDisplaySync !== null} displaySyncCallbackHz=${(this.streamDisplayCallbacks / seconds).toFixed(1)}`);
       this.streamDisplayCallbacks = 0;
       lastTime = now;
     }, 5000);
