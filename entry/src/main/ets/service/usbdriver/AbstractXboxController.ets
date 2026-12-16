@@ -367,9 +367,10 @@ export abstract class AbstractXboxController extends AbstractController {
 
     Logger.info('AbstractXboxController', `${TAG} DDK 设备已匹配: deviceId=${ddkDeviceId}, iface=${ifaceIndex}, inEp=0x${inEp.toString(16)}, outEp=0x${outEp.toString(16)}`);
 
-    // Step 3: 关闭 usbManager 管道 (DDK 无法在 usbManager 已连接的设备上 ClaimInterface)
+    // Step 3: 关闭 usbManager 管道。DDK 路径的收发全部走 poller，不再使用它。
+    // 这条管道只 open 过、未声明接口（claimInterface 只在 usbManager 回退路径调用），开着并不妨碍 DDK 声明。
     if (this.pipe) {
-      Logger.info('AbstractXboxController', `${TAG} 关闭 usbManager 管道以释放设备给 DDK...`);
+      Logger.info('AbstractXboxController', `${TAG} 关闭 usbManager 管道（DDK 路径不再使用）...`);
       try {
         usbManager.closePipe(this.pipe);
       } catch (err) {

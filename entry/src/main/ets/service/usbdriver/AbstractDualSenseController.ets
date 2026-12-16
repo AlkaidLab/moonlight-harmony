@@ -98,7 +98,7 @@ export abstract class AbstractDualSenseController extends AbstractController {
     }
     
     // 查找 HID 接口 (class = 3)
-    // DualSense 通常第一个接口就是 HID
+    // DualSense 的 HID 在接口 3（0 = Audio Control，1/2 = Audio Streaming），不是第一个接口
     this.usbInterface = null;
     for (let i = 0; i < config.interfaces.length; i++) {
       const iface = config.interfaces[i];
@@ -422,9 +422,10 @@ export abstract class AbstractDualSenseController extends AbstractController {
 
     Logger.info('AbstractDualSenseController', `${TAG} DDK 设备已匹配: deviceId=${ddkDeviceId}, iface=${ifaceIndex}, inEp=0x${inEp.toString(16)}, outEp=0x${outEp.toString(16)}`);
 
-    // Step 3: 关闭 usbManager 管道 (DDK 无法在 usbManager 已连接的设备上 ClaimInterface)
+    // Step 3: 关闭 usbManager 管道。DDK 路径的收发全部走 poller，不再使用它。
+    // 这条管道只 open 过、未声明接口（claimInterface 只在 usbManager 回退路径调用），开着并不妨碍 DDK 声明。
     if (this.pipe) {
-      Logger.info('AbstractDualSenseController', `${TAG} 关闭 usbManager 管道以释放设备给 DDK...`);
+      Logger.info('AbstractDualSenseController', `${TAG} 关闭 usbManager 管道（DDK 路径不再使用）...`);
       try {
         usbManager.closePipe(this.pipe);
       } catch (err) {

@@ -283,7 +283,8 @@ export class UsbForwardingService {
         }
       }
 
-      // 占住 usbManager 管道（同时使内核 HID 驱动让出接口），DDK 才能声明
+      // 打开一次设备，确认权限已生效且设备可访问（失败直接终止）。connectDevice 只做 open：
+      // 不声明接口，也不会让内核 HID 驱动让出接口——DDK 侧的声明不依赖这条管道。
       try {
         this.heldPipe = usbManager.connectDevice(target);
       } catch (err) {
