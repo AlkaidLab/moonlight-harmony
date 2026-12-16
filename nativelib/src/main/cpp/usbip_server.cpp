@@ -303,8 +303,23 @@ std::vector<DeviceInfo> Server::devices() const {
     return devices_;
 }
 
-void Server::AuthorizePort(uint16_t port) noexcept {
+void Server::AuthorizePort(uint16_t port, uint64_t session) noexcept {
+    std::lock_guard<std::mutex> lock(lifecycleMutex_);
+    authorizedSession_ = session;
     authorizedPort_.store(port);
+}
+
+void Server::SetImportListener(ImportListener listener) {
+    std::lock_guard<std::mutex> lock(listenerMutex_);
+    listener_ = std::move(listener);
+}
+
+void Server::NotifyImport(uint64_t session, bool ok, const std::string &detail) {
+    // The lock is held across the call on purpose: once
+    // SetImportListener(nullptr) returns, no notification is still running,
+    // so the caller may release the resources the callback posts to.
+    std::lock_guard<std::mutex> lock(listenerMutex_);
+    if (listener_) listener_(session, ok, detail);
 }
 
 int Server::Start(std::string *error) {
@@ -499,6 +514,7 @@ void Server::AcceptLoop() {
         // already began, close the fd here instead of handing it a stale
         // clientFd_ that Stop's exchange would miss (join would then hang
         // until the connection ends on its own).
+        uint64_t session = 0;
         {
             std::lock_guard<std::mutex> lock(lifecycleMutex_);
             if (!running_.load()) {
@@ -506,17 +522,18 @@ void Server::AcceptLoop() {
                 break;
             }
             authorizedPort_.store(-1); // one shot: this connection is the tunnel
+            session = authorizedSession_;
             // Publish so Stop() can shutdown() the socket out from under a
             // blocking read; retract before close to avoid fd-reuse races.
             clientFd_.store(fd);
         }
-        HandleConnection(fd);
+        HandleConnection(fd, session);
         clientFd_.store(-1);
         ::close(fd);
     }
 }
 
-void Server::HandleConnection(int fd) {
+void Server::HandleConnection(int fd, uint64_t session) {
     using namespace wire;
 
     // Expect OP_REQ_DEVLIST first (the tunnel's bridge imports directly).
@@ -571,13 +588,14 @@ void Server::HandleConnection(int fd) {
         appendU16(reply, kOpRepImport);
         appendU32(reply, 1); // ST_NA
         writeVec(fd, reply);
+        NotifyImport(session, false, "busid 未注册: " + busid);
         return;
     }
 
-    ServeImport(fd, selected);
+    ServeImport(fd, selected, session);
 }
 
-bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
+bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t session) {
     using namespace wire;
 
     // Claim every interface; the host owns the whole device while attached.
@@ -602,6 +620,8 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
             appendU16(reply, kOpRepImport);
             appendU32(reply, 1); // ST_NA
             writeVec(clientFd, reply);
+            NotifyImport(session, false, "ClaimInterface(" + std::to_string(iface.number) +
+                                             ") 失败: " + std::to_string(rc));
             return false;
         }
         handles.push_back(handle);
@@ -613,6 +633,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
         appendU16(reply, kOpRepImport);
         appendU32(reply, 1);
         writeVec(clientFd, reply);
+        NotifyImport(session, false, "设备没有可声明的接口");
         return false;
     }
 
@@ -626,10 +647,15 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
         for (uint64_t h : handles) {
             if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
         }
+        NotifyImport(session, false, "导入应答发送失败");
         return false;
     }
     LOGI("[%{public}s] %{public}s imported (%{public}zu interfaces)", LOG_TAG,
          device.busId.c_str(), handles.size());
+    // ST_OK alone only proves this side claimed the interfaces and queued the
+    // reply; it is the last signal USB/IP offers before the host starts
+    // driving the device.
+    NotifyImport(session, true, "");
 
     PumpUrbLoop(clientFd, device, handles);
 
