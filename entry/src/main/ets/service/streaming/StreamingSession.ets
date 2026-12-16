@@ -1080,10 +1080,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
    * @param keyCode Windows 虚拟键码
    * @param keyAction 0x03=KEY_DOWN, 0x04=KEY_UP
    * @param modifiers SHIFT=0x01, CTRL=0x02, ALT=0x04, META=0x08
+   * @param flags 键盘协议标志（例如 Sunshine 的 NON_NORMALIZED）
    */
-  sendKeyboardInput(keyCode: number, keyAction: number, modifiers: number = 0): void {
+  sendKeyboardInput(keyCode: number, keyAction: number, modifiers: number = 0, flags: number = 0): void {
     if (!this.isRunning) return;
-    this.nativeModule.sendKeyboardInput(keyCode, keyAction, modifiers, 0);
+    this.nativeModule.sendKeyboardInput(keyCode, keyAction, modifiers, flags);
   }
 
   /**
