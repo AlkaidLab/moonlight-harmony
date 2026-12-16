@@ -135,15 +135,28 @@ public:
     void RemoveDevice(const std::string &busId);
     std::vector<DeviceInfo> devices() const;
 
-    // Restricts the next accepted connection to this loopback source port.
-    // The tunnel binds its local socket first and authorizes itself here.
-    void AuthorizePort(uint16_t port) noexcept;
+    // Restricts the next accepted connection to this loopback source port and
+    // stamps it with `session`, which the import listener reports back with
+    // every import outcome of that connection. The tunnel binds its local
+    // socket first and authorizes itself here.
+    void AuthorizePort(uint16_t port, uint64_t session = 0) noexcept;
+
+    // Observer for OP_REQ_IMPORT outcomes, invoked on the accept thread once
+    // the reply is queued on the connection:
+    //   ok=true   every interface was claimed and ST_OK is on the wire
+    //   ok=false  the import was refused (ST_NA); detail carries the reason
+    // `session` is the value passed to AuthorizePort for that connection, so
+    // the caller can drop outcomes of a tunnel that has already been replaced.
+    using ImportListener =
+        std::function<void(uint64_t session, bool ok, const std::string &detail)>;
+    void SetImportListener(ImportListener listener);
 
 private:
+    void NotifyImport(uint64_t session, bool ok, const std::string &detail);
     void AcceptLoop();
-    void HandleConnection(int clientFd);
+    void HandleConnection(int clientFd, uint64_t session);
     bool ReadDescriptors(DeviceInfo *info, std::string *error);
-    bool ServeImport(int clientFd, const DeviceInfo &device);
+    bool ServeImport(int clientFd, const DeviceInfo &device, uint64_t session);
     void PumpUrbLoop(int clientFd, const DeviceInfo &device,
                      const std::vector<uint64_t> &handles);
 
@@ -152,6 +165,9 @@ private:
     int boundPort_ = 0;
     std::atomic<bool> running_{false};
     std::atomic<int> authorizedPort_{-1};
+    // Session stamped on the connection authorized by AuthorizePort(); read
+    // under lifecycleMutex_ at the accept gate.
+    uint64_t authorizedSession_ = 0;
     // Accepted connection owned by the accept thread; published so Stop()
     // can shutdown() it and unblock any read the handler is stuck in.
     std::atomic<int> clientFd_{-1};
@@ -159,6 +175,10 @@ private:
     // of a new client, so Stop never joins a connection it failed to wake.
     std::mutex lifecycleMutex_;
     std::thread acceptThread_;
+    // Held across a notification so SetImportListener(nullptr) cannot return
+    // while a callback is still running on the accept thread.
+    std::mutex listenerMutex_;
+    ImportListener listener_;
     mutable std::mutex devicesMutex_;
     std::vector<DeviceInfo> devices_;
 };

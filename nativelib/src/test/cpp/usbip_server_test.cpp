@@ -5,9 +5,13 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <array>
+#include <chrono>
 #include <cstring>
+#include <future>
 #include <iostream>
 #include <stdexcept>
+#include <string>
+#include <type_traits>
 
 namespace {
 void require(bool ok, const char *message) {
@@ -33,7 +37,12 @@ void recvBytes(int fd, uint8_t *p, size_t n) {
         p += got; n -= got;
     }
 }
-std::shared_ptr<usbip::DdkApi> mockDdk() {
+// Claim status injected into mockDdk()'s ClaimInterface (capture-less
+// lambdas are the only ones that convert to the DDK function-pointer type).
+std::atomic<int32_t> g_claimStatus{0};
+
+std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
+    g_claimStatus.store(claimStatus);
     auto ddk = std::make_shared<usbip::DdkApi>();
     ddk->Init = []() -> int32_t { return 0; };
     ddk->GetDeviceDescriptor = [](uint64_t, UsbDeviceDescriptor *d) -> int32_t {
@@ -53,6 +62,8 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
     };
     ddk->FreeConfigDescriptor = [](UsbDdkConfigDescriptor *) {};
     ddk->ClaimInterface = [](uint64_t, uint8_t iface, uint64_t *h) -> int32_t {
+        const int32_t status = g_claimStatus.load();
+        if (status != 0) return status;
         *h = 100 + iface; return 0;
     };
     ddk->ReleaseInterface = [](uint64_t) -> int32_t { return 0; };
@@ -104,6 +115,61 @@ std::shared_ptr<usbip::DdkApi> mockDdk() {
     };
     return ddk;
 }
+struct ImportOutcome {
+    bool ok = false;
+    std::string detail;
+    uint64_t session = 0;
+};
+
+// Runs one OP_REQ_IMPORT against a fresh server and returns the wire status
+// (0 = ST_OK, 1 = ST_NA) together with what the import listener reported.
+int importWithListener(const std::shared_ptr<usbip::DdkApi> &ddk, uint64_t session,
+                       ImportOutcome *outcome) {
+    usbip::Server server{ddk};
+    std::string error;
+    const int port = server.Start(&error);
+    require(port > 0, "server start failed");
+    require(server.AddDevice(2, 2, "DualSense", &error), "device registration failed");
+    std::promise<ImportOutcome> promise;
+    auto reported = promise.get_future();
+    server.SetImportListener([&](uint64_t s, bool ok, const std::string &detail) {
+        ImportOutcome outcome;
+        outcome.ok = ok;
+        outcome.detail = detail;
+        outcome.session = s;
+        promise.set_value(outcome);
+    });
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    require(fd >= 0, "socket failed");
+    timeval timeout{2, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    sockaddr_in local{};
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    require(bind(fd, reinterpret_cast<sockaddr *>(&local), sizeof(local)) == 0, "bind failed");
+    socklen_t size = sizeof(local);
+    require(getsockname(fd, reinterpret_cast<sockaddr *>(&local), &size) == 0, "getsockname failed");
+    server.AuthorizePort(ntohs(local.sin_port), session);
+    local.sin_port = htons(port);
+    require(connect(fd, reinterpret_cast<sockaddr *>(&local), sizeof(local)) == 0, "connect failed");
+    std::array<uint8_t, 40> request{};
+    request[0] = 1; request[1] = 0x11; request[2] = 0x80; request[3] = 3;
+    std::memcpy(request.data() + 8, "1-2", 3);
+    sendBytes(fd, request.data(), request.size());
+    // ST_NA is just the 8-byte header; ST_OK is followed by the device entry.
+    std::array<uint8_t, 320> reply{};
+    recvBytes(fd, reply.data(), 8);
+    const int status = static_cast<int>(read32(reply.data() + 4));
+    if (status == 0) recvBytes(fd, reply.data() + 8, reply.size() - 8);
+    require(reported.wait_for(std::chrono::seconds(2)) == std::future_status::ready,
+            "import listener not called");
+    *outcome = reported.get();
+    shutdown(fd, SHUT_RDWR);
+    close(fd);
+    server.Stop();
+    return status;
+}
+
 struct Fixture {
     usbip::Server server{mockDdk()};
     int fd = -1;
@@ -167,8 +233,18 @@ struct Fixture {
 int main() {
     int failures = 0;
     const auto test = [&](const char *name, auto run) {
-        try { Fixture f; run(f); std::cout << "PASS " << name << '\n'; }
-        catch (const std::exception &e) { ++failures; std::cout << "FAIL " << name << ": " << e.what() << '\n'; }
+        try {
+            if constexpr (std::is_invocable_v<decltype(run), Fixture &>) {
+                Fixture f;
+                run(f);
+            } else {
+                run();
+            }
+            std::cout << "PASS " << name << '\n';
+        } catch (const std::exception &e) {
+            ++failures;
+            std::cout << "FAIL " << name << ": " << e.what() << '\n';
+        }
     };
     test("GET_DESCRIPTOR 18-byte little-endian setup", [](Fixture &f) {
         const auto data = f.submit(1, 0, 18, {0x80,6,0,1,0,0,18,0});
@@ -223,6 +299,22 @@ int main() {
         std::vector<uint8_t> data(2 * 65536 + 512, 0x33);
         f.submit(0, 6, data.size(), {}, data, 512);
         require(f.submit(1, 4, 64).size() == 2, "next request lost");
+    });
+    test("import listener reports ST_OK with the authorized session", [] {
+        ImportOutcome outcome;
+        require(importWithListener(mockDdk(), 7, &outcome) == 0, "expected ST_OK");
+        require(outcome.ok, "listener did not report success");
+        require(outcome.session == 7, "authorized session not reported");
+    });
+    test("import refusal reports the failing interface and DDK code", [] {
+        ImportOutcome outcome;
+        require(importWithListener(mockDdk(27400002), 9, &outcome) == 1, "expected ST_NA");
+        require(!outcome.ok, "listener did not report refusal");
+        require(outcome.session == 9, "authorized session not reported");
+        require(outcome.detail.find("ClaimInterface(0)") != std::string::npos,
+                "failing interface missing from the reason");
+        require(outcome.detail.find("27400002") != std::string::npos,
+                "DDK error code missing from the reason");
     });
     return failures ? 1 : 0;
 }

@@ -55,8 +55,11 @@ public:
     ~Tunnel();
 
     // Connects both sockets asynchronously; state is reported through the
-    // callback on the tunnel thread: "connecting", "ready", "closed",
-    // "error". After "ready" the pump moves USB/IP bytes verbatim.
+    // callback on the tunnel thread: "connecting", "closed", "error". The
+    // completed handshake is reported as "connecting" too: a ready byte tunnel
+    // only means the host may start OP_REQ_IMPORT, not that the device was
+    // attached. That outcome is reported by the USB/IP server through
+    // Server::SetImportListener, which owns the "ready"/"error" states.
     void Start(StateCallback onState);
     void Stop() noexcept; // thread-safe; unblocks the pump via shutdown()
 
