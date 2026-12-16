@@ -132,6 +132,18 @@ test('tunnel handshake is not success; the server import result decides', async 
   assert.equal(f.service.getStatus().phase, 'idle');
 });
 
+test('tunnel closing before attach reports failure instead of silent reclaim', async () => {
+  const f = tunnelFixture(true);
+  await f.beginTunnel();
+  const refreshed = [];
+  f.driver.refreshDevices = () => refreshed.push(1);
+  f.emit('connecting', '');
+  f.emit('closed', '');
+  assert.equal(f.service.getStatus().phase, 'error');
+  assert.match(f.messages.at(-1), /主机未完成 USB 挂载/);
+  assert.equal(refreshed.length, 1);
+});
+
 test('import failure surfaces the reason and releases to the local driver', async () => {
   const f = tunnelFixture(true);
   await f.beginTunnel();
