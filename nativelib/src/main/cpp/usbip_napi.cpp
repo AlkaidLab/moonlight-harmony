@@ -23,6 +23,10 @@
 
 namespace usbip {
 
+// Loader indirection: the host test of this glue substitutes a mock DDK,
+// because LoadDdk() dlopens the HarmonyOS SDK library.
+std::shared_ptr<DdkApi> (*g_ddkLoader)() = LoadDdk;
+
 namespace {
 
 enum class TunnelState : int {
@@ -49,12 +53,24 @@ std::shared_ptr<DdkApi> g_ddk;
 std::unique_ptr<Server> g_server;
 std::unique_ptr<Tunnel> g_tunnel;
 napi_threadsafe_function g_tunnelTsfn = nullptr;
-// Written from the tunnel thread, read from JS threads querying status.
-// Guarded by its own lock: g_mutex may be held while joining the tunnel
-// thread (Stop*), so taking it from the callback would deadlock.
+// Written from the tunnel thread and the server accept thread, read from JS
+// threads querying status. Guarded by its own lock: g_mutex may be held
+// while joining those threads (Stop*), so taking it from a callback would
+// deadlock.
 std::mutex g_stateMutex;
 TunnelState g_tunnelState = TunnelState::kIdle;
 std::string g_tunnelMessage;
+// Identifies the tunnel session an event belongs to: StartTunnel begins one,
+// Stop* ends it. The server stamps each connection with the session that
+// authorized it, so an import that outlives its tunnel (stopTunnel followed
+// by startTunnel on the still-running server) is dropped instead of
+// surfacing in the next session's callback.
+uint64_t g_tunnelSession = 0;
+// Import refusal noted by the accept thread while the tunnel is pumping. The
+// tunnel thread turns it into the "error" event at session end: JS tears the
+// tunnel down the moment it hears "error", which would cut the ST_NA reply
+// off before the host receives it.
+std::string g_pendingImportError;
 
 struct TunnelEvent {
     char state[16];
@@ -83,12 +99,10 @@ TunnelState tunnelStateFromName(const char *state) {
 }
 
 // Updates the pollable snapshot and forwards a state event to JS through the
-// threadsafe function. Both the tunnel thread and the server accept thread
-// report through here while holding g_stateMutex, and StopTunnel/StopServer
-// release the function under the same lock, so an event can never call a
-// function that is being (or has been) released.
-void emitTunnelEvent(const char *state, const std::string &message) {
-    std::lock_guard<std::mutex> stateLock(g_stateMutex);
+// threadsafe function, which StopTunnel/StopServer release under the same
+// lock, so an event can never call a function that is being (or has been)
+// released. Callers hold g_stateMutex.
+void emitTunnelEventLocked(const char *state, const std::string &message) {
     g_tunnelState = tunnelStateFromName(state);
     g_tunnelMessage = message;
     if (g_tunnelTsfn == nullptr) return;
@@ -108,13 +122,23 @@ void emitTunnelEvent(const char *state, const std::string &message) {
 }
 
 // Releases the threadsafe function under g_stateMutex, serialized against
-// emitTunnelEvent so a concurrent event can never call a released function.
+// event emission so a concurrent event can never call a released function.
 void releaseTunnelTsfn() {
     std::lock_guard<std::mutex> stateLock(g_stateMutex);
     if (g_tunnelTsfn != nullptr) {
         napi_release_threadsafe_function(g_tunnelTsfn, napi_tsfn_release);
         g_tunnelTsfn = nullptr;
     }
+}
+
+// Ends the tunnel session once its threads are stopped and clears the
+// pollable snapshot.
+void resetTunnelSession() {
+    std::lock_guard<std::mutex> stateLock(g_stateMutex);
+    ++g_tunnelSession;
+    g_pendingImportError.clear();
+    g_tunnelState = TunnelState::kIdle;
+    g_tunnelMessage.clear();
 }
 
 void setFieldInt(napi_env env, napi_value obj, const char *name, int64_t v) {
@@ -156,7 +180,7 @@ napi_value StartServer(napi_env env, napi_callback_info info) {
         return result;
     }
     if (g_ddk == nullptr) {
-        g_ddk = LoadDdk();
+        g_ddk = g_ddkLoader();
         if (g_ddk == nullptr) {
             setFieldInt(env, result, "code", -1);
             setFieldStr(env, result, "error", "USB DDK 不可用");
@@ -164,16 +188,28 @@ napi_value StartServer(napi_env env, napi_callback_info info) {
         }
     }
     g_server = std::make_unique<Server>(g_ddk);
-    g_server->SetAttachListener([](const std::string &busId, bool ok, const std::string &detail) {
+    g_server->SetAttachListener([](uint64_t session, const std::string &busId, bool ok,
+                                   const std::string &detail) {
         // Runs on the server accept thread. The tunnel only reports wire
         // states; the import outcome reaches JS through the same callback so
-        // the UI can tell "tunnel up" from "device mounted on the host".
+        // the UI can tell "tunnel up" from "the host drives the device".
         (void)busId;
+        std::lock_guard<std::mutex> stateLock(g_stateMutex);
+        if (session != g_tunnelSession) return;
         if (ok) {
-            emitTunnelEvent("attached", "");
-        } else {
-            emitTunnelEvent("error", "主机端挂载 USB 设备失败（" + detail + "）");
+            emitTunnelEventLocked("attached", "");
+            return;
         }
+        std::string message = "主机端挂载 USB 设备失败（" + detail + "）";
+        if (g_tunnelState != TunnelState::kReady) {
+            // No live tunnel left to carry the reply: report right away.
+            emitTunnelEventLocked("error", message);
+            return;
+        }
+        // ST_NA is already queued for the tunnel. Hand the refusal to the
+        // tunnel thread, which reports it at session end, once the pump has
+        // carried the reply to the host.
+        g_pendingImportError = std::move(message);
     });
     std::string error;
     const int port = g_server->Start(&error);
@@ -197,8 +233,8 @@ napi_value StopServer(napi_env env, napi_callback_info info) {
         g_tunnel->Stop();
         g_tunnel.reset();
     }
-    // Join the accept thread before releasing the tsfn and resetting the
-    // snapshot: a ClaimInterface retry (~300 ms) can still be sleeping in
+    // Join the accept thread before releasing the tsfn and ending the
+    // session: a ClaimInterface retry (~300 ms) can still be sleeping in
     // ServeImport, and its late attach event must neither call a released
     // function nor re-dirty the just-cleared snapshot.
     if (g_server) {
@@ -206,11 +242,7 @@ napi_value StopServer(napi_env env, napi_callback_info info) {
         g_server.reset();
     }
     releaseTunnelTsfn();
-    {
-        std::lock_guard<std::mutex> stateLock(g_stateMutex);
-        g_tunnelState = TunnelState::kIdle;
-        g_tunnelMessage.clear();
-    }
+    resetTunnelSession();
     setFieldInt(env, result, "code", 0);
     return result;
 }
@@ -349,26 +381,36 @@ napi_value StartTunnel(napi_env env, napi_callback_info info) {
         setFieldStr(env, result, "error", "failed to create state callback");
         return result;
     }
-    // Publish under g_stateMutex so accept-thread emits read it under the
-    // same lock (see emitTunnelEvent).
+    uint64_t session = 0;
     {
+        // Publish under g_stateMutex so tunnel/accept-thread events read it
+        // under the same lock (see emitTunnelEventLocked).
         std::lock_guard<std::mutex> stateLock(g_stateMutex);
         g_tunnelTsfn = tsfn;
-    }
-
-    Server *server = g_server.get();
-    config.onLocalBound = [server](uint16_t port) { server->AuthorizePort(port); };
-
-    {
-        std::lock_guard<std::mutex> stateLock(g_stateMutex);
+        session = ++g_tunnelSession;
+        g_pendingImportError.clear();
         g_tunnelState = TunnelState::kConnecting;
         g_tunnelMessage.clear();
     }
+
+    Server *server = g_server.get();
+    config.onLocalBound = [server, session](uint16_t port) { server->AuthorizePort(port, session); };
+
     g_tunnel = std::make_unique<Tunnel>(std::move(config));
-    g_tunnel->Start([](const char *state, const char *message) {
+    g_tunnel->Start([session](const char *state, const char *message) {
         // Runs on the tunnel thread: update the pollable snapshot and
         // forward to JS.
-        emitTunnelEvent(state, message ? message : "");
+        std::lock_guard<std::mutex> stateLock(g_stateMutex);
+        if (session != g_tunnelSession) return;
+        if (strcmp(state, "closed") == 0 && !g_pendingImportError.empty()) {
+            // The pump carried the ST_NA reply and the server closed its
+            // side: reporting the refusal now can no longer cut it off.
+            const std::string refusal = std::move(g_pendingImportError);
+            g_pendingImportError.clear();
+            emitTunnelEventLocked("error", refusal);
+            return;
+        }
+        emitTunnelEventLocked(state, message ? message : "");
     });
 
     setFieldInt(env, result, "code", 0);
@@ -384,11 +426,7 @@ napi_value StopTunnel(napi_env env, napi_callback_info info) {
         g_tunnel.reset();
     }
     releaseTunnelTsfn();
-    {
-        std::lock_guard<std::mutex> stateLock(g_stateMutex);
-        g_tunnelState = TunnelState::kIdle;
-        g_tunnelMessage.clear();
-    }
+    resetTunnelSession();
     setFieldInt(env, result, "code", 0);
     return result;
 }

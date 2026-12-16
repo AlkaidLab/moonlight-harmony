@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -306,8 +307,10 @@ std::vector<DeviceInfo> Server::devices() const {
     return devices_;
 }
 
-void Server::AuthorizePort(uint16_t port) noexcept {
+void Server::AuthorizePort(uint16_t port, uint64_t session) noexcept {
+    std::lock_guard<std::mutex> lock(lifecycleMutex_);
     authorizedPort_.store(port);
+    authorizedSession_ = session;
 }
 
 int Server::Start(std::string *error) {
@@ -360,6 +363,8 @@ void Server::Stop() noexcept {
         // has already published clientFd_, so the exchange below sees it.
         std::lock_guard<std::mutex> lock(lifecycleMutex_);
         if (listenFd_ >= 0) {
+            // Closing before the join is what wakes an accept() blocked on
+            // this fd (shutdown() alone does not, at least on macOS).
             ::shutdown(listenFd_, SHUT_RDWR);
             ::close(listenFd_);
             listenFd_ = -1;
@@ -502,6 +507,7 @@ void Server::AcceptLoop() {
         // already began, close the fd here instead of handing it a stale
         // clientFd_ that Stop's exchange would miss (join would then hang
         // until the connection ends on its own).
+        uint64_t session = 0;
         {
             std::lock_guard<std::mutex> lock(lifecycleMutex_);
             if (!running_.load()) {
@@ -509,17 +515,18 @@ void Server::AcceptLoop() {
                 break;
             }
             authorizedPort_.store(-1); // one shot: this connection is the tunnel
+            session = authorizedSession_;
             // Publish so Stop() can shutdown() the socket out from under a
             // blocking read; retract before close to avoid fd-reuse races.
             clientFd_.store(fd);
         }
-        HandleConnection(fd);
+        HandleConnection(fd, session);
         clientFd_.store(-1);
         ::close(fd);
     }
 }
 
-void Server::HandleConnection(int fd) {
+void Server::HandleConnection(int fd, uint64_t session) {
     using namespace wire;
 
     // Expect OP_REQ_DEVLIST first (the tunnel's bridge imports directly).
@@ -569,18 +576,30 @@ void Server::HandleConnection(int fd) {
     }
 
     if (!found) {
-        std::vector<uint8_t> reply;
-        appendU16(reply, kVersion);
-        appendU16(reply, kOpRepImport);
-        appendU32(reply, 1); // ST_NA
-        writeVec(fd, reply);
+        RefuseImport(fd, session, busid, "no device for busid " + busid);
         return;
     }
 
-    ServeImport(fd, selected);
+    ServeImport(fd, selected, session);
 }
 
-bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
+// Answers OP_REQ_IMPORT with ST_NA, then reports the refusal. The reply is
+// queued first: JS tears the tunnel down as soon as it learns of the failure,
+// and the host must have the reject by then.
+void Server::RefuseImport(int clientFd, uint64_t session, const std::string &busId,
+                          const std::string &detail) {
+    using namespace wire;
+    std::vector<uint8_t> reply;
+    appendU16(reply, kVersion);
+    appendU16(reply, kOpRepImport);
+    appendU32(reply, 1); // ST_NA
+    if (!writeVec(clientFd, reply)) {
+        LOGW("[%{public}s] %{public}s ST_NA reply could not be written", LOG_TAG, busId.c_str());
+    }
+    if (attachListener_) attachListener_(session, busId, false, detail);
+}
+
+bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t session) {
     using namespace wire;
 
     // Claim every interface; the host owns the whole device while attached.
@@ -597,31 +616,19 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
         if (rc != 0) {
             LOGE("[%{public}s] ClaimInterface(%{public}u) failed: %{public}d", LOG_TAG,
                  iface.number, rc);
-            if (attachListener_) {
-                attachListener_(device.busId, false,
-                                "ClaimInterface(" + std::to_string(iface.number) + ") rc=" +
-                                    std::to_string(rc));
-            }
             for (uint64_t h : handles) {
                 if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
             }
-            std::vector<uint8_t> reply;
-            appendU16(reply, kVersion);
-            appendU16(reply, kOpRepImport);
-            appendU32(reply, 1); // ST_NA
-            writeVec(clientFd, reply);
+            RefuseImport(clientFd, session, device.busId,
+                         "ClaimInterface(" + std::to_string(iface.number) + ") rc=" +
+                             std::to_string(rc));
             return false;
         }
         handles.push_back(handle);
     }
     if (handles.empty()) {
         // Descriptor-less device: nothing the host can drive.
-        if (attachListener_) attachListener_(device.busId, false, "no claimable interfaces");
-        std::vector<uint8_t> reply;
-        appendU16(reply, kVersion);
-        appendU16(reply, kOpRepImport);
-        appendU32(reply, 1);
-        writeVec(clientFd, reply);
+        RefuseImport(clientFd, session, device.busId, "no claimable interfaces");
         return false;
     }
 
@@ -635,13 +642,13 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
         for (uint64_t h : handles) {
             if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
         }
+        if (attachListener_) attachListener_(session, device.busId, false, "ST_OK reply failed");
         return false;
     }
     LOGI("[%{public}s] %{public}s imported (%{public}zu interfaces)", LOG_TAG,
          device.busId.c_str(), handles.size());
-    if (attachListener_) attachListener_(device.busId, true, "");
 
-    PumpUrbLoop(clientFd, device, handles);
+    PumpUrbLoop(clientFd, device, handles, session);
 
     for (uint64_t h : handles) {
         if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
@@ -651,7 +658,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device) {
 }
 
 void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                         const std::vector<uint64_t> &handles) {
+                         const std::vector<uint64_t> &handles, uint64_t session) {
     using namespace wire;
 
     // An interrupt/bulk IN URB can wait on the device indefinitely while the
@@ -668,6 +675,19 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     constexpr int32_t kMaxInTransfer = 32 * 1024 * 1024;
     constexpr size_t kMaxPendingInBytes = 2 * kMaxInTransfer;
     constexpr size_t kChunkSize = 64 * 1024;
+
+    // ST_OK only proves this side: the host confirms the attach with its
+    // first request for the device. A host that stays silent for a whole
+    // idle slice is taken as attached as well, so a quiet device never
+    // leaves the UI on "connecting".
+    bool attachReported = false;
+    const auto attachDeadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(kIdlePollMs);
+    const auto reportAttached = [&]() {
+        if (attachReported) return;
+        attachReported = true;
+        if (attachListener_) attachListener_(session, device.busId, true, "");
+    };
 
     // SendPipeRequest can transfer the entire mapped size even when bufferLength
     // is smaller. Reuse one exact-size mapping for repeated packets or chunks.
@@ -990,13 +1010,20 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             // Suspended: the queued PDU is readable right now.
             uint8_t pdu[kPduHeaderSize];
             if (!readAll(clientFd, pdu, sizeof(pdu))) return;
+            reportAttached();
             if (!processPdu(pdu)) return;
             continue;
         }
 
-        if (!waitReadable(clientFd, kIdlePollMs)) continue;
+        if (!waitReadable(clientFd, kIdlePollMs)) {
+            // poll() also returns early on a signal; only a full idle slice
+            // without host traffic counts as the silent-host case.
+            if (std::chrono::steady_clock::now() >= attachDeadline) reportAttached();
+            continue;
+        }
         uint8_t pdu[kPduHeaderSize];
         if (!readAll(clientFd, pdu, sizeof(pdu))) return;
+        reportAttached();
         if (!processPdu(pdu)) return;
     }
 }

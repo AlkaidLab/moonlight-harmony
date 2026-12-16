@@ -130,6 +130,11 @@ std::shared_ptr<usbip::DdkApi> failingClaimDdk(int rc) {
     };
     return ddk;
 }
+struct FixtureOptions {
+    int claimFailureRc = 0;    // interface 3 always fails with this code
+    bool unknownBusId = false; // import a busid that was never registered
+    uint64_t session = 0;
+};
 struct Fixture {
     // Attach events arrive on the accept thread; the mutex keeps the test's
     // cross-thread reads race-free instead of merely lucky.
@@ -137,20 +142,32 @@ struct Fixture {
     int attachEvents = 0;
     bool attachOk = false;
     std::string attachDetail;
+    uint64_t attachSession = 0;
+    // Refusals only: whether ST_NA was already queued when the listener fired.
+    bool replyQueuedWhenReported = false;
     int claimAttempts = 0;
     int releaseCalls = 0;
     usbip::Server server;
     int fd = -1;
 
-    explicit Fixture(int claimFailureRc = 0)
-        : server{claimFailureRc ? failingClaimDdk(claimFailureRc) : mockDdk()} {
+    explicit Fixture(FixtureOptions options = {})
+        : server{options.claimFailureRc ? failingClaimDdk(options.claimFailureRc) : mockDdk()} {
         // The header contract requires the listener before Start(): the
         // accept thread reads it without a lock.
-        server.SetAttachListener([this](const std::string &, bool ok, const std::string &detail) {
+        server.SetAttachListener([this](uint64_t session, const std::string &, bool ok,
+                                        const std::string &detail) {
             std::lock_guard<std::mutex> lock(attachMutex);
             ++attachEvents;
+            attachSession = session;
             attachOk = ok;
             attachDetail = detail;
+            if (!ok) {
+                // A refusal must be reported after its ST_NA reply is queued.
+                // The main thread reads the reply only once waitAttach() has
+                // returned, so the bytes stay here for this blocking peek.
+                uint8_t reply[8];
+                replyQueuedWhenReported = recv(fd, reply, sizeof(reply), MSG_PEEK) == 8;
+            }
         });
         std::string error;
         const int port = server.Start(&error);
@@ -164,44 +181,40 @@ struct Fixture {
         require(bind(fd, reinterpret_cast<sockaddr *>(&local), sizeof(local)) == 0, "bind failed");
         socklen_t size = sizeof(local);
         require(getsockname(fd, reinterpret_cast<sockaddr *>(&local), &size) == 0, "getsockname failed");
-        server.AuthorizePort(ntohs(local.sin_port));
+        server.AuthorizePort(ntohs(local.sin_port), options.session);
         local.sin_port = htons(port);
         require(connect(fd, reinterpret_cast<sockaddr *>(&local), sizeof(local)) == 0, "connect failed");
         std::array<uint8_t, 40> request{};
         request[0] = 1; request[1] = 0x11; request[2] = 0x80; request[3] = 3;
-        std::memcpy(request.data() + 8, "1-2", 3);
+        const std::string busId = options.unknownBusId ? "1-9" : "1-2";
+        std::memcpy(request.data() + 8, busId.c_str(), busId.size() + 1);
         sendBytes(fd, request.data(), request.size());
         std::array<uint8_t, 8> header{};
-        recvBytes(fd, header.data(), header.size());
-        const uint32_t status = read32(header.data() + 4);
-        if (claimFailureRc) {
-            // The listener fires on the accept thread before the ST_NA reply
-            // is written, so it is already observable once the reply arrives.
-            require(status == 1, "expected ST_NA after claim failure");
-            int events;
-            bool ok;
-            std::string detail;
-            {
-                std::lock_guard<std::mutex> lock(attachMutex);
-                events = attachEvents;
-                ok = attachOk;
-                detail = attachDetail;
-            }
-            require(events == 1 && !ok, "attach failure not reported");
-            require(detail.find("ClaimInterface") != std::string::npos, "missing claim detail");
+        if (options.claimFailureRc || options.unknownBusId) {
+            require(waitAttach(), "refusal not reported");
+            recvBytes(fd, header.data(), header.size());
+            require(read32(header.data() + 4) == 1, "expected ST_NA after a refused import");
+            // Join the accept thread: the rollback it runs after the listener
+            // is then ordered before the counter reads below, whatever order
+            // ServeImport uses.
+            server.Stop();
+            std::lock_guard<std::mutex> lock(attachMutex);
+            require(attachEvents == 1 && !attachOk, "refusal not reported as an attach failure");
+            require(replyQueuedWhenReported, "refusal reported before the ST_NA reply was queued");
             claimAttempts = g_failingClaimAttempts;
             releaseCalls = g_failingClaimReleases;
             return;
         }
-        require(status == 0, "import failed");
+        recvBytes(fd, header.data(), header.size());
+        require(read32(header.data() + 4) == 0, "import failed");
         std::array<uint8_t, 312> entry{};
         recvBytes(fd, entry.data(), entry.size());
     }
     ~Fixture() { if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); } server.Stop(); }
-    // The success event is emitted after the ST_OK reply, so it may land on
-    // the accept thread shortly after the client sees the reply.
+    // The success event follows the host's first request (or one idle
+    // slice), so it lands on the accept thread after ST_OK was received.
     bool waitAttach() {
-        for (int i = 0; i < 200; ++i) {
+        for (int i = 0; i < 400; ++i) {
             {
                 std::lock_guard<std::mutex> lock(attachMutex);
                 if (attachEvents > 0) return true;
@@ -245,29 +258,62 @@ struct Fixture {
 int main() {
     std::cout << std::unitbuf; // flush every PASS/FAIL so a late crash still shows progress
     int failures = 0;
-    const auto test = [&](const char *name, auto run) {
-        try { Fixture f; run(f); std::cout << "PASS " << name << '\n'; }
-        catch (const std::exception &e) { ++failures; std::cout << "FAIL " << name << ": " << e.what() << '\n'; }
+    const auto run = [&](const char *name, FixtureOptions options, auto body) {
+        try {
+            Fixture f{options};
+            body(f);
+            std::cout << "PASS " << name << '\n';
+        } catch (const std::exception &e) {
+            ++failures;
+            std::cout << "FAIL " << name << ": " << e.what() << '\n';
+        }
     };
-    const auto testClaimFailure = [&](const char *name, int rc, auto run) {
-        try { Fixture f{rc}; run(f); std::cout << "PASS " << name << '\n'; }
-        catch (const std::exception &e) { ++failures; std::cout << "FAIL " << name << ": " << e.what() << '\n'; }
-    };
-    test("successful import reports attach", [](Fixture &f) {
-        require(f.waitAttach() && f.attachOk, "attach success not reported");
-        require(f.attachDetail.empty(), "unexpected attach detail");
+    const auto test = [&](const char *name, auto body) { run(name, {}, body); };
+    run("attach waits for the host's first request and carries its session", {0, false, 7},
+        [](Fixture &f) {
+            {
+                std::lock_guard<std::mutex> lock(f.attachMutex);
+                require(f.attachEvents == 0, "attach reported before the host reacted to ST_OK");
+            }
+            f.submit(0, 3, 2, {}, {2, 0xaa});
+            // The listener runs before the request is answered, so this is
+            // checked without polling: the idle-slice fallback must not be
+            // what reports attach here.
+            std::lock_guard<std::mutex> lock(f.attachMutex);
+            require(f.attachEvents == 1 && f.attachOk, "attach not reported on the host's first request");
+            require(f.attachDetail.empty(), "unexpected attach detail");
+            require(f.attachSession == 7, "attach reported under the wrong session");
+        });
+    test("a silent host is reported attached after one idle slice", [](Fixture &f) {
+        {
+            std::lock_guard<std::mutex> lock(f.attachMutex);
+            require(f.attachEvents == 0, "attach reported before the idle slice elapsed");
+        }
+        require(f.waitAttach() && f.attachOk, "attach not reported for a silent host");
     });
-    testClaimFailure("claim failure answers ST_NA, reports attach error, releases earlier handles", 27400002,
-                     [](Fixture &f) {
-                         // Interface 0 claims, interface 3 fails: 1 successful
-                         // claim + 1 try + 3 retries, and the handle claimed
-                         // before the failure must be rolled back.
-                         if (f.claimAttempts != 5) {
-                             throw std::runtime_error("expected 5 claim attempts (1 ok + 1 try + 3 retries), got " +
-                                                      std::to_string(f.claimAttempts));
-                         }
-                         require(f.releaseCalls == 1, "the claimed interface was not released");
-                     });
+    test("a host that leaves before its first request is never reported attached", [](Fixture &f) {
+        shutdown(f.fd, SHUT_RDWR);
+        // Outlive the idle slice that reports a silent host.
+        usleep(700 * 1000);
+        std::lock_guard<std::mutex> lock(f.attachMutex);
+        require(f.attachEvents == 0, "attach reported after the host had gone");
+    });
+    run("claim failure answers ST_NA, reports the refusal, releases earlier handles", {27400002, false, 9},
+        [](Fixture &f) {
+            // Interface 0 claims, interface 3 fails: 1 successful
+            // claim + 1 try + 3 retries, and the handle claimed
+            // before the failure must be rolled back.
+            if (f.claimAttempts != 5) {
+                throw std::runtime_error("expected 5 claim attempts (1 ok + 1 try + 3 retries), got " +
+                                         std::to_string(f.claimAttempts));
+            }
+            require(f.releaseCalls == 1, "the claimed interface was not released");
+            require(f.attachDetail.find("ClaimInterface(3)") != std::string::npos, "missing claim detail");
+            require(f.attachSession == 9, "refusal reported under the wrong session");
+        });
+    run("an unregistered busid is refused and reported", {0, true}, [](Fixture &f) {
+        require(f.attachDetail.find("1-9") != std::string::npos, "refusal does not name the busid");
+    });
     test("GET_DESCRIPTOR 18-byte little-endian setup", [](Fixture &f) {
         const auto data = f.submit(1, 0, 18, {0x80,6,0,1,0,0,18,0});
         require(data.size() == 18 && data[0] == 18 && data[1] == 1 && data[8] == 0x4c,

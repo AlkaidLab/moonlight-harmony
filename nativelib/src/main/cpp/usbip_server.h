@@ -135,32 +135,46 @@ public:
     void RemoveDevice(const std::string &busId);
     std::vector<DeviceInfo> devices() const;
 
-    // Restricts the next accepted connection to this loopback source port.
-    // The tunnel binds its local socket first and authorizes itself here.
-    void AuthorizePort(uint16_t port) noexcept;
+    // Restricts the next accepted connection to this loopback source port and
+    // stamps it with `session`, which the attach listener reports back with
+    // every import outcome of that connection. The tunnel binds its local
+    // socket first and authorizes itself here.
+    void AuthorizePort(uint16_t port, uint64_t session = 0) noexcept;
 
-    // Observer for OP_REQ_IMPORT outcomes, invoked on the accept thread:
-    // ok=true right after the ST_OK reply is written (the host now owns the
-    // device), ok=false when interfaces could not be claimed and ST_NA was
-    // returned; detail carries the claim error. Must be set before Start():
-    // the accept thread reads it without a lock.
-    using AttachListener = std::function<void(const std::string &busId, bool ok, const std::string &detail)>;
+    // Observer for OP_REQ_IMPORT outcomes, invoked on the accept thread with
+    // the session of the connection that carried the import:
+    //   ok=true   the host sent its first request for the device, the only
+    //             confirmation USB/IP offers (ST_OK only proves this side
+    //             claimed the interfaces); a host that stays silent for one
+    //             idle slice is taken as attached as well.
+    //   ok=false  the import was refused, reported once ST_NA is queued on
+    //             the connection; detail carries the reason.
+    // Must be set before Start(): the accept thread reads it without a lock.
+    using AttachListener =
+        std::function<void(uint64_t session, const std::string &busId, bool ok, const std::string &detail)>;
     void SetAttachListener(AttachListener listener) { attachListener_ = std::move(listener); }
 
 private:
     void AcceptLoop();
-    void HandleConnection(int clientFd);
+    void HandleConnection(int clientFd, uint64_t session);
     bool ReadDescriptors(DeviceInfo *info, std::string *error);
-    bool ServeImport(int clientFd, const DeviceInfo &device);
-    void PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                     const std::vector<uint64_t> &handles);
+    bool ServeImport(int clientFd, const DeviceInfo &device, uint64_t session);
+    void RefuseImport(int clientFd, uint64_t session, const std::string &busId,
+                      const std::string &detail);
+    void PumpUrbLoop(int clientFd, const DeviceInfo &device, const std::vector<uint64_t> &handles,
+                     uint64_t session);
 
     std::shared_ptr<DdkApi> ddk_;
     AttachListener attachListener_;
-    int listenFd_ = -1;
+    // Stop() closes this while AcceptLoop may be reading it for accept(),
+    // hence atomic: a read that lost the race just fails the accept.
+    std::atomic<int> listenFd_{-1};
     int boundPort_ = 0;
     std::atomic<bool> running_{false};
     std::atomic<int> authorizedPort_{-1};
+    // Paired with authorizedPort_ by AuthorizePort() and copied to the
+    // connection at the accept gate, both under lifecycleMutex_.
+    uint64_t authorizedSession_ = 0;
     // Accepted connection owned by the accept thread; published so Stop()
     // can shutdown() it and unblock any read the handler is stuck in.
     std::atomic<int> clientFd_{-1};
