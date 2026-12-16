@@ -35,6 +35,7 @@ import { SettingSlider, SettingSliderConfig, LogarithmicSlider } from '../compon
 import { SettingsBackupService } from '../service/SettingsBackupService';
 import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem as DialogOptionItem } from '../components/dialogs/OptionPickerDialog';
 import { MultiOptionPickerDialog, MultiOptionPickerDialogConfig, MultiOptionItem as DialogMultiOptionItem } from '../components/dialogs/MultiOptionPickerDialog';
+import { DialogCloseButton } from '../components/dialogs/DialogCloseButton';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
@@ -919,6 +920,10 @@ struct SettingsPageV2 {
   /**
    * 统一底部弹窗内容
    */
+  private getBottomSheetTitle(): string {
+    return this.bottomSheetType === 'resolution' ? '添加自定义分辨率' : this.textInputTitle;
+  }
+
   @Builder
   BottomSheetContent() {
     if (this.bottomSheetType === 'resolution') {
@@ -933,25 +938,19 @@ struct SettingsPageV2 {
    */
   @Builder
   TextInputSheet() {
+    // 标题 / 关闭钮 / 拖拽条由系统半模态面板提供（见 bindSheet 的 title）
     Column({ space: AppSpacing.Large }) {
-      // 标题栏
-      Row() {
-        Text(this.textInputTitle)
-          .fontSize(AppSizes.FontTitle)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(AppColors.TextPrimary)
-      }
-      .width('100%')
-      .padding({ top: AppSpacing.Large, left: AppSpacing.Large, right: AppSpacing.Large })
-      
       // 输入框
       TextInput({ text: this.textInputValue, placeholder: this.textInputPlaceholder })
         .width('100%')
         .height(48)
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextPrimary)
+        // 白底面板上 Surface 几乎不可见，加描边区分输入区
         .backgroundColor(AppColors.Surface)
         .borderRadius(AppSizes.RadiusMedium)
+        .borderWidth(1)
+        .borderColor(AppColors.CardBorder)
         .padding({ left: AppSpacing.Medium, right: AppSpacing.Medium })
         .margin({ left: AppSpacing.Large, right: AppSpacing.Large })
         .onChange((value: string) => {
@@ -999,11 +998,10 @@ struct SettingsPageV2 {
           })
       }
       .width('100%')
-      .padding({ left: AppSpacing.Large, right: AppSpacing.Large, bottom: AppSpacing.Large })
+      .padding({ left: AppSpacing.Large, right: AppSpacing.Large })
     }
     .width('100%')
-    .backgroundColor(AppColors.CardBackground)
-    .borderRadius(24)
+    .padding({ top: AppSpacing.Small, bottom: AppSpacing.Large })
   }
 
   /**
@@ -1032,15 +1030,8 @@ struct SettingsPageV2 {
    */
   @Builder
   CustomResolutionSheet() {
+    // 标题 / 关闭钮 / 拖拽条由系统半模态面板提供
     Column({ space: AppSpacing.Medium }) {
-      // 标题
-      Text('添加自定义分辨率')
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.TextPrimary)
-        .width('100%')
-        .padding({ top: AppSpacing.Large, left: AppSpacing.Large, right: AppSpacing.Large })
-
       // 宽度 × 高度 输入行
       Row({ space: AppSpacing.Small }) {
         TextInput({ text: this.customResWidth, placeholder: '宽度' })
@@ -1052,6 +1043,8 @@ struct SettingsPageV2 {
           .fontColor(AppColors.TextPrimary)
           .backgroundColor(AppColors.Surface)
           .borderRadius(AppSizes.RadiusMedium)
+          .borderWidth(1)
+          .borderColor(AppColors.CardBorder)
           .textAlign(TextAlign.Center)
           .onChange((value: string) => {
             this.customResWidth = value;
@@ -1074,6 +1067,8 @@ struct SettingsPageV2 {
           .fontColor(AppColors.TextPrimary)
           .backgroundColor(AppColors.Surface)
           .borderRadius(AppSizes.RadiusMedium)
+          .borderWidth(1)
+          .borderColor(AppColors.CardBorder)
           .textAlign(TextAlign.Center)
           .onChange((value: string) => {
             this.customResHeight = value;
@@ -1118,6 +1113,8 @@ struct SettingsPageV2 {
             .backgroundColor(AppColors.Surface)
             .height(32)
             .borderRadius(16)
+            .borderWidth(1)
+            .borderColor(AppColors.CardBorder)
             .padding({ left: 12, right: 12 })
             .onClick(() => {
               this.customResWidth = item.w;
@@ -1162,11 +1159,10 @@ struct SettingsPageV2 {
           })
       }
       .width('100%')
-      .padding({ left: AppSpacing.Large, right: AppSpacing.Large, bottom: AppSpacing.Large })
+      .padding({ left: AppSpacing.Large, right: AppSpacing.Large })
     }
     .width('100%')
-    .backgroundColor(AppColors.CardBackground)
-    .borderRadius(24)
+    .padding({ top: AppSpacing.Small, bottom: AppSpacing.Large })
   }
 
   build() {
@@ -2812,10 +2808,11 @@ struct SettingsPageV2 {
     })
     .bindSheet($$this.showTextInputDialog, this.BottomSheetContent(), {
       height: SheetSize.FIT_CONTENT,
-      backgroundColor: Color.Transparent,
-      dragBar: false,
-      showClose: false,
-      preferType: SheetType.BOTTOM,
+      // 沉浸光感：半透明底 + 系统模糊
+      backgroundColor: AppColors.CardBackground,
+      blurStyle: BlurStyle.COMPONENT_ULTRA_THICK,
+      // 标题、关闭按钮、拖拽条由系统提供；不指定 preferType，形态跟随设备
+      title: { title: this.getBottomSheetTitle() },
       onDisappear: () => {
         if (this.textInputDismissCallback) {
           this.textInputDismissCallback();
@@ -4713,21 +4710,16 @@ struct OpenSourceLicensesDialog {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
         Blank()
-        Text('关闭')
-          .fontSize(14)
-          .fontColor(AppColors.Primary)
-          .onClick(() => {
-            this.controller.close();
-          })
+        DialogCloseButton({ onTap: () => { this.controller.close(); } })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 20, bottom: 12 })
+      .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 说明文字
       Text('本应用基于 Moonlight 开源项目开发，遵循 GPLv3 协议。以下是使用的开源库：')
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
-        .padding({ left: 20, right: 20, bottom: 12 })
+        .padding({ left: 24, right: 24, bottom: 12 })
         .width('100%')
 
       // 库列表
@@ -4771,21 +4763,21 @@ struct OpenSourceLicensesDialog {
       }
       .width('100%')
       .layoutWeight(1)
-      .padding({ left: 20, right: 20 })
+      .padding({ left: 24, right: 24 })
       .scrollBar(BarState.Off)
 
       // 底部说明
       Text('完整的开源库说明请查看项目仓库中的 OPEN_SOURCE_LICENSES.md')
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
-        .padding(20)
+        .padding({ left: 24, right: 24, top: 20, bottom: 20 })
         .width('100%')
         .textAlign(TextAlign.Center)
     }
     .width('90%')
     .height('70%')
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
+    .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
   }
@@ -4831,21 +4823,16 @@ struct PrivacyPolicyDialog {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
         Blank()
-        Text('关闭')
-          .fontSize(14)
-          .fontColor(AppColors.Primary)
-          .onClick(() => {
-            this.controller.close();
-          })
+        DialogCloseButton({ onTap: () => { this.controller.close(); } })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 20, bottom: 12 })
+      .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 概述
       Text('Moonlight V+ 尊重并保护您的隐私。以下是我们的隐私政策摘要：')
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
-        .padding({ left: 20, right: 20, bottom: 12 })
+        .padding({ left: 24, right: 24, bottom: 12 })
         .width('100%')
 
       // 政策章节列表
@@ -4874,21 +4861,21 @@ struct PrivacyPolicyDialog {
       }
       .width('100%')
       .layoutWeight(1)
-      .padding({ left: 20, right: 20 })
+      .padding({ left: 24, right: 24 })
       .scrollBar(BarState.Off)
 
       // 底部说明
       Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2025年1月')
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
-        .padding(20)
+        .padding({ left: 24, right: 24, top: 20, bottom: 20 })
         .width('100%')
         .textAlign(TextAlign.Center)
     }
     .width('90%')
     .height('70%')
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
+    .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
   }
@@ -4911,15 +4898,10 @@ struct ChangelogDialog {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
         Blank()
-        Text('关闭')
-          .fontSize(14)
-          .fontColor(AppColors.Primary)
-          .onClick(() => {
-            this.controller.close();
-          })
+        DialogCloseButton({ onTap: () => { this.controller.close(); } })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 20, bottom: 12 })
+      .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 版本列表
       List({ space: 16 }) {
@@ -4987,21 +4969,21 @@ struct ChangelogDialog {
       }
       .width('100%')
       .layoutWeight(1)
-      .padding({ left: 20, right: 20 })
+      .padding({ left: 24, right: 24 })
       .scrollBar(BarState.Off)
 
       // 底部提示
       Text('在 GitHub 发布页查看完整更新历史')
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
-        .padding(20)
+        .padding({ left: 24, right: 24, top: 20, bottom: 20 })
         .width('100%')
         .textAlign(TextAlign.Center)
     }
     .width('90%')
     .height('70%')
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
+    .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
   }

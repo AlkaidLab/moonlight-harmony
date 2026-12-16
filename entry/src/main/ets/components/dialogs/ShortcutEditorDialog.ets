@@ -120,9 +120,11 @@ export struct ShortcutEditorDialog {
           .fontWeight(FontWeight.Bold)
           .fontColor('#FFFFFF')
         Blank()
-        Text('✕')
+        // 与其他弹层统一使用 xmark 符号（保留串流内的深色配色）
+        SymbolGlyph($r('sys.symbol.xmark'))
           .fontSize(16)
-          .fontColor('#888888')
+          .fontColor(['#888888'])
+          .padding(8)
           .onClick(() => {
             this.controller.close();
             this.callbacks.onCancel();
