@@ -124,11 +124,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdk_root="$HOME/ohos-sdk"
-          if [[ -d "$sdk_root/sdk/default" ]]; then
-            sdk_root="$sdk_root/sdk"
-          fi
-          test -d "$sdk_root/default/openharmony"
+          openharmony_root="$(find "$HOME/ohos-sdk" -type d -path '*/default/openharmony' -print -quit)"
+          test -n "$openharmony_root"
+          sdk_root="${openharmony_root%/default/openharmony}"
           echo "Using HarmonyOS SDK root: $sdk_root"
           echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
           echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
