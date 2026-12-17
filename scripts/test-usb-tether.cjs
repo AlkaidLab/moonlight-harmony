@@ -2200,6 +2200,34 @@ test('re-adding a host by its LAN address while its USB race is active keeps USB
     'when USB does not answer the race, the active address follows the LAN address that was added');
 });
 
+test('re-adding a LAN address keeps the previously saved manual endpoint port', async () => {
+  const f = await fixture();
+  const OLD_MANUAL = 'remote.example.com';
+  const NEW_LAN = '192.168.2.21';
+  f.addComputer({ address: OLD_MANUAL, manualAddress: OLD_MANUAL, localAddress: '192.168.2.19', httpPort: 48000 });
+  f.identify.set(NEW_LAN, serverInfo('A', ''));
+
+  const result = await f.manager.addComputer(`${NEW_LAN}:47989`);
+
+  assert.equal(result.localAddress, NEW_LAN, 'the verified LAN endpoint becomes the fallback');
+  assert.equal(result.manualAddress, `${OLD_MANUAL}:48000`,
+    'the preserved manual endpoint retains the port it was originally using');
+  assert.equal(result.httpPort, 47989, 'the new LAN endpoint keeps its own port');
+});
+
+test('re-adding a LAN address records it even when Sunshine omits LocalIP', async () => {
+  const f = await fixture();
+  const OLD_LAN = '192.168.2.19';
+  const NEW_LAN = '192.168.2.21';
+  f.addComputer({ address: OLD_LAN, localAddress: OLD_LAN });
+  f.identify.set(NEW_LAN, serverInfo('A', ''));
+
+  const result = await f.manager.addComputer(NEW_LAN);
+
+  assert.equal(result.localAddress, NEW_LAN,
+    'the explicitly verified LAN endpoint remains available as the fallback');
+});
+
 test('re-adding a host by a domain, a public address or a loopback address while its USB race is active leaves the LAN fallback alone', async () => {
   for (const BY of ['pc.example.com', '203.0.113.7', '127.0.0.1']) {
     const f = await usbOnline(await fixture());

@@ -16,7 +16,7 @@ import { ComputerPersistence } from './ComputerPersistence';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { CryptoUtil } from '../utils/CryptoUtil';
 import { WakeOnLan } from './network/WakeOnLan';
-import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort } from '../utils/NetHelper';
+import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort, formatAddressForUrl } from '../utils/NetHelper';
 import {
   classifyPollAddressTier,
   classifyServerIdentity,
@@ -50,6 +50,17 @@ interface AddComputerInternalOptions {
   httpPort?: number;
   discoveredIpv6?: string;
   robustServerInfo?: boolean;
+}
+
+function preserveManualEndpointPort(address: string | undefined, port: number | undefined): string | undefined {
+  if (!address || !port) {
+    return address;
+  }
+  const parsed = parseAddressAndPort(address);
+  if (!parsed.host || parsed.port) {
+    return address;
+  }
+  return `${formatAddressForUrl(parsed.host)}:${port}`;
 }
 
 /** USB 主机发现结果：链路离线时不扫描（matched 恒为 0） */
@@ -831,6 +842,8 @@ export class ComputerManager {
       // 检查是否已存在相同 UUID 的电脑
       const existing = this.computers.get(serverInfo.uniqueId);
       if (existing) {
+        const previousManualAddress = existing.manualAddress;
+        const previousManualPort = parseAddressAndPort(previousManualAddress || '').port || existing.httpPort || NvHttp.DEFAULT_HTTP_PORT;
         // 合并更新：保留已有的配对信息，更新地址和状态
         // 所有合并守卫（ZERO_MAC、127.x、HTTP paired 等）集中在 mergeServerInfo
         // 经局域网地址重新认出一台 USB 竞速已启用（链路在线且缓存过 USB 地址）的已保存主机——mDNS 从新的
@@ -842,12 +855,17 @@ export class ComputerManager {
           raceDecidesAddress, robustServerInfo &&
             !isLanIPv4Address(parseAddressAndPort(address).host) &&
             parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
-        if (raceDecidesAddress && isLanIPv4Address(address) && !isLoopbackIPv4(address)) {
+        const connectedHost = parseAddressAndPort(address).host;
+        if (!usbTransportAtRequest && isLanIPv4Address(connectedHost) && !isLoopbackIPv4(connectedHost)) {
           // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
           // 只写局域网 IPv4：localAddress 是关闭共享网络后的回退依据，写进域名、公网地址或回环地址
           //（127.x 的规则见 mergeLocalAddress）会把原来的 Wi-Fi 地址盖掉。手动添加的域名和公网地址
           // 记在 manualAddress 里，IPv6 字面量由上面的合并记进 ipv6Address，都参与竞速
-          existing.localAddress = address;
+          existing.localAddress = connectedHost;
+        }
+        if (previousManualAddress && isLanIPv4Address(connectedHost) &&
+          parseAddressAndPort(previousManualAddress).host !== '' && previousManualPort) {
+          existing.manualAddress = preserveManualEndpointPort(previousManualAddress, previousManualPort);
         }
 
         Logger.info('ComputerManager', `ComputerManager: 合并更新已有电脑 ${existing.name} (${existing.uuid}), 保留配对信息`);
