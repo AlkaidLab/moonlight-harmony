@@ -124,15 +124,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sdk_root="$HOME/ohos-sdk"
+          if [[ -d "$sdk_root/sdk/default" ]]; then
+            sdk_root="$sdk_root/sdk"
+          fi
+          test -d "$sdk_root/default/openharmony"
+          echo "Using HarmonyOS SDK root: $sdk_root"
           echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
           echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
-          echo "$HOME/ohos-sdk/toolchains" >> "$GITHUB_PATH"
-          echo "$HOME/ohos-sdk/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
+          echo "$sdk_root/default/openharmony/toolchains" >> "$GITHUB_PATH"
+          echo "$sdk_root/default/openharmony/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
           {
-            echo "OHOS_SDK_HOME=$HOME/ohos-sdk"
-            echo "HOS_SDK_HOME=$HOME/ohos-sdk"
-            echo "DEVECO_SDK_HOME=$HOME/ohos-sdk"
-            echo "LD_LIBRARY_PATH=$HOME/ohos-sdk/toolchains/lib:$HOME/ohos-sdk/previewer/common/bin"
+            echo "OHOS_SDK_HOME=$sdk_root"
+            echo "HOS_SDK_HOME=$sdk_root"
+            echo "DEVECO_SDK_HOME=$sdk_root"
+            echo "LD_LIBRARY_PATH=$sdk_root/default/openharmony/toolchains/lib:$sdk_root/default/openharmony/previewer/common/bin"
           } >> "$GITHUB_ENV"
       - name: Link bundled Hvigor packages
         shell: bash
