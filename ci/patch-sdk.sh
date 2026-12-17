@@ -467,12 +467,22 @@ if [ ! -f "$DEV_KEY_SECRET" ]; then
   echo "  Created DevKeySecret from example"
 fi
 
-# ─── GitHubOAuthConfig (CI/local placeholder) ───
+# ─── GitHub OAuth Device Flow (public Client ID only) ───
 GITHUB_OAUTH_CONFIG="entry/src/main/ets/config/GitHubOAuthConfig.ets"
 if [ ! -f "$GITHUB_OAUTH_CONFIG" ]; then
   mkdir -p "$(dirname "$GITHUB_OAUTH_CONFIG")"
-  cp "${GITHUB_OAUTH_CONFIG}.example" "$GITHUB_OAUTH_CONFIG"
-  echo "  Created GitHubOAuthConfig from example"
+  if [[ -n "${MOONLIGHT_OAUTH_CLIENT_ID:-}" ]]; then
+    if [[ ! "$MOONLIGHT_OAUTH_CLIENT_ID" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+      echo "Invalid MOONLIGHT_OAUTH_CLIENT_ID" >&2
+      exit 1
+    fi
+    sed "s/^export const GITHUB_OAUTH_CLIENT_ID = '';/export const GITHUB_OAUTH_CLIENT_ID = '$MOONLIGHT_OAUTH_CLIENT_ID';/" \
+      "${GITHUB_OAUTH_CONFIG}.example" > "$GITHUB_OAUTH_CONFIG"
+    echo "  Configured GitHub Star verification"
+  else
+    cp "${GITHUB_OAUTH_CONFIG}.example" "$GITHUB_OAUTH_CONFIG"
+    echo "  GitHub Star verification disabled (MOONLIGHT_OAUTH_CLIENT_ID is unset)"
+  fi
 fi
 
 echo "✅ SDK patches applied"
