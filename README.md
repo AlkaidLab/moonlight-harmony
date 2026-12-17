@@ -177,7 +177,7 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 
 ### 开发环境
 
-- **DevEco Studio**：6.1 或更高版本；已验证 HarmonyOS 26.0.0 Beta1 SDK 可进入编译流程
+- **DevEco Studio**：使用包含 HarmonyOS 26.0.0 SDK 的版本；CI 使用 Command Line Tools 26.0.0.821
 - **HarmonyOS SDK**：兼容 API 12+；当前 targetSdkVersion 保持 6.1.1(24)
 - **Node.js**：20.x 或更高版本
 - **JDK/JBR**：本地打包 HAP 需要可用的 Java Runtime，可直接使用 DevEco Studio 自带 JBR

@@ -21,7 +21,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max_old_space_size=8192
-  CMDLINE_TOOLS_VERSION: 6.1.1.280
+  CMDLINE_TOOLS_VERSION: 26.0.0.821
   AUDIO_HAPTICS_SDK_REF: afbbedf19e8ca1616c5c0b6a63051cc1f1723818
 
 jobs:
@@ -114,8 +114,8 @@ jobs:
           curl -fsSL --retry 3 "$url.ab" -o sdk.ab
           wait "$first"
           sha256sum -c - <<'SHA'
-          c9bc62586835cb952094349dfd5857a7387d80b34e72562ab8e930aa9bdae02b  sdk.aa
-          fb964dc01cd385abc9f4d19eb96fa69f841e3a64b87ac94508ae48a8268cee06  sdk.ab
+          4321eb328558169e9531594139910a42b1c88057fb09f852be85ff2487e6adbc  sdk.aa
+          26e9ae251e761fbc9ec4e7ad780b5b291130e7824af2324167530941e11ad592  sdk.ab
           SHA
           cat sdk.aa sdk.ab | tar -xz -C "$HOME/ohos-sdk"
           rm sdk.aa sdk.ab
