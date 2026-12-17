@@ -259,7 +259,6 @@ export class ComputerInfoBuilder {
     return this;
   }
 
-
   setIpv6Address(ipv6Address: string | undefined): ComputerInfoBuilder {
     this.info.ipv6Address = ipv6Address;
     return this;

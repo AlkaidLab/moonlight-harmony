@@ -218,7 +218,6 @@ export function mergeLocalAddress(
   return current;
 }
 
-/** 保留同一主机已有的手动地址，最新验证地址由 address 字段承载。 */
 /** 轮询成功结果的优先层级，数值越小越优先 */
 export enum PollResultTier {
   USB_TETHER = 0,
