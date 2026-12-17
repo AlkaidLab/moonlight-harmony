@@ -185,7 +185,7 @@ jobs:
           from pathlib import Path
           profile = json.loads(Path('build-profile.json5').read_text())
           product = profile['app']['products'][0]
-          product['compileSdkVersion'] = '6.1.1'
+          product['compileSdkVersion'] = '6.1.1(24)'
           product['targetSdkVersion'] = '6.1.1(24)'
           product['compatibleSdkVersion'] = '5.0.0(12)'
           if '${{ steps.signing.outputs.available }}' == 'true':
