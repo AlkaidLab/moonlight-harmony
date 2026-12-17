@@ -856,7 +856,8 @@ export class ComputerManager {
             !isLanIPv4Address(parseAddressAndPort(address).host) &&
             parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
         const connectedHost = parseAddressAndPort(address).host;
-        if (!usbTransportAtRequest && isLanIPv4Address(connectedHost) && !isLoopbackIPv4(connectedHost)) {
+        if (!usbTransportAtRequest && !this.isUsbTransportOf(existing, address) &&
+          isLanIPv4Address(connectedHost) && !isLoopbackIPv4(connectedHost)) {
           // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
           // 只写局域网 IPv4：localAddress 是关闭共享网络后的回退依据，写进域名、公网地址或回环地址
           //（127.x 的规则见 mergeLocalAddress）会把原来的 Wi-Fi 地址盖掉。手动添加的域名和公网地址
@@ -1641,10 +1642,11 @@ export class ComputerManager {
    * IPv6 字面量绕过底层 DNS 直连，胜出后即成为 `computer.address`。
    */
   private lookupAndSetIpv6(computer: ComputerInfo, hostname: string | undefined, manualAddress?: string): void {
+    const manualHost = parseAddressAndPort(manualAddress || '').host;
     // 不解析已经是 IPv6 字面量的 manualAddress；纯 IPv4 字面量也跳过
     const lookupSources: string[] = [];
-    if (manualAddress && !isIPv6Address(manualAddress) && !isIPv4Address(manualAddress)) {
-      lookupSources.push(manualAddress);
+    if (manualHost && !isIPv6Address(manualHost) && !isIPv4Address(manualHost)) {
+      lookupSources.push(manualHost);
     }
     // Sunshine 自报 hostname/.local 通常只在 LAN 有意义，禁止从公网轮询链路泄漏查询。
     // 手动输入的 DDNS 始终保留，因为它代表用户明确配置的公网身份。
