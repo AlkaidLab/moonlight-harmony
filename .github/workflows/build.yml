@@ -124,6 +124,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo 'SDK directory layout:'
+          find "$HOME/ohos-sdk" -maxdepth 4 -print | sort | head -120
           openharmony_root="$(find "$HOME/ohos-sdk" -type d -path '*/default/openharmony' -print -quit)"
           test -n "$openharmony_root"
           sdk_root="${openharmony_root%/default/openharmony}"
