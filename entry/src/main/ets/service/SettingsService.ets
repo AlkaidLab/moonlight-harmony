@@ -49,6 +49,8 @@ export class SettingsKeys {
   static readonly REMOTE_RESOLUTION: string = 'settings_remote_resolution';
   static readonly REMOTE_FPS: string = 'settings_remote_fps';
   static readonly REMOTE_BITRATE: string = 'settings_remote_bitrate';
+  /** 异地直连（EasyTier 严格直连）总开关，默认开启 */
+  static readonly EASYTIER_DIRECT_ENABLED: string = 'settings_easytier_direct_enabled';
   static readonly VIDEO_FEC_PERCENTAGE: string = 'settings_video_fec_percentage';
   static readonly VIDEO_FEC_FIXED_PERCENTAGE: string = 'settings_video_fec_fixed_percentage';
   static readonly BANDWIDTH_PROBE_ENABLED: string = 'settings_bandwidth_probe_enabled';

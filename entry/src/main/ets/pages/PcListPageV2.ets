@@ -694,7 +694,12 @@ struct PcListPageV2 {
                 onlineTransitionVersion: computer.onlineTransitionVersion,
                 onTap: () => {
                   if (!computer.isOnline) {
-                    this.showComputerMenu(computer);
+                    if (computer.isPaired) {
+                      // 局域网离线但已配对：尝试 EasyTier 异地直连。
+                      this.actions!.connectDirect(computer);
+                    } else {
+                      this.showComputerMenu(computer);
+                    }
                   } else {
                     this.actions!.handleComputerTap(computer);
                   }
@@ -722,7 +727,12 @@ struct PcListPageV2 {
                 onlineTransitionVersion: computer.onlineTransitionVersion,
                 onTap: () => {
                   if (!computer.isOnline) {
-                    this.showComputerMenu(computer);
+                    if (computer.isPaired) {
+                      // 局域网离线但已配对：尝试 EasyTier 异地直连。
+                      this.actions!.connectDirect(computer);
+                    } else {
+                      this.showComputerMenu(computer);
+                    }
                   } else {
                     this.actions!.handleComputerTap(computer);
                   }
@@ -978,6 +988,10 @@ struct PcListPageV2 {
         });
         this.syncViewModelFromManager();
         ToastQueue.show({ message: `已成功配对 ${serverName}！` });
+        const latest = this.computerManager.getComputer(computer.uuid);
+        if (latest) {
+          await this.actions?.tryEnrollAfterPairing(latest);
+        }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
         ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
@@ -1044,6 +1058,12 @@ struct PcListPageV2 {
       onAppList: (c) => AppNav.push('AppListPageV2', { computerId: c.uuid } as AppListPageParams),
       onHostWebUi: (c) => AppNav.push('HostWebUiPage', { computerId: c.uuid } as HostWebUiPageParams),
       onUnpair: (c) => this.actions!.unpairComputer(c),
+      onDirectConnect: (c) => {
+        this.actions!.connectDirect(c);
+      },
+      onDirectDisconnect: (c) => {
+        this.actions!.disconnectDirect(c);
+      },
       onSleep: (c) => this.actions!.sleepComputer(c),
       onTestNetwork: (c) => this.actions!.testNetwork(c),
       onShowDetails: (c) => this.actions!.showComputerDetails(c),

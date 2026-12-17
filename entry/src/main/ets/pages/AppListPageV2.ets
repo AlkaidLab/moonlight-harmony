@@ -18,7 +18,7 @@ import { AppListItem } from '../components/AppListItem';
 import { AppListViewModel, ObservableApp } from '../viewmodel/AppViewModel';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
-import { PairState, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
 import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem } from '../components/dialogs/OptionPickerDialog';
 import { ConfirmDialog, ConfirmDialogConfig } from '../components/dialogs/ConfirmDialog';
 import { ToastQueue } from '../utils/ToastQueue';
@@ -27,6 +27,10 @@ import { StreamingSession } from '../service/streaming/StreamingSession';
 import { BandwidthProbeService } from '../service/network/BandwidthProbeService';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
+import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
+import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
+import { DirectLease } from '../service/easytier/EasyTierTypes';
 
 
 /**
@@ -76,6 +80,11 @@ struct AppListPageV2 {
   private runningPollTimerId: number = -1; // 退游戏后运行状态轮询定时器
   private runningPollAttempt: number = 0;
   private refreshInFlight: Promise<void> | null = null; // 进行中的刷新，用于合并重复请求
+  private directLease: DirectLease | null = null;
+  private directAttempted: boolean = false;
+  private loadGeneration: number = 0;
+  private pageActive: boolean = true;
+  private enrollPrompted: boolean = false;
 
   // 空列表重试常量（匹配 Android EMPTY_LIST_THRESHOLD）
   private static readonly EMPTY_LIST_THRESHOLD = 3;
@@ -149,7 +158,10 @@ struct AppListPageV2 {
   }
 
   aboutToAppear(): void {
+    this.pageActive = true;
     this.preserveBandwidthProbeForLaunch = false;
+    this.directAttempted = false;
+    this.enrollPrompted = false;
     this.updateLayoutConfig();
     
     const params = AppNav.topParams<AppListPageParams>();
@@ -192,6 +204,9 @@ struct AppListPageV2 {
   }
 
   aboutToDisappear(): void {
+    this.pageActive = false;
+    this.loadGeneration++;
+    this.releaseDirectLease();
     this.viewModel.cancelIconLoading();
     this.clearBandwidthProbeTimer();
     if (!this.preserveBandwidthProbeForLaunch) {
@@ -273,6 +288,8 @@ struct AppListPageV2 {
   }
 
   private async loadApps(): Promise<void> {
+    const generation = ++this.loadGeneration;
+    const isCurrent = (): boolean => this.pageActive && generation === this.loadGeneration;
     this.isLoading = true;
     this.loadError = '';
     this.cancelRetryTimer();
@@ -295,14 +312,55 @@ struct AppListPageV2 {
       
       // loadApps 会被 aboutToAppear 同步进入，此时组件未挂载，走全局 UI 载体取 context
       const context = UI.get().getHostContext() as common.UIAbilityContext;
+      this.releaseDirectLease();
+      if (computer.directAddress) {
+        this.directLease = EasyTierDirectService.getInstance().retain(computer.uuid);
+        if (!this.pageActive && this.directLease) {
+          this.directLease.release();
+          this.directLease = null;
+        }
+      }
       this.nvHttp = NvHttp.fromComputer(computer, context);
 
-      const apps = await this.getAppListWithRetry('加载');
+      let apps: AppEntry[] = [];
+      try {
+        apps = await this.getAppListWithRetry('加载');
+      } catch (lanErr) {
+        if (!isCurrent()) { return; }
+        // 局域网路径失败且尚未尝试过直连：若主机已开通异地直连，自动切到 P2P。
+        if (computer.directAddress || this.directAttempted) {
+          throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
+        }
+        this.directAttempted = true;
+        const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computer, context);
+        if (!isCurrent()) { return; }
+        if (!enrolled) {
+          throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
+        }
+        ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
+        await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
+          ToastQueue.show({ message: message, duration: 1200 });
+        }, isCurrent);
+        if (!isCurrent()) { return; }
+        const latest = this.computerManager.getComputer(this.computerId) ?? computer;
+        this.nvHttp = NvHttp.fromComputer(latest, context);
+        this.directLease = EasyTierDirectService.getInstance().retain(latest.uuid);
+        if (!this.pageActive && this.directLease) {
+          this.directLease.release();
+          this.directLease = null;
+        }
+        apps = await this.getAppListWithRetry('加载');
+      }
 
+      if (!isCurrent()) { return; }
       // 标记正在运行的应用
       this.markRunningApps(apps, computer.runningGameId);
 
       this.viewModel.setApps(apps, this.nvHttp);
+      // 已配对但未开通异地直连：在局域网内打开应用列表时尝试补开通（不阻塞 UI）。
+      if (!computer.directAddress) {
+        void this.tryEnrollExistingPairing(computer, context);
+      }
       this.calculateOptimalRowCount();
       this.loadDisplays();
       this.waitForFirstAppIcon();
@@ -310,6 +368,7 @@ struct AppListPageV2 {
       // 成功 → 重置计数
       this.loadAttempt = 0;
     } catch (err) {
+      if (!isCurrent()) { return; }
       const errMsg = (err as Error).message || '未知错误';
       this.loadError = this.diagnoseError(errMsg);
       this.loadAttempt++;
@@ -318,7 +377,66 @@ struct AppListPageV2 {
         this.startRetryCountdown();
       }
     } finally {
-      this.isLoading = false;
+      if (isCurrent()) { this.isLoading = false; }
+    }
+  }
+
+  /** 已配对主机在局域网内打开时补开通异地直连。 */
+  private async tryEnrollExistingPairing(computer: ComputerInfo,
+    context: common.UIAbilityContext): Promise<void> {
+    if (this.enrollPrompted) {
+      return;
+    }
+    this.enrollPrompted = true;
+    try {
+      const clientCert = EasyTierEnrollmentStore.readClientCertPem(context);
+      if (await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert)) {
+        return;
+      }
+      const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+      if (result.state === 'enrolled') {
+        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      } else if (result.state === 'approval' && result.approvalCode) {
+        this.showConfirmDialog({
+          title: '允许此设备异地直连',
+          message: `请在 Sunshine 确认一次，核对码 ${result.approvalCode}。开通前请保持同一局域网。`,
+          confirmButton: {
+            text: '我已完成授权',
+            onClick: () => {
+              this.retryEnrollExistingPairing(computer, context);
+            }
+          },
+          cancelButton: {
+            text: '稍后',
+            onClick: () => {
+            }
+          }
+        });
+      }
+      // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
+    } catch (err) {
+      Logger.warn('AppListPageV2', `AppListPageV2: 补开通异地直连失败: ${(err as Error).message}`);
+    }
+  }
+
+  private async retryEnrollExistingPairing(computer: ComputerInfo,
+    context: common.UIAbilityContext): Promise<void> {
+    const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+    if (result.state === 'enrolled') {
+      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      return;
+    }
+    if (result.state === 'approval' && result.approvalCode) {
+      ToastQueue.show({ message: `请在 Sunshine 确认，核对码 ${result.approvalCode}`, duration: 3000 });
+      return;
+    }
+    ToastQueue.show({ message: result.message ?? '异地直连开通失败', duration: 2500 });
+  }
+
+  private releaseDirectLease(): void {
+    if (this.directLease) {
+      this.directLease.release();
+      this.directLease = null;
     }
   }
 
@@ -993,6 +1111,7 @@ struct AppListPageV2 {
           .height(36)
           .onClick(() => {
             this.loadAttempt = 0;
+            this.directAttempted = false;
             this.loadApps();
           })
 

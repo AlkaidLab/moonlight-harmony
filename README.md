@@ -177,7 +177,7 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 
 ### 开发环境
 
-- **DevEco Studio**：6.1 或更高版本；已验证 HarmonyOS 26.0.0 Beta1 SDK 可进入编译流程
+- **DevEco Studio**：使用包含 HarmonyOS 26.0.0 SDK 的版本；CI 使用 Command Line Tools 26.0.0.821
 - **HarmonyOS SDK**：兼容 API 12+；当前 targetSdkVersion 保持 6.1.1(24)
 - **Node.js**：20.x 或更高版本
 - **JDK/JBR**：本地打包 HAP 需要可用的 Java Runtime，可直接使用 DevEco Studio 自带 JBR
@@ -244,6 +244,13 @@ npm run check
 # 编译调试版应用（与 CI 使用相同的任务）
 node hvigorw.js assembleApp --mode project -p product=default -p buildMode=debug --no-daemon
 ```
+
+### GitHub Release 发布
+
+- 在 Actions → Build HarmonyOS 手动选择 `release` 可试打包，只上传 HAP 和同名 `.sha256` 文件，不创建 Release。
+- 确认版本号和变更记录后，在目标提交推送版本标签（如 `v1.0.0.825`）。仓库检查与构建通过后自动发布到 GitHub Releases。含连字符的标签（如 `v1.0.0.825-rc1`）发布为预发布版。
+- 默认产物为 `unsigned.hap`，需要自行签名后安装。正式签名需配置上述 Client ID 及六项 Actions Secrets：`SIGNING_CERT`、`SIGNING_PROFILE`、`SIGNING_KEYSTORE`（分别为证书、描述文件、密钥库的 Base64），以及 `SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。只配置部分签名项会中止构建。
+- 下载 HAP 和校验文件到同一目录，执行 `sha256sum -c <文件名>.hap.sha256` 校验。
 
 ## 问题反馈
 

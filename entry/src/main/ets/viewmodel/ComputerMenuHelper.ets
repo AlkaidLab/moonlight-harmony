@@ -34,6 +34,10 @@ export interface ComputerMenuCallbacks {
   onHostWebUi: (computer: ObservableComputer) => void;
   /** 取消配对 */
   onUnpair: (computer: ObservableComputer) => void;
+  /** 尝试异地直连 */
+  onDirectConnect: (computer: ObservableComputer) => void;
+  /** 断开异地直连 */
+  onDirectDisconnect: (computer: ObservableComputer) => void;
   /** 休眠电脑 */
   onSleep: (computer: ObservableComputer) => void;
   /** 网络测试 */
@@ -66,8 +70,17 @@ export class ComputerMenuHelper {
     const actionMap = new Map<string, () => void>();
     let actionIndex = 0;
     
-    // 离线状态 - 显示唤醒选项
+    // 离线状态 - 已配对主机优先尝试异地直连，同时保留 WOL
     if (!computer.isOnline) {
+      if (computer.isPaired) {
+        const directKey = `action_${actionIndex++}`;
+        actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
+        options.push({
+          title: '异地直连',
+          subtitle: '通过 EasyTier P2P 直连这台主机',
+          value: directKey
+        });
+      }
       const key = `action_${actionIndex++}`;
       actionMap.set(key, () => callbacks.onWake(computer));
       options.push({
@@ -123,6 +136,25 @@ export class ComputerMenuHelper {
         subtitle: '打开 Sunshine 主机管理页面',
         value: hostWebUiKey
       });
+
+      // 异地直连：已开通的主机在外网可直接点卡片；这里提供手动重连/断开入口。
+      if (computer.isDirectActive) {
+        const directOffKey = `action_${actionIndex++}`;
+        actionMap.set(directOffKey, () => callbacks.onDirectDisconnect(computer));
+        options.push({
+          title: '断开异地直连',
+          subtitle: '停止 EasyTier P2P 隧道，回到局域网连接',
+          value: directOffKey
+        });
+      } else {
+        const directKey = `action_${actionIndex++}`;
+        actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
+        options.push({
+          title: '异地直连',
+          subtitle: '通过 EasyTier P2P 直连这台主机',
+          value: directKey
+        });
+      }
       
       // 取消配对
       const unpairKey = `action_${actionIndex++}`;

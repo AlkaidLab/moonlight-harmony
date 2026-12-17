@@ -358,6 +358,24 @@ export struct ComputerCard {
           .fontColor(this.getStatusTextColor())
           .opacity(this.onlineHintActive ? this.onlineTextOpacity : 1)
           .translate({ y: this.onlineHintActive ? this.onlineTextOffset : 0 })
+
+        if (this.computer.isDirectActive) {
+          Text('P2P')
+            .fontSize(AppSizes.FontCaption)
+            .fontColor(AppColors.Primary)
+            .padding({ left: AppSpacing.XSmall, right: AppSpacing.XSmall, top: 1, bottom: 1 })
+            .border({ width: 1, color: AppColors.Primary })
+            .borderRadius(AppSizes.RadiusSmall)
+            .margin({ left: AppSpacing.Small })
+        } else if (!this.computer.isOnline && this.computer.isPaired) {
+          Text('可异地直连')
+            .fontSize(AppSizes.FontCaption)
+            .fontColor(AppColors.Primary)
+            .padding({ left: AppSpacing.XSmall, right: AppSpacing.XSmall, top: 1, bottom: 1 })
+            .border({ width: 1, color: AppColors.Primary })
+            .borderRadius(AppSizes.RadiusSmall)
+            .margin({ left: AppSpacing.Small })
+        }
       }
       .margin({ top: AppSpacing.Small })
     }

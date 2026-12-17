@@ -88,6 +88,14 @@
       "desc": "HarmonyOS 单元测试框架",
       "url": "ohpm.openharmony.cn/#/cn/detail/@ohos%2Fhypium",
       "showInAbout": false
+    },
+    {
+      "name": "EasyTier",
+      "license": "LGPL-3.0",
+      "licenseType": "Copyleft",
+      "desc": "异地直连 P2P 虚拟网络运行时（严格直连分支）",
+      "url": "github.com/AlkaidLab/EasyTier",
+      "showInAbout": true
     }
   ]
 }
