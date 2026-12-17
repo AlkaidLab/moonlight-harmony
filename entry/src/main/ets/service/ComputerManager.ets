@@ -844,6 +844,7 @@ export class ComputerManager {
           !(usbTransportAtRequest || this.isUsbTransportOf(existing, address));
         this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
           raceDecidesAddress, robustServerInfo &&
+            !isLanIPv4Address(parseAddressAndPort(address).host) &&
             parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
         if (raceDecidesAddress && isLanIPv4Address(address) && !isLoopbackIPv4(address)) {
           // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
@@ -882,6 +883,7 @@ export class ComputerManager {
 
       this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
         false, robustServerInfo &&
+          !isLanIPv4Address(parseAddressAndPort(address).host) &&
           parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
 
       this.computers.set(computer.uuid, computer);
