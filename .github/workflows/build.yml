@@ -15,6 +15,9 @@ on:
         type: choice
         options: [debug, release]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -47,7 +50,9 @@ jobs:
         run: npm run check
 
   build:
-    name: Build (${{ github.event.inputs.build_type || 'debug' }})
+    name: Build (${{ startsWith(github.ref, 'refs/tags/v') && 'release' || inputs.build_type || 'debug' }})
+    outputs:
+      signing: ${{ steps.package.outputs.signing }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -85,15 +90,6 @@ jobs:
             echo "value=release" >> "$GITHUB_OUTPUT"
           else
             echo "value=debug" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Check signing config
-        id: signing
-        shell: bash
-        run: |
-          if [[ -n "${{ secrets.SIGNING_CERT }}" && -n "${{ secrets.SIGNING_PROFILE }}" && -n "${{ secrets.SIGNING_KEYSTORE }}" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Cache HarmonyOS command line tools
         id: sdk-cache
@@ -155,41 +151,51 @@ jobs:
         run: |
           ohpm config set registry https://ohpm.openharmony.cn/ohpm/
           ohpm install --all
-      - name: Prepare signing files
-        if: steps.signing.outputs.available == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p .signing
-          echo "${{ secrets.SIGNING_CERT }}" | base64 -d > .signing/cert.cer
-          echo "${{ secrets.SIGNING_PROFILE }}" | base64 -d > .signing/profile.p7b
-          echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > .signing/keystore.p12
-      - name: Create CI build profile
-        shell: bash
+      - name: Configure release signing
+        if: steps.mode.outputs.value == 'release' && github.event_name != 'pull_request'
+        id: signing
         env:
-          BUILD_MODE: ${{ steps.mode.outputs.value }}
-          SIGNED: ${{ steps.signing.outputs.available }}
+          CERT: ${{ secrets.SIGNING_CERT }}
+          PROFILE: ${{ secrets.SIGNING_PROFILE }}
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
         run: |
-          set -euo pipefail
           python3 - <<'PY'
-          import json
+          import base64, json, os
           from pathlib import Path
-          profile = json.loads(Path('build-profile.json5').read_text())
-          product = profile['app']['products'][0]
-          if '${{ steps.signing.outputs.available }}' == 'true':
-              profile['app']['signingConfigs'] = [{
-                  'name': 'default', 'type': 'HarmonyOS', 'material': {
-                      'certpath': str(Path.cwd() / '.signing/cert.cer'),
-                      'profile': str(Path.cwd() / '.signing/profile.p7b'),
-                      'storeFile': str(Path.cwd() / '.signing/keystore.p12'),
-                      'keyAlias': '${{ secrets.SIGNING_KEY_ALIAS }}',
-                      'keyPassword': '${{ secrets.SIGNING_KEY_PASSWORD }}',
-                      'storePassword': '${{ secrets.SIGNING_STORE_PASSWORD }}',
-                      'signAlg': 'SHA256withECDSA'
-                  }
-              }]
-              product['signingConfig'] = 'default'
-          Path('build-profile.json5').write_text(json.dumps(profile, indent=2) + '\n')
+
+          files = {'CERT': 'cert.cer', 'PROFILE': 'profile.p7b', 'KEYSTORE': 'keystore.p12'}
+          keys = [*files, 'KEY_ALIAS', 'KEY_PASSWORD', 'STORE_PASSWORD']
+          missing = [key for key in keys if not os.environ[key]]
+          if len(missing) == len(keys):
+              print('::notice::No signing credentials configured; building unsigned HAP')
+              raise SystemExit(0)
+          if missing:
+              raise SystemExit('Missing signing secrets: ' + ', '.join('SIGNING_' + k for k in missing))
+
+          directory = Path(os.environ['RUNNER_TEMP']) / 'signing'
+          directory.mkdir(mode=0o700)
+          for key, filename in files.items():
+              (directory / filename).write_bytes(base64.b64decode(''.join(os.environ[key].split()), validate=True))
+          path = Path('build-profile.json5')
+          profile = json.loads(path.read_text())
+          profile['app']['signingConfigs'] = [{
+              'name': 'default', 'type': 'HarmonyOS', 'material': {
+                  'certpath': str(directory / files['CERT']),
+                  'profile': str(directory / files['PROFILE']),
+                  'storeFile': str(directory / files['KEYSTORE']),
+                  'keyAlias': os.environ['KEY_ALIAS'],
+                  'keyPassword': os.environ['KEY_PASSWORD'],
+                  'storePassword': os.environ['STORE_PASSWORD'],
+                  'signAlg': 'SHA256withECDSA'
+              }
+          }]
+          profile['app']['products'][0]['signingConfig'] = 'default'
+          path.write_text(json.dumps(profile, indent=2) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('available=true', file=output)
           PY
       - name: Build app
         shell: bash
@@ -206,6 +212,24 @@ jobs:
           haps=(entry/build/default/outputs/**/*.hap)
           test "${#haps[@]}" -gt 0
           for hap in "${haps[@]}"; do python3 ci/check-rcp-module.py "$hap"; done
+      - name: Package release assets
+        if: steps.mode.outputs.value == 'release'
+        id: package
+        env:
+          SIGNING: ${{ steps.signing.outputs.available == 'true' && 'signed' || 'unsigned' }}
+        run: |
+          version="build-$GITHUB_RUN_ID"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="$GITHUB_REF_NAME"
+            [[ "$version" =~ ^v[0-9A-Za-z._+-]+$ ]] || { echo "::error::Invalid release tag"; exit 1; }
+          fi
+          # assembleApp also emits app/entry-default.hap; ship only the explicit variant.
+          name="Moonlight-Harmony-$version-$SIGNING.hap"
+          mkdir dist
+          cp "entry/build/default/outputs/default/entry-default-$SIGNING.hap" "dist/$name"
+          cd dist
+          sha256sum "$name" > "$name.sha256"
+          echo "signing=$SIGNING" >> "$GITHUB_OUTPUT"
       - name: Upload build logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -218,9 +242,42 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: harmonyos-${{ steps.mode.outputs.value }}-${{ github.run_id }}
-          path: entry/build/default/outputs/**/*.hap
+          path: ${{ steps.mode.outputs.value == 'release' && 'dist/' || 'entry/build/default/outputs/**/*.hap' }}
           if-no-files-found: error
           retention-days: 7
       - name: Cleanup signing files
         if: always()
-        run: rm -rf .signing
+        run: |
+          rm -rf "$RUNNER_TEMP/signing"
+          git restore -- build-profile.json5
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [checks, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: harmonyos-release-${{ github.run_id }}
+          path: dist
+      - name: Verify and publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING: ${{ needs.build.outputs.signing }}
+        run: |
+          name="Moonlight-Harmony-$GITHUB_REF_NAME-$SIGNING.hap"
+          sha256sum --check "$name.sha256"
+          options=()
+          if [[ "$SIGNING" == unsigned ]]; then
+            options+=(--notes "未签名 HAP，需自行签名后安装。")
+          fi
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$name" "$name.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Moonlight Harmony $GITHUB_REF_NAME ($SIGNING)" "${options[@]}"

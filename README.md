@@ -245,6 +245,13 @@ npm run check
 node hvigorw.js assembleApp --mode project -p product=default -p buildMode=debug --no-daemon
 ```
 
+### GitHub Release 发布
+
+- 在 Actions → Build HarmonyOS 手动选择 `release` 可试打包，只上传 HAP 和同名 `.sha256` 文件，不创建 Release。
+- 确认版本号和变更记录后，在目标提交推送版本标签（如 `v1.0.0.825`）。仓库检查与构建通过后自动发布到 GitHub Releases。含连字符的标签（如 `v1.0.0.825-rc1`）发布为预发布版。
+- 默认产物为 `unsigned.hap`，需要自行签名后安装。正式签名需配置上述 Client ID 及六项 Actions Secrets：`SIGNING_CERT`、`SIGNING_PROFILE`、`SIGNING_KEYSTORE`（分别为证书、描述文件、密钥库的 Base64），以及 `SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。只配置部分签名项会中止构建。
+- 下载 HAP 和校验文件到同一目录，执行 `sha256sum -c <文件名>.hap.sha256` 校验。
+
 ## 问题反馈
 
 先在 [Issues](https://github.com/AlkaidLab/moonlight-harmony/issues) 里搜一下有没有相同的问题，没有的话[新建一个](https://github.com/AlkaidLab/moonlight-harmony/issues/new)，并附上：
