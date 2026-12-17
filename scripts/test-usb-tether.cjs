@@ -55,7 +55,7 @@ const NET_EXPORTS = ['parseIPv4', 'isPrivateIPv4', 'isLoopbackIPv4', 'isLinkLoca
   'isLanAddress', 'isPublicAddress', 'isLanIPv4Address', 'detectAddressType', 'getAddressTypeLabel',
   'getBestIpv6Address', 'isIPv6Global', 'parseAddressAndPort', 'parseRtspSessionHost', 'formatAddressForUrl'];
 const POLICY_EXPORTS = ['ServerIdentityDisposition', 'classifyServerIdentity', 'collectKnownAddresses',
-  'isAddressInSubnet', 'normalizeUsbSubnet', 'getUsbSubnetGateway', 'isUsbLinkAddress', 'mergeLocalAddress', 'mergeManualAddress',
+  'isAddressInSubnet', 'normalizeUsbSubnet', 'getUsbSubnetGateway', 'isUsbLinkAddress', 'mergeLocalAddress',
   'PollResultTier', 'classifyPollAddressTier', 'isHigherPollTier', 'listUsbScanTargets',
   'parseUsbSubnetList', 'parseStoredUsbSubnets'];
 const MODEL_EXPORTS = ['ComputerState', 'PairState', 'ComputerInfoBuilder', 'selectBestAddress', 'isUsbActiveConnection'];
@@ -67,15 +67,6 @@ test('VPN LocalIP does not erase the saved LAN fallback or manual address', () =
   const LAN = '10.123.172.245';
   const VPN = '10.6.22.1';
   assert.equal(TEST_POLICY.mergeLocalAddress(LAN, VPN, VPN, false, true), LAN);
-  assert.equal(TEST_POLICY.mergeManualAddress('', VPN), VPN);
-  assert.equal(TEST_POLICY.mergeManualAddress(VPN, LAN), VPN);
-  assert.equal(TEST_POLICY.collectKnownAddresses({
-    address: LAN,
-    localAddress: LAN,
-    remoteAddress: '',
-    manualAddress: VPN,
-    manualAddresses: ['vpn.example.com:47990']
-  }).join('|'), VPN + '|vpn.example.com:47990|' + LAN);
 });
 
 /**

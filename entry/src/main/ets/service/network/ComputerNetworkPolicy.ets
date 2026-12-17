@@ -61,11 +61,6 @@ export function collectKnownAddresses(
     add(computer.preferredAddress);
   }
   add(computer.manualAddress);
-  if (computer.manualAddresses) {
-    for (const address of computer.manualAddresses) {
-      add(address);
-    }
-  }
   add(computer.address);
   add(computer.localAddress);
   add(computer.remoteAddress);
@@ -224,13 +219,6 @@ export function mergeLocalAddress(
 }
 
 /** 保留同一主机已有的手动地址，最新验证地址由 address 字段承载。 */
-export function mergeManualAddress(current: string, requested: string): string {
-  if (current && current !== requested) {
-    return current;
-  }
-  return requested;
-}
-
 /** 轮询成功结果的优先层级，数值越小越优先 */
 export enum PollResultTier {
   USB_TETHER = 0,

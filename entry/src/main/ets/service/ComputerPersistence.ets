@@ -35,7 +35,6 @@ interface SavedComputerData {
   localAddress: string;
   remoteAddress: string;
   manualAddress?: string;
-  manualAddresses?: string[];
   ipv6Address?: string;
   preferredAddress?: string;
   usbAddress?: string;
@@ -80,7 +79,6 @@ export class ComputerPersistence {
       localAddress: computer.localAddress,
       remoteAddress: computer.remoteAddress,
       manualAddress: computer.manualAddress,
-      manualAddresses: computer.manualAddresses,
       ipv6Address: computer.ipv6Address,
       preferredAddress: computer.preferredAddress,
       usbAddress: computer.usbAddress,
@@ -132,7 +130,6 @@ export class ComputerPersistence {
           localAddress: computer.localAddress,
           remoteAddress: computer.remoteAddress,
           manualAddress: computer.manualAddress,
-          manualAddresses: computer.manualAddresses,
           ipv6Address: computer.ipv6Address,
           preferredAddress: computer.preferredAddress,
           usbAddress: computer.usbAddress,
@@ -202,7 +199,6 @@ export class ComputerPersistence {
           .setLocalAddress(cleanLocalAddr || addressHost)
           .setRemoteAddress(saved.remoteAddress || '')
           .setManualAddress(saved.manualAddress)
-          .setManualAddresses(saved.manualAddresses)
           .setIpv6Address(saved.ipv6Address)
           .setPreferredAddress(saved.preferredAddress)
           .setUsbAddress(saved.usbAddress)

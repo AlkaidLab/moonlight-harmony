@@ -22,7 +22,6 @@ import {
   classifyServerIdentity,
   collectKnownAddresses,
   isHigherPollTier,
-  mergeManualAddress,
   mergeLocalAddress,
   PollResultTier,
   ServerIdentityDisposition
@@ -700,13 +699,10 @@ export class ComputerManager {
 
     // 保存用户手动输入的地址（仅主机部分，端口已存储在 httpPort 中）
     // 这个地址永不会被自动发现覆盖，轮询时最优先尝试
-    result.manualAddress = mergeManualAddress(result.manualAddress || '', parsed.host);
-    const requestedEndpoint = parsed.port ? addressInput.trim() : parsed.host;
-    const manualAddresses = result.manualAddresses ? result.manualAddresses.slice() : [];
-    if (manualAddresses.indexOf(requestedEndpoint) < 0) {
-      manualAddresses.push(requestedEndpoint);
-    }
-    result.manualAddresses = manualAddresses;
+    const existingManualHost = parseAddressAndPort(result.manualAddress || '').host;
+    const preserveExistingManual = isLanIPv4Address(parsed.host) &&
+      existingManualHost !== '' && !isLanIPv4Address(existingManualHost);
+    result.manualAddress = preserveExistingManual ? result.manualAddress : parsed.host;
 
     // 域名场景：把解析出的 IPv6 字面量持久化，让后续轮询并行尝试时 IPv6 字面量直连可用
     if (resolvedIpv6) {

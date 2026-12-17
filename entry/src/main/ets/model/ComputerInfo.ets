@@ -42,7 +42,6 @@ export interface AddressHolder {
   localAddress: string;
   remoteAddress: string;
   manualAddress?: string;
-  manualAddresses?: string[];
   ipv6Address?: string;
   preferredAddress?: string;
   /**
@@ -210,7 +209,6 @@ export class ComputerInfoBuilder {
       localAddress: '',
       remoteAddress: '',
       manualAddress: undefined,
-      manualAddresses: undefined,
       ipv6Address: undefined,
       preferredAddress: undefined,
       usbAddress: undefined,
@@ -261,10 +259,6 @@ export class ComputerInfoBuilder {
     return this;
   }
 
-  setManualAddresses(manualAddresses: string[] | undefined): ComputerInfoBuilder {
-    this.info.manualAddresses = manualAddresses;
-    return this;
-  }
 
   setIpv6Address(ipv6Address: string | undefined): ComputerInfoBuilder {
     this.info.ipv6Address = ipv6Address;
@@ -349,7 +343,6 @@ export class ComputerInfoBuilder {
       localAddress: this.info.localAddress,
       remoteAddress: this.info.remoteAddress,
       manualAddress: this.info.manualAddress,
-      manualAddresses: this.info.manualAddresses,
       ipv6Address: this.info.ipv6Address,
       preferredAddress: this.info.preferredAddress,
       usbAddress: this.info.usbAddress,
