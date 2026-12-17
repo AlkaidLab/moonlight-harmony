@@ -224,6 +224,10 @@ moonlight-harmony/
 
 ### 构建项目
 
+开发者模式的 GitHub Star 验证使用 `entry/src/main/ets/config/GitHubOAuthConfig.ets`。这个文件由 Git 忽略，新建发布工作区时需从原工作区复制，或复制同目录的 `.example` 模板并填写已启用 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填入 Client Secret。
+
+签名 release 打包前会检查 Client ID。调试或未签名构建可以使用空模板，此时开发者模式只提供激活码入口。GitHub Actions 从仓库变量 `MOONLIGHT_OAUTH_CLIENT_ID` 生成配置，保留已有的本地文件。
+
 ```bash
 # 克隆仓库
 git clone https://github.com/AlkaidLab/moonlight-harmony.git

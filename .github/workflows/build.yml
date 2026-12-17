@@ -139,6 +139,18 @@ jobs:
             ~/.ohpm
           key: ohpm-${{ hashFiles('**/oh-package.json5') }}
           restore-keys: ohpm-
+      - name: Prepare app configuration
+        env:
+          CLIENT_ID: ${{ vars.MOONLIGHT_OAUTH_CLIENT_ID }}
+        working-directory: entry/src/main/ets/config
+        run: |
+          if [[ -n "$CLIENT_ID" && ! "$CLIENT_ID" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            echo "::error::Invalid MOONLIGHT_OAUTH_CLIENT_ID"
+            exit 1
+          fi
+          cp DevKeySecret.ets.example DevKeySecret.ets
+          sed "s/^export const GITHUB_OAUTH_CLIENT_ID = '';/export const GITHUB_OAUTH_CLIENT_ID = '$CLIENT_ID';/" \
+            GitHubOAuthConfig.ets.example > GitHubOAuthConfig.ets
       - name: Install ohpm dependencies
         run: |
           ohpm config set registry https://ohpm.openharmony.cn/ohpm/
