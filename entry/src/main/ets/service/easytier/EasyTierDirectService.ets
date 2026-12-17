@@ -448,10 +448,20 @@ export class EasyTierDirectService {
     onProgress?: (message: string) => void): Promise<void> {
     const httpsPort = record.configuration.httpPort + EASYTIER_HTTPS_OFFSET;
     const url = `https://${loopback}:${httpsPort}/serverinfo?uniqueid=easytier-probe`;
-    const pinnedServerCertPath = `${context.filesDir}/easytier_server_cert_${instanceName(computer.uuid)}.pem`;
-    EasyTierEnrollmentStore.writePinnedServerCertPem(pinnedServerCertPath, computer.serverCert);
     const security: rcp.SecurityConfiguration = {
-      remoteValidation: { filePath: pinnedServerCertPath },
+      remoteValidation: (ctx: rcp.ValidationContext): boolean => {
+        const expected = computer.serverCert.replace(/\s+/g, '');
+        for (const pem of ctx.pemCerts) {
+          if (typeof pem !== 'string') {
+            continue;
+          }
+          const body = pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
+          if (body.length > 0 && body === expected) {
+            return true;
+          }
+        }
+        return false;
+      },
       certificate: {
         type: 'PEM',
         filePath: `${context.filesDir}/client_cert.pem`,

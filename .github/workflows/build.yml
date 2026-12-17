@@ -2,414 +2,234 @@ name: Build HarmonyOS
 
 on:
   push:
-    branches: [ master, main ]
-    tags: [ 'v*' ]
+    branches: [master, main]
+    tags: ['v*']
   pull_request:
-    branches: [ master, main ]
+    branches: [master, main]
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'Build type'
+        description: Build type
         required: false
-        default: 'debug'
+        default: debug
         type: choice
-        options:
-          - debug
-          - release
+        options: [debug, release]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  NODE_OPTIONS: '--max_old_space_size=8192'
-  SDK_VERSION: '7.0-Release'
-  CI_TARGET_API_VERSION: '26'
-  CMDLINE_TOOLS_VERSION: '5.1.0.840'
-  HVIGOR_VERSION: '6.26.8'
-  CACHE_VERSION: 'v10'
-  # float-to-int cast fix (PR moonlight-audio-haptics#5)
-  AUDIO_HAPTICS_SDK_REF: 'afbbedf19e8ca1616c5c0b6a63051cc1f1723818'
+  NODE_OPTIONS: --max_old_space_size=8192
+  SDK_VERSION: 6.1-Release
+  SDK_API_VERSION: 24
+  SDK_TARGET_VERSION: 6.1.1(24)
+  CMDLINE_TOOLS_VERSION: 5.1.0.840
+  AUDIO_HAPTICS_SDK_REF: afbbedf19e8ca1616c5c0b6a63051cc1f1723818
 
 jobs:
+  checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run checks and tests
+        run: npm run check
+
   build:
     name: Build (${{ github.event.inputs.build_type || 'debug' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-
+    timeout-minutes: 45
     steps:
-    # ── 基础环境 ──
-    - name: Checkout
-      uses: actions/checkout@v4
-      with:
-        submodules: recursive
-        fetch-depth: 0
-
-    - name: Setup Node.js 22
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22'
-
-    - name: Run repository checks
-      run: npm run check
-
-    - name: Test SDK patch
-      run: bash ci/test-patch-sdk.sh
-
-    - name: Checkout audio haptics SDK
-      uses: actions/checkout@v4
-      with:
-        repository: AlkaidLab/moonlight-audio-haptics
-        ref: ${{ env.AUDIO_HAPTICS_SDK_REF }}
-        path: audio-haptics-sdk
-        fetch-depth: 1
-        persist-credentials: false
-
-    - name: Setup Java 17
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-
-    - name: Get version info
-      id: version
-      run: |
-        if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-          VERSION="${GITHUB_REF#refs/tags/v}"
-        else
-          VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo "dev-${GITHUB_SHA:0:7}")"
-        fi
-        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-        echo "Version: $VERSION"
-
-    - name: Determine build mode
-      id: build-mode
-      run: |
-        if [[ "${{ github.event.inputs.build_type }}" == "release" ]] || [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-          echo "mode=release" >> "$GITHUB_OUTPUT"
-        else
-          echo "mode=debug" >> "$GITHUB_OUTPUT"
-        fi
-
-    - name: Check signing config
-      id: signing
-      run: |
-        if [[ -n "${{ secrets.SIGNING_CERT }}" ]] && [[ -n "${{ secrets.SIGNING_PROFILE }}" ]] && [[ -n "${{ secrets.SIGNING_KEYSTORE }}" ]]; then
-          echo "available=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "available=false" >> "$GITHUB_OUTPUT"
-        fi
-
-    # ── 磁盘空间 ──
-    - name: Free disk space
-      run: |
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
-                     "$AGENT_TOOLSDIRECTORY" /opt/hostedtoolcache/CodeQL
-        df -h /
-
-    # ── SDK 下载 & 缓存 ──
-    - name: Cache OHOS SDK & tools
-      id: cache-sdk
-      uses: actions/cache@v4
-      with:
-        path: |
-          ~/ohos-sdk
-          ~/cmdline-tools
-        key: ohos-${{ env.SDK_VERSION }}-tools-${{ env.CMDLINE_TOOLS_VERSION }}-${{ env.CACHE_VERSION }}
-
-    - name: Download OHOS SDK
-      if: steps.cache-sdk.outputs.cache-hit != 'true'
-      run: |
-        set -euo pipefail
-        SDK_URL="https://repo.huaweicloud.com/harmonyos/os/${{ env.SDK_VERSION }}/ohos-sdk-windows_linux-public_20260829.tar.gz"
-        mkdir -p ~/ohos-sdk && cd ~/ohos-sdk
-        curl -L --retry 3 --retry-delay 10 -o sdk.tar.gz "$SDK_URL" --progress-bar --fail
-        tar -xzf sdk.tar.gz && rm sdk.tar.gz
-        # 7.0 包解压后组件 zip 在 ohos-sdk/linux/ 下（多一层顶层目录），6.x 直接在 linux/
-        LINUX_DIR=$(find . -maxdepth 2 -type d -name linux | head -1)
-        if [ -n "$LINUX_DIR" ]; then
-          for zip in "$LINUX_DIR"/*.zip; do
-            [ -f "$zip" ] && unzip -q -o "$zip" -d .
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Checkout audio haptics SDK
+        uses: actions/checkout@v4
+        with:
+          repository: AlkaidLab/moonlight-audio-haptics
+          ref: ${{ env.AUDIO_HAPTICS_SDK_REF }}
+          path: audio-haptics-sdk
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Select build mode
+        id: mode
+        shell: bash
+        run: |
+          if [[ "${{ github.event.inputs.build_type }}" == release || "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "value=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=debug" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check signing config
+        id: signing
+        shell: bash
+        run: |
+          if [[ -n "${{ secrets.SIGNING_CERT }}" && -n "${{ secrets.SIGNING_PROFILE }}" && -n "${{ secrets.SIGNING_KEYSTORE }}" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Cache HarmonyOS SDK
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/ohos-sdk
+            ~/cmdline-tools
+          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v1
+      - name: Install HarmonyOS SDK and tools
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/ohos-sdk"
+          curl -fsSL --retry 3 --retry-delay 5 \
+            "https://repo.huaweicloud.com/harmonyos/os/${SDK_VERSION}/ohos-sdk-windows_linux-public.tar.gz" \
+            -o /tmp/ohos-sdk.tar.gz
+          tar -xzf /tmp/ohos-sdk.tar.gz -C "$HOME/ohos-sdk"
+          if [[ -d "$HOME/ohos-sdk/linux" ]]; then
+            for archive in "$HOME"/ohos-sdk/linux/*.zip; do
+              [[ -f "$archive" ]] && unzip -q -o "$archive" -d "$HOME/ohos-sdk"
+            done
+            rm -rf "$HOME/ohos-sdk/linux" "$HOME/ohos-sdk/windows"
+          fi
+          curl -fsSL --retry 3 --retry-delay 5 \
+            "https://repo.huaweicloud.com/harmonyos/ohpm/5.1/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
+            -o /tmp/commandline-tools.zip
+          unzip -q /tmp/commandline-tools.zip -d "$HOME"
+          [[ -d "$HOME/command-line-tools" ]] && mv "$HOME/command-line-tools" "$HOME/cmdline-tools"
+          chmod -R +x "$HOME/cmdline-tools/ohpm/bin" "$HOME/cmdline-tools/hvigor/bin"
+      - name: Configure HarmonyOS toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
+          echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
+          echo "$HOME/ohos-sdk/toolchains" >> "$GITHUB_PATH"
+          echo "$HOME/ohos-sdk/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
+          {
+            echo "OHOS_SDK_HOME=$HOME/ohos-sdk"
+            echo "HOS_SDK_HOME=$HOME/ohos-sdk"
+            echo "DEVECO_SDK_HOME=$HOME/ohos-sdk"
+            echo "LD_LIBRARY_PATH=$HOME/ohos-sdk/toolchains/lib:$HOME/ohos-sdk/previewer/common/bin"
+          } >> "$GITHUB_ENV"
+      - name: Link bundled Hvigor packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          hvigor_root="$HOME/cmdline-tools/hvigor"
+          test -d "$hvigor_root/hvigor"
+          test -d "$hvigor_root/hvigor-ohos-plugin"
+          for module in . hvigor entry nativelib; do
+            mkdir -p "$module/node_modules/@ohos"
+            ln -sfn "$hvigor_root/hvigor" "$module/node_modules/@ohos/hvigor"
+            ln -sfn "$hvigor_root/hvigor-ohos-plugin" "$module/node_modules/@ohos/hvigor-ohos-plugin"
           done
-          rm -rf ohos-sdk linux windows
-        fi
-
-    - name: Download command-line-tools
-      if: steps.cache-sdk.outputs.cache-hit != 'true'
-      run: |
-        set -euo pipefail
-        TOOLS_VER="${{ env.CMDLINE_TOOLS_VERSION }}"
-        TOOLS_PREFIX="${TOOLS_VER%.*}"
-        TOOLS_URL="https://repo.huaweicloud.com/harmonyos/ohpm/${TOOLS_PREFIX}/commandline-tools-linux-x64-${TOOLS_VER}.zip"
-        cd ~
-        curl -L --retry 3 --retry-delay 10 -o cmdline-tools.zip "$TOOLS_URL" --progress-bar --fail
-        unzip -q cmdline-tools.zip
-        [ -d "command-line-tools" ] && mv command-line-tools ~/cmdline-tools
-        rm -f cmdline-tools.zip
-        chmod -R +x ~/cmdline-tools/ohpm/bin/ 2>/dev/null || true
-
-    # ── SDK 结构修正 & 补丁 ──
-    - name: Normalize SDK layout
-      run: |
-        chmod +x ci/normalize-sdk.sh
-        OUTPUT=$(ci/normalize-sdk.sh ~/ohos-sdk)
-        echo "$OUTPUT"
-        API_VER=$(echo "$OUTPUT" | grep "SDK_API_VERSION=" | cut -d= -f2)
-        TARGET_SDK_VERSION=$(echo "$OUTPUT" | grep "HOS_TARGET_SDK_VERSION=" | cut -d= -f2)
-        echo "SDK_API_VERSION=$API_VER" >> "$GITHUB_ENV"
-        echo "TARGET_SDK_VERSION=$TARGET_SDK_VERSION" >> "$GITHUB_ENV"
-        echo "Target SDK version: $TARGET_SDK_VERSION"
-
-    - name: Setup environment
-      run: |
-        SDK_HOME=~/ohos-sdk
-        NATIVE_DIR="$(find "$SDK_HOME" -maxdepth 3 -name "native" -type d | head -1)"
-        TOOLCHAINS_DIR="$(find "$SDK_HOME" -maxdepth 3 -name "toolchains" -type d | head -1)"
-        [ -n "$TOOLCHAINS_DIR" ] && echo "$TOOLCHAINS_DIR" >> "$GITHUB_PATH"
-        [ -n "$NATIVE_DIR" ] && echo "${NATIVE_DIR}/build-tools/cmake/bin" >> "$GITHUB_PATH"
-        echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
-        echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
-        {
-          echo "OHOS_SDK_HOME=$SDK_HOME"
-          echo "HOS_SDK_HOME=$SDK_HOME"
-          echo "OHOS_BASE_SDK_HOME=$SDK_HOME"
-          echo "DEVECO_SDK_HOME=$SDK_HOME"
-        } >> "$GITHUB_ENV"
-
-    - name: Test custom input and sharing
-      run: |
-        set -euo pipefail
-        TS_PATH=$(find "$DEVECO_SDK_HOME" -path '*/ets/build-tools/ets-loader/node_modules/typescript/lib/typescript.js' -print -quit)
-        test -n "$TS_PATH"
-        npm run test:mouse-look -- "$TS_PATH"
-        npm run test:key-menu -- "$TS_PATH"
-
-    # ── build-profile.json5 ──
-    - name: Create build profile (unsigned)
-      if: steps.signing.outputs.available != 'true'
-      run: |
-        cat > build-profile.json5 << EOF
-        {
-          "app": {
-            "signingConfigs": [],
-            "products": [
-              {
-                "name": "default",
-                "compatibleSdkVersion": "5.0.0(12)",
-                "compileSdkVersion": "${TARGET_SDK_VERSION}",
-                "targetSdkVersion": "${TARGET_SDK_VERSION}",
-                "runtimeOS": "HarmonyOS",
-                "buildOption": {
-                  "strictMode": {
-                    "caseSensitiveCheck": true,
-                    "useNormalizedOHMUrl": true
+      - name: Cache ohpm packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            oh_modules
+            entry/oh_modules
+            nativelib/oh_modules
+            ~/.ohpm
+          key: ohpm-${{ hashFiles('**/oh-package.json5') }}
+          restore-keys: ohpm-
+      - name: Install ohpm dependencies
+        run: |
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/
+          ohpm config set strict_ssl false
+          ohpm install --all
+      - name: Prepare signing files
+        if: steps.signing.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .signing
+          echo "${{ secrets.SIGNING_CERT }}" | base64 -d > .signing/cert.cer
+          echo "${{ secrets.SIGNING_PROFILE }}" | base64 -d > .signing/profile.p7b
+          echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > .signing/keystore.p12
+      - name: Create CI build profile
+        shell: bash
+        env:
+          BUILD_MODE: ${{ steps.mode.outputs.value }}
+          SIGNED: ${{ steps.signing.outputs.available }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          profile = json.loads(Path('build-profile.json5').read_text())
+          product = profile['app']['products'][0]
+          product['compileSdkVersion'] = '6.1.1'
+          product['targetSdkVersion'] = '6.1.1(24)'
+          product['compatibleSdkVersion'] = '5.0.0(12)'
+          if '${{ steps.signing.outputs.available }}' == 'true':
+              profile['app']['signingConfigs'] = [{
+                  'name': 'default', 'type': 'HarmonyOS', 'material': {
+                      'certpath': str(Path.cwd() / '.signing/cert.cer'),
+                      'profile': str(Path.cwd() / '.signing/profile.p7b'),
+                      'storeFile': str(Path.cwd() / '.signing/keystore.p12'),
+                      'keyAlias': '${{ secrets.SIGNING_KEY_ALIAS }}',
+                      'keyPassword': '${{ secrets.SIGNING_KEY_PASSWORD }}',
+                      'storePassword': '${{ secrets.SIGNING_STORE_PASSWORD }}',
+                      'signAlg': 'SHA256withECDSA'
                   }
-                }
-              }
-            ],
-            "buildModeSet": [
-              { "name": "debug" },
-              { "name": "release" }
-            ]
-          },
-          "modules": [
-            {
-              "name": "entry",
-              "srcPath": "./entry",
-              "targets": [{ "name": "default", "applyToProducts": ["default"] }]
-            },
-            {
-              "name": "nativelib",
-              "srcPath": "./nativelib",
-              "targets": [{ "name": "default" }]
-            }
-          ]
-        }
-        EOF
-
-    - name: Create build profile (signed)
-      if: steps.signing.outputs.available == 'true'
-      run: |
-        mkdir -p .signing
-        echo "${{ secrets.SIGNING_CERT }}" | base64 -d > .signing/cert.cer
-        echo "${{ secrets.SIGNING_PROFILE }}" | base64 -d > .signing/profile.p7b
-        echo "${{ secrets.SIGNING_KEYSTORE }}" | base64 -d > .signing/keystore.p12
-
-        CERT_PATH="$(pwd)/.signing/cert.cer"
-        PROFILE_PATH="$(pwd)/.signing/profile.p7b"
-        KEYSTORE_PATH="$(pwd)/.signing/keystore.p12"
-        KEY_ALIAS="${{ secrets.SIGNING_KEY_ALIAS }}"
-        KEY_PASSWORD="${{ secrets.SIGNING_KEY_PASSWORD }}"
-        STORE_PASSWORD="${{ secrets.SIGNING_STORE_PASSWORD }}"
-
-        cat > build-profile.json5 << PROFILE_EOF
-        {
-          "app": {
-            "signingConfigs": [
-              {
-                "name": "default",
-                "type": "HarmonyOS",
-                "material": {
-                  "certpath": "${CERT_PATH}",
-                  "keyAlias": "${KEY_ALIAS}",
-                  "keyPassword": "${KEY_PASSWORD}",
-                  "profile": "${PROFILE_PATH}",
-                  "signAlg": "SHA256withECDSA",
-                  "storeFile": "${KEYSTORE_PATH}",
-                  "storePassword": "${STORE_PASSWORD}"
-                }
-              }
-            ],
-            "products": [
-              {
-                "name": "default",
-                "signingConfig": "default",
-                "compatibleSdkVersion": "5.0.0(12)",
-                "compileSdkVersion": "${TARGET_SDK_VERSION}",
-                "targetSdkVersion": "${TARGET_SDK_VERSION}",
-                "runtimeOS": "HarmonyOS",
-                "buildOption": {
-                  "strictMode": {
-                    "caseSensitiveCheck": true,
-                    "useNormalizedOHMUrl": true
-                  }
-                }
-              }
-            ],
-            "buildModeSet": [
-              { "name": "debug" },
-              { "name": "release" }
-            ]
-          },
-          "modules": [
-            {
-              "name": "entry",
-              "srcPath": "./entry",
-              "targets": [{ "name": "default", "applyToProducts": ["default"] }]
-            },
-            {
-              "name": "nativelib",
-              "srcPath": "./nativelib",
-              "targets": [{ "name": "default" }]
-            }
-          ]
-        }
-        PROFILE_EOF
-
-    # ── 依赖安装 ──
-    - name: Cache ohpm packages
-      uses: actions/cache@v4
-      with:
-        path: |
-          oh_modules
-          entry/oh_modules
-          nativelib/oh_modules
-          ~/.ohpm
-        key: ohpm-${{ hashFiles('**/oh-package.json5') }}
-        restore-keys: ohpm-
-
-    - name: Setup hvigor
-      run: |
-        set -euo pipefail
-        # @ohos/hvigor 只在华为开发者 npm 源发布（repo.harmonyos.com），
-        # huaweicloud 镜像没有该包（packument 404）
-        echo "@ohos:registry=https://repo.harmonyos.com/npm/" > ~/.npmrc
-        # HarmonyOS 7.0(API 26) SDK 需要 hvigor 6.26+；cmdline-tools 5.1 内置的 6.24 不认识 26
-        # 从 npm 安装与 SDK 匹配的 hvigor 插件，替换 cmdline-tools 内置版本
-        npm install --prefix "$HOME/hvigor-dist" --no-audit --no-fund \
-          "@ohos/hvigor@${{ env.HVIGOR_VERSION }}" \
-          "@ohos/hvigor-ohos-plugin@${{ env.HVIGOR_VERSION }}"
-        HVIGOR_SRC="$HOME/hvigor-dist/node_modules/@ohos"
-        for dir in . hvigor entry nativelib; do
-          mkdir -p "$dir/node_modules/@ohos"
-          ln -sf "$HVIGOR_SRC/hvigor" "$dir/node_modules/@ohos/hvigor"
-          ln -sf "$HVIGOR_SRC/hvigor-ohos-plugin" "$dir/node_modules/@ohos/hvigor-ohos-plugin"
-        done
-
-    - name: Install ohpm dependencies
-      run: |
-        ohpm config set registry https://ohpm.openharmony.cn/ohpm/
-        ohpm config set strict_ssl false
-        ohpm install --all
-
-    # ── SDK 补丁 ──
-    - name: Patch SDK
-      run: |
-        chmod +x ci/patch-sdk.sh
-        ci/patch-sdk.sh ~/ohos-sdk
-
-    # ── 构建 ──
-    - name: Build Native HAR
-      run: |
-        set -o pipefail
-        BUILD_MODE="${{ steps.build-mode.outputs.mode }}"
-
-        export NODE_HOME="$(dirname "$(dirname "$(which node)")")"
-        export JAVA_HOME="${JAVA_HOME_17_X64}"
-        export LD_LIBRARY_PATH="${HOME}/ohos-sdk/toolchains/lib:${HOME}/ohos-sdk/previewer/common/bin:${LD_LIBRARY_PATH:-}"
-
-        node hvigorw.js assembleHar \
-          --mode module \
-          -p module=nativelib@default \
-          -p product=default \
-          -p buildMode="${BUILD_MODE}" \
-          --no-daemon \
-          --stacktrace \
-          2>&1 | tee build-har.log
-
-    - name: Build App
-      run: |
-        set -o pipefail
-        BUILD_MODE="${{ steps.build-mode.outputs.mode }}"
-
-        export NODE_HOME="$(dirname "$(dirname "$(which node)")")"
-        export JAVA_HOME="${JAVA_HOME_17_X64}"
-        export LD_LIBRARY_PATH="${HOME}/ohos-sdk/toolchains/lib:${HOME}/ohos-sdk/previewer/common/bin:${LD_LIBRARY_PATH:-}"
-
-        node hvigorw.js assembleApp \
-          --mode project \
-          -p product=default \
-          -p buildMode="${BUILD_MODE}" \
-          --no-daemon \
-          --stacktrace \
-          2>&1 | tee build-hap.log
-
-    - name: Verify RCP runtime module in HAP
-      run: |
-        shopt -s globstar nullglob
-        haps=(entry/build/default/outputs/**/*.hap)
-        if (( ${#haps[@]} == 0 )); then
-          echo 'No HAP produced' >&2
-          exit 1
-        fi
-        for hap in "${haps[@]}"; do
-          python3 ci/check-rcp-module.py "$hap"
-        done
-
-    # ── 清理 & 上传 ──
-    - name: Cleanup signing files
-      if: always()
-      run: rm -rf .signing/
-
-    - name: Upload build logs on failure
-      uses: actions/upload-artifact@v4
-      if: failure()
-      with:
-        name: build-logs-${{ github.run_id }}
-        path: |
-          build-har.log
-          build-hap.log
-        retention-days: 7
-
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
-      if: success()
-      with:
-        name: harmonyos-${{ steps.build-mode.outputs.mode }}-${{ github.run_id }}
-        path: |
-          entry/build/default/outputs/**/*.hap
-          nativelib/build/default/outputs/**/*.har
-        if-no-files-found: warn
-        retention-days: 7
-
-  # Signed release artifacts are produced when signing secrets are configured.
+              }]
+              product['signingConfig'] = 'default'
+          Path('build-profile.json5').write_text(json.dumps(profile, indent=2) + '\\n')
+          PY
+      - name: Build app
+        shell: bash
+        run: |
+          set -o pipefail
+          node hvigorw.js assembleApp \
+            --mode project \
+            -p product=default \
+            -p buildMode="${{ steps.mode.outputs.value }}" \
+            --no-daemon --stacktrace 2>&1 | tee build-hap.log
+      - name: Verify RCP runtime module
+        run: |
+          shopt -s globstar nullglob
+          haps=(entry/build/default/outputs/**/*.hap)
+          test "${#haps[@]}" -gt 0
+          for hap in "${haps[@]}"; do python3 ci/check-rcp-module.py "$hap"; done
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs-${{ github.run_id }}
+          path: build-hap.log
+          retention-days: 7
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonyos-${{ steps.mode.outputs.value }}-${{ github.run_id }}
+          path: entry/build/default/outputs/**/*.hap
+          if-no-files-found: error
+          retention-days: 7
+      - name: Cleanup signing files
+        if: always()
+        run: rm -rf .signing

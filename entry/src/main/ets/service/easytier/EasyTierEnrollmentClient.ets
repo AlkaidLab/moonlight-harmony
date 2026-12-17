@@ -60,10 +60,6 @@ interface ChallengeResponse {
   hostEphemeralPublicKey: string;
 }
 
-interface ApprovalCodeResponse {
-  approval_code?: string;
-}
-
 interface CompleteResponse {
   networkName: string;
   hostPublicKeyHex: string;
@@ -273,10 +269,11 @@ export class EasyTierEnrollmentClient {
 
   private static createSession(serverCertBase64: string, certPath: string,
     keyPath: string): rcp.Session {
-    const pinnedServerCertPath = `${certPath.substring(0, certPath.lastIndexOf('/'))}/easytier_server_cert.pem`;
-    EasyTierEnrollmentStore.writePinnedServerCertPem(pinnedServerCertPath, serverCertBase64);
     const security: rcp.SecurityConfiguration = {
-      remoteValidation: { filePath: pinnedServerCertPath },
+      remoteValidation: (context: rcp.ValidationContext): boolean => {
+        return EasyTierEnrollmentClient.matchesPinnedCertificate(context.pemCerts,
+          serverCertBase64);
+      },
       certificate: {
         type: 'PEM',
         filePath: certPath,
@@ -330,11 +327,12 @@ export class EasyTierEnrollmentClient {
       return postFailed('开通响应过大');
     }
     if (response.statusCode === 409) {
-      const code = EasyTierEnrollmentClient.parseApprovalCode(text);
+      const code = EasyTierEnrollmentClient.headerValue(response.headers,
+        'X-EasyTier-Approval-Code');
       if (/^[0-9a-f]{8}$/.test(code)) {
         return postApproval(code);
       }
-      return postFailed('主机要求确认，但未返回有效确认码');
+      return postFailed('主机要求确认，但确认码无效');
     }
     if (response.statusCode === 403 || response.statusCode === 404 ||
       response.statusCode === 503) {
@@ -344,14 +342,16 @@ export class EasyTierEnrollmentClient {
       return postFailed(`开通请求失败: HTTP ${response.statusCode}`);
     }
     if (action === 'challenge') {
-      const approvalVersion = '';
+      const approvalVersion = EasyTierEnrollmentClient.headerValue(response.headers,
+        'X-EasyTier-Enrollment-Approval');
       const parsed = EasyTierEnrollmentClient.parseChallenge(text);
       if (!parsed) {
         return postFailed('开通挑战响应无效');
       }
       return postChallenge(approvalVersion, parsed);
     }
-    const parsed = EasyTierEnrollmentClient.parseComplete(text, []);
+    const parsed = EasyTierEnrollmentClient.parseComplete(text,
+      EasyTierEnrollmentClient.headerValues(response.headers, 'X-EasyTier-Discovery-Peer'));
     if (!parsed) {
       return postFailed('开通配置响应无效');
     }
@@ -423,13 +423,37 @@ export class EasyTierEnrollmentClient {
     }
   }
 
-  private static parseApprovalCode(text: string): string {
-    try {
-      const parsed = JSON.parse(text) as ApprovalCodeResponse;
-      return typeof parsed.approval_code === 'string' ? parsed.approval_code : '';
-    } catch (_err) {
-      return '';
-    }
+  private static headerValue(headers: rcp.ResponseHeaders, name: string): string {
+    const values = EasyTierEnrollmentClient.headerValues(headers, name);
+    return values.length > 0 ? values[0] : '';
   }
 
+  private static headerValues(headers: rcp.ResponseHeaders, name: string): string[] {
+    const result: string[] = [];
+    const keys = Object.keys(headers);
+    for (const key of keys) {
+      if (key.toLowerCase() !== name.toLowerCase()) {
+        continue;
+      }
+      const value = headers[key];
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          for (const part of item.split(',')) {
+            const trimmed = part.trim();
+            if (trimmed.length > 0) {
+              result.push(trimmed);
+            }
+          }
+        }
+      } else if (typeof value === 'string') {
+        for (const part of value.split(',')) {
+          const trimmed = part.trim();
+          if (trimmed.length > 0) {
+            result.push(trimmed);
+          }
+        }
+      }
+    }
+    return result;
+  }
 }

@@ -16,7 +16,6 @@ import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CryptoUtil } from '../../utils/CryptoUtil';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
-import { StringUtil } from '../../utils/StringUtil';
 import { EasyTierBridge } from '../jni/EasyTierBridge';
 import { Logger } from '../../common/Logger';
 import {
@@ -34,18 +33,6 @@ const GCM_NONCE_SIZE = 12;
 const GCM_TAG_SIZE = 16;
 
 export class EasyTierEnrollmentStore {
-  /** 将已配对主机证书写成 RCP CertificateAuthority 可读取的 PEM 文件。 */
-  static writePinnedServerCertPem(path: string, serverCertBase64: string): void {
-    const file = fileIo.openSync(path, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY |
-      fileIo.OpenMode.TRUNC);
-    try {
-      const pem = CryptoUtil.base64ToPem(serverCertBase64, 'CERTIFICATE');
-      fileIo.writeSync(file.fd, StringUtil.stringToUint8Array(pem).buffer);
-    } finally {
-      fileIo.closeSync(file);
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // 指纹与绑定
   // ---------------------------------------------------------------------------
