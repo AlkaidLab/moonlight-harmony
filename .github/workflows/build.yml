@@ -97,7 +97,7 @@ jobs:
           path: |
             ~/ohos-sdk
             ~/cmdline-tools
-          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v1
+          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v2
       - name: Install HarmonyOS SDK and tools
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: bash
@@ -115,7 +115,7 @@ jobs:
             rm -rf "$HOME/ohos-sdk/linux" "$HOME/ohos-sdk/windows"
           fi
           curl -fsSL --retry 3 --retry-delay 5 \
-            "https://repo.huaweicloud.com/harmonyos/ohpm/5.1/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
+            "https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
             -o /tmp/commandline-tools.zip
           unzip -q /tmp/commandline-tools.zip -d "$HOME"
           [[ -d "$HOME/command-line-tools" ]] && mv "$HOME/command-line-tools" "$HOME/cmdline-tools"
