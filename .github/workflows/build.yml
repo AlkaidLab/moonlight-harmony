@@ -126,17 +126,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdk_root="$HOME/ohos-sdk"
-          test -d "$sdk_root/default/openharmony"
+          sdk_root="$HOME/ohos-sdk/default/openharmony"
+          test -d "$sdk_root"
           echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
           echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
-          echo "$sdk_root/default/openharmony/toolchains" >> "$GITHUB_PATH"
-          echo "$sdk_root/default/openharmony/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
+          echo "$sdk_root/toolchains" >> "$GITHUB_PATH"
+          echo "$sdk_root/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
           {
             echo "OHOS_SDK_HOME=$sdk_root"
             echo "HOS_SDK_HOME=$sdk_root"
             echo "DEVECO_SDK_HOME=$sdk_root"
-            echo "LD_LIBRARY_PATH=$sdk_root/default/openharmony/toolchains/lib:$sdk_root/default/openharmony/previewer/common/bin"
+            echo "LD_LIBRARY_PATH=$sdk_root/toolchains/lib:$sdk_root/previewer/common/bin"
           } >> "$GITHUB_ENV"
       - name: Link bundled Hvigor packages
         shell: bash
