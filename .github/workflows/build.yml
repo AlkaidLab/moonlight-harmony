@@ -21,10 +21,7 @@ concurrency:
 
 env:
   NODE_OPTIONS: --max_old_space_size=8192
-  SDK_VERSION: 6.1-Release
-  SDK_API_VERSION: 24
-  SDK_TARGET_VERSION: 6.1.1(24)
-  CMDLINE_TOOLS_VERSION: 5.1.0.840
+  CMDLINE_TOOLS_VERSION: 6.1.1.280
   AUDIO_HAPTICS_SDK_REF: afbbedf19e8ca1616c5c0b6a63051cc1f1723818
 
 jobs:
@@ -36,8 +33,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           fetch-depth: 1
+      - name: Checkout native dependencies
+        run: |
+          git -C nativelib/src/main/cpp/moonlight-common-c submodule update --init --depth 1
+          git -C nativelib/src/main/cpp/ohos-openssl submodule update --init --depth 1 -- openssl
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -53,8 +54,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           fetch-depth: 1
+      - name: Checkout native dependencies
+        run: |
+          git -C nativelib/src/main/cpp/moonlight-common-c submodule update --init --depth 1
+          git -C nativelib/src/main/cpp/ohos-openssl submodule update --init --depth 1 -- openssl
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -90,76 +95,40 @@ jobs:
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Cache HarmonyOS SDK
+      - name: Cache HarmonyOS command line tools
         id: sdk-cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/ohos-sdk
-            ~/cmdline-tools
-          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v4
-      - name: Install HarmonyOS SDK and tools
+          path: ~/ohos-sdk/command-line-tools
+          key: hos-clt-${{ runner.os }}-${{ runner.arch }}-${{ env.CMDLINE_TOOLS_VERSION }}-v1
+      - name: Install HarmonyOS command line tools
         if: steps.sdk-cache.outputs.cache-hit != 'true'
-        shell: bash
         run: |
           set -euo pipefail
-          sdk_root="$HOME/ohos-sdk"
-          openharmony_root="$sdk_root/default/openharmony"
-          mkdir -p "$openharmony_root"
-          curl -fsSL --retry 3 --retry-delay 5 \
-            "https://repo.huaweicloud.com/harmonyos/os/${SDK_VERSION}/ohos-sdk-windows_linux-public.tar.gz" \
-            -o /tmp/ohos-sdk.tar.gz
-          tar -xzf /tmp/ohos-sdk.tar.gz -C "$openharmony_root"
-          if [[ -d "$openharmony_root/linux" ]]; then
-            for archive in "$openharmony_root"/linux/*.zip; do
-              [[ -f "$archive" ]] && unzip -q -o "$archive" -d "$openharmony_root"
-            done
-            rm -rf "$openharmony_root/linux" "$openharmony_root/windows"
-          fi
-          platform_root="$openharmony_root/HarmonyOS NEXT2"
-          mkdir -p "$platform_root"
-          for component in ets js native previewer toolchains; do
-            [[ -d "$openharmony_root/$component" ]] && mv "$openharmony_root/$component" "$platform_root/$component"
-          done
-          curl -fsSL --retry 3 --retry-delay 5 \
-            "https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
-            -o /tmp/commandline-tools.zip
-          unzip -q /tmp/commandline-tools.zip -d "$HOME"
-          [[ -d "$HOME/command-line-tools" ]] && mv "$HOME/command-line-tools" "$HOME/cmdline-tools"
-          chmod -R +x "$HOME/cmdline-tools/ohpm/bin" "$HOME/cmdline-tools/hvigor/bin"
+          mkdir -p "$HOME/ohos-sdk"
+          cd "$RUNNER_TEMP"
+          # Pin both parts of the community mirror of the integrated Linux CLT.
+          url="https://github.com/ErBWs/ohos-sdk/releases/download/$CMDLINE_TOOLS_VERSION/ohos-sdk-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 "$url.aa" -o sdk.aa &
+          first=$!
+          curl -fsSL --retry 3 "$url.ab" -o sdk.ab
+          wait "$first"
+          sha256sum -c - <<'SHA'
+          c9bc62586835cb952094349dfd5857a7387d80b34e72562ab8e930aa9bdae02b  sdk.aa
+          fb964dc01cd385abc9f4d19eb96fa69f841e3a64b87ac94508ae48a8268cee06  sdk.ab
+          SHA
+          cat sdk.aa sdk.ab | tar -xz -C "$HOME/ohos-sdk"
+          rm sdk.aa sdk.ab
       - name: Configure HarmonyOS toolchain
-        shell: bash
         run: |
-          set -euo pipefail
-          sdk_root="$HOME/ohos-sdk/default/openharmony"
-          sdk_component_root="$sdk_root/HarmonyOS NEXT2"
-          test -d "$sdk_root"
-          test -f "$sdk_component_root/ets/oh-uni-package.json"
-          echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
-          echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
-          echo "$sdk_component_root/toolchains" >> "$GITHUB_PATH"
-          echo "$sdk_component_root/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
-          {
-            echo "OHOS_SDK_HOME=$sdk_root"
-            echo "HOS_SDK_HOME=$sdk_root"
-            echo "DEVECO_SDK_HOME=$sdk_root"
-            echo "LD_LIBRARY_PATH=$sdk_component_root/toolchains/lib:$sdk_component_root/previewer/common/bin"
-          } >> "$GITHUB_ENV"
-      - name: Link bundled Hvigor packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          hvigor_root="$HOME/cmdline-tools/hvigor"
-          test -d "$hvigor_root/hvigor"
-          test -d "$hvigor_root/hvigor-ohos-plugin"
-          for module in . hvigor entry nativelib; do
-            mkdir -p "$module/node_modules/@ohos"
-            ln -sfn "$hvigor_root/hvigor" "$module/node_modules/@ohos/hvigor"
-            ln -sfn "$hvigor_root/hvigor-ohos-plugin" "$module/node_modules/@ohos/hvigor-ohos-plugin"
-          done
-          mkdir -p "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos"
-          ln -sfn "$hvigor_root/hvigor" "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos/hvigor"
-          test -f "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos/hvigor/package.json"
+          tools="$HOME/ohos-sdk/command-line-tools"
+          test -x "$tools/bin/hvigorw"
+          test -d "$tools/sdk/default/hms/ets"
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          echo "$tools/tool/node/bin" >> "$GITHUB_PATH"
+          echo "DEVECO_SDK_HOME=$tools/sdk" >> "$GITHUB_ENV"
+          echo "HOS_SDK_HOME=$tools/sdk" >> "$GITHUB_ENV"
+          echo "NODE_HOME=$tools/tool/node" >> "$GITHUB_ENV"
       - name: Cache ohpm packages
         uses: actions/cache@v4
         with:
@@ -173,7 +142,6 @@ jobs:
       - name: Install ohpm dependencies
         run: |
           ohpm config set registry https://ohpm.openharmony.cn/ohpm/
-          ohpm config set strict_ssl false
           ohpm install --all
       - name: Prepare signing files
         if: steps.signing.outputs.available == 'true'
@@ -196,9 +164,6 @@ jobs:
           from pathlib import Path
           profile = json.loads(Path('build-profile.json5').read_text())
           product = profile['app']['products'][0]
-          product['compileSdkVersion'] = '6.1.1(24)'
-          product['targetSdkVersion'] = '6.1.1(24)'
-          product['compatibleSdkVersion'] = '5.0.0(12)'
           if '${{ steps.signing.outputs.available }}' == 'true':
               profile['app']['signingConfigs'] = [{
                   'name': 'default', 'type': 'HarmonyOS', 'material': {
@@ -218,7 +183,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node hvigorw.js assembleApp \
+          hvigorw assembleApp \
             --mode project \
             -p product=default \
             -p buildMode="${{ steps.mode.outputs.value }}" \
