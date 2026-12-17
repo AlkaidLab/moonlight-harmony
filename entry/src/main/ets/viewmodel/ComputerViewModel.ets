@@ -29,6 +29,7 @@ export class ObservableComputer implements NvHttpHost {
   localAddress: string = '';
   remoteAddress: string = '';
   manualAddress: string = '';  // 用户手动输入的地址（如域名），轮询时最优先尝试
+  manualAddresses: string[] = [];
   ipv6Address: string = '';     // IPv6 地址
   preferredAddress: string = ''; // 用户锁定的优先地址
   usbAddress: string = '';       // USB 共享网络网段上的地址（仅链路在线时参与轮询）
@@ -86,6 +87,7 @@ export class ObservableComputer implements NvHttpHost {
     this.localAddress = info.localAddress;
     this.remoteAddress = info.remoteAddress;
     this.manualAddress = info.manualAddress || '';
+    this.manualAddresses = info.manualAddresses || [];
     this.ipv6Address = info.ipv6Address || '';
     this.preferredAddress = info.preferredAddress || '';
     this.usbAddress = info.usbAddress || '';
@@ -141,6 +143,7 @@ export class ObservableComputer implements NvHttpHost {
       localAddress: this.localAddress,
       remoteAddress: this.remoteAddress,
       manualAddress: this.manualAddress || undefined,
+      manualAddresses: this.manualAddresses,
       ipv6Address: this.ipv6Address || undefined,
       preferredAddress: this.preferredAddress || undefined,
       usbAddress: this.usbAddress || undefined,

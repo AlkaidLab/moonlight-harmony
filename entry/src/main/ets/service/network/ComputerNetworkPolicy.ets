@@ -61,6 +61,11 @@ export function collectKnownAddresses(
     add(computer.preferredAddress);
   }
   add(computer.manualAddress);
+  if (computer.manualAddresses) {
+    for (const address of computer.manualAddresses) {
+      add(address);
+    }
+  }
   add(computer.address);
   add(computer.localAddress);
   add(computer.remoteAddress);

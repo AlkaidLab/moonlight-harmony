@@ -69,6 +69,13 @@ test('VPN LocalIP does not erase the saved LAN fallback or manual address', () =
   assert.equal(TEST_POLICY.mergeLocalAddress(LAN, VPN, VPN, false, true), LAN);
   assert.equal(TEST_POLICY.mergeManualAddress('', VPN), VPN);
   assert.equal(TEST_POLICY.mergeManualAddress(VPN, LAN), VPN);
+  assert.equal(TEST_POLICY.collectKnownAddresses({
+    address: LAN,
+    localAddress: LAN,
+    remoteAddress: '',
+    manualAddress: VPN,
+    manualAddresses: ['vpn.example.com:47990']
+  }).join('|'), VPN + '|vpn.example.com:47990|' + LAN);
 });
 
 /**

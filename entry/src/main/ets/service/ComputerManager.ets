@@ -448,7 +448,8 @@ export class ComputerManager {
     httpPort?: number,
     discoveredIpv6?: string,
     usbTransportAtRequest?: boolean,
-    keepActiveAddress?: boolean
+    keepActiveAddress?: boolean,
+    preserveExistingLan?: boolean
   ): void {
     // 名称：仅在新值非空时覆盖
     if (info.hostname) {
@@ -469,10 +470,8 @@ export class ComputerManager {
     }
     const connectedHost = parseAddressAndPort(address).host;
     const manualHost = parseAddressAndPort(target.manualAddress || '').host;
-    const serverHost = parseAddressAndPort(info.localAddress || '').host;
-    const preserveManualLan = (manualHost !== '' && manualHost === connectedHost) ||
-      (connectedHost !== '' && connectedHost === serverHost &&
-        connectedHost !== parseAddressAndPort(target.localAddress).host);
+    const preserveManualLan = preserveExistingLan === true ||
+      (manualHost !== '' && manualHost === connectedHost);
     target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, address, usbTransport,
       preserveManualLan);
 
@@ -702,6 +701,12 @@ export class ComputerManager {
     // 保存用户手动输入的地址（仅主机部分，端口已存储在 httpPort 中）
     // 这个地址永不会被自动发现覆盖，轮询时最优先尝试
     result.manualAddress = mergeManualAddress(result.manualAddress || '', parsed.host);
+    const requestedEndpoint = parsed.port ? addressInput.trim() : parsed.host;
+    const manualAddresses = result.manualAddresses ? result.manualAddresses.slice() : [];
+    if (manualAddresses.indexOf(requestedEndpoint) < 0) {
+      manualAddresses.push(requestedEndpoint);
+    }
+    result.manualAddresses = manualAddresses;
 
     // 域名场景：把解析出的 IPv6 字面量持久化，让后续轮询并行尝试时 IPv6 字面量直连可用
     if (resolvedIpv6) {
@@ -838,7 +843,8 @@ export class ComputerManager {
         const raceDecidesAddress = this.isUsbRaceActive(existing) &&
           !(usbTransportAtRequest || this.isUsbTransportOf(existing, address));
         this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
-          raceDecidesAddress);
+          raceDecidesAddress, robustServerInfo &&
+            parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
         if (raceDecidesAddress && isLanIPv4Address(address) && !isLoopbackIPv4(address)) {
           // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
           // 只写局域网 IPv4：localAddress 是关闭共享网络后的回退依据，写进域名、公网地址或回环地址
@@ -874,7 +880,9 @@ export class ComputerManager {
         .setHttpPort(httpPort)
         .build();
 
-      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest);
+      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
+        false, robustServerInfo &&
+          parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
 
       this.computers.set(computer.uuid, computer);
       await this.saveComputers();
