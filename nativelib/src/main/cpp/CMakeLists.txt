@@ -87,6 +87,7 @@ add_custom_target(generate_shader_header DEPENDS ${SHADER_HEADER})
 # 主要源文件 - NAPI 桥接层
 set(SOURCE_FILES
     napi_init.cpp
+    easytier_napi.cpp
     moonlight_bridge.cpp
     callbacks.cpp
     audio_haptics_engine.cpp

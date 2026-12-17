@@ -172,6 +172,8 @@ struct SettingsPageV2 {
   @State remoteResolution: string = '';
   @State remoteFps: string = '';
   @State remoteBitrate: number = -1;
+  // 异地直连（EasyTier 严格直连）总开关
+  @State easyTierDirectEnabled: boolean = true;
   private customResolutionForRemote: boolean = false;
   private customFpsForRemote: boolean = false;
   @State bandwidthProbeEnabled: boolean = false;
@@ -562,6 +564,7 @@ struct SettingsPageV2 {
       this.remoteResolution = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_RESOLUTION, '');
       this.remoteFps = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_FPS, '');
       this.remoteBitrate = await PreferencesUtil.get<number>(SettingsKeys.REMOTE_BITRATE, -1);
+      this.easyTierDirectEnabled = await this.loadBoolean(SettingsKeys.EASYTIER_DIRECT_ENABLED, true);
       this.bandwidthProbeEnabled = await this.loadBoolean(SettingsKeys.BANDWIDTH_PROBE_ENABLED, false);
       this.meteredBandwidthProbeEnabled = await this.loadBoolean(
         SettingsKeys.METERED_BANDWIDTH_PROBE_ENABLED, false);
@@ -2250,6 +2253,16 @@ struct SettingsPageV2 {
                 action: () => {
                   this.enableStun = !this.enableStun;
                   this.saveSetting(SettingsKeys.ENABLE_STUN, this.enableStun);
+                }
+              },
+              {
+                title: '异地直连',
+                subtitle: '同网配对时自动开通；在外网点主机即可尝试 EasyTier P2P 直连，无需手动组网或 VPN',
+                type: 'toggle',
+                value: this.easyTierDirectEnabled,
+                action: () => {
+                  this.easyTierDirectEnabled = !this.easyTierDirectEnabled;
+                  this.saveSetting(SettingsKeys.EASYTIER_DIRECT_ENABLED, this.easyTierDirectEnabled);
                 }
               },
               {

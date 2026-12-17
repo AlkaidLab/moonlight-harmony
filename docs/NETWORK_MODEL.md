@@ -78,6 +78,9 @@ flowchart TD
 
 `selectBestAddress` 是应用列表、配对和串流的连接目标选择入口，顺序固定为：
 
+0. `directAddress`：异地直连激活时的回环端点（如 `127.0.0.3:47989`）。
+   只存在于进程内，由 `EasyTierDirectService` 在 EasyTier 实例运行且主机证书验证
+   通过后写入；不参与轮询，也不写入持久化。
 1. `preferredAddress`：用户锁定地址。
 2. `address`：最近一次状态轮询胜出的活动地址。
 3. `manualAddress`：用户手动输入的地址或域名。
@@ -87,7 +90,9 @@ flowchart TD
 7. 全局 `ipv6Address`。
 8. `remoteAddress`。
 
-只要 `preferredAddress` 存在，它就始终是实际认证和串流目标。锁定地址不可达时不会改用备用地址完成 `applist` 或串流认证；备用地址仍可参与状态轮询和只读网络诊断，以便分别报告“主机可达”和“锁定链路不可用”。
+只要 `directAddress` 存在，应用列表、配对和串流就始终走这条已验证的 P2P 路径；直连释放后恢复上述回退链。只要 `preferredAddress` 存在（且没有直连），它就始终是实际认证和串流目标。锁定地址不可达时不会改用备用地址完成 `applist` 或串流认证；备用地址仍可参与状态轮询和只读网络诊断，以便分别报告“主机可达”和“锁定链路不可用”。
+
+直连激活期间，局域网轮询失败不会把条目标记为 OFFLINE；实际可达性由 EasyTier 路由与回环 HTTPS 证书探测维护。
 
 `NvHttp.fromAddress` 只负责为已经选定的目标构造客户端，并根据目标与活动地址的 HTTP 端口是否一致决定能否复用缓存 HTTPS 端口；它不执行地址回退。`ConnectionPathService.pickTargetAddress` 只在目标主机完成 DNS 解析后选择与 LAN/WAN 路径分类匹配的解析结果，也不属于上述主机地址回退链。
 

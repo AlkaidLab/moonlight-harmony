@@ -538,6 +538,45 @@ export class ComputerManager {
   }
 
   /**
+   * 设置异地直连回环端点。
+   *
+   * directAddress 是进程内瞬态状态：EasyTier 严格直连实例运行且主机证书验证通过后
+   * 由 EasyTierDirectService 写入，selectBestAddress 会优先返回它。它不写入持久化，
+   * 应用重启或实例停止后自然失效。
+   */
+  setDirectRoute(uuid: string, address: string, httpsPort: number): void {
+    const computer = this.computers.get(uuid);
+    if (!computer) {
+      return;
+    }
+    computer.directAddress = address;
+    computer.directHttpsPort = httpsPort;
+    computer.state = ComputerState.ONLINE;
+    this.offlineCount.delete(uuid);
+    this.notifyListChanged();
+  }
+
+  /** 清除异地直连回环端点；局域网轮询随后会重新确定在线状态。 */
+  clearDirectRoute(uuid: string): void {
+    const computer = this.computers.get(uuid);
+    if (!computer) {
+      return;
+    }
+    computer.directAddress = undefined;
+    computer.directHttpsPort = undefined;
+    if (computer.state === ComputerState.ONLINE) {
+      computer.state = ComputerState.UNKNOWN;
+    }
+    this.notifyListChanged();
+  }
+
+  /** 异地直连是否正在为该主机服务。 */
+  isDirectActive(uuid: string): boolean {
+    const computer = this.computers.get(uuid);
+    return !!computer?.directAddress;
+  }
+
+  /**
    * 缓存最新的 ServerInfo（轮询 / AppList 刷新成功时调用）
    * 用于让"进入串流"链路跳过一次 HTTPS /serverinfo 请求。
    */
@@ -1349,6 +1388,12 @@ export class ComputerManager {
     // 计进去会让主机在同一个链路状态下只失败两次就被标成离线
     if (raceEpoch !== this.usbLinkEpoch) {
       Logger.info('ComputerManager', `ComputerManager: ${computer.name} 的轮询失败来自链路变化之前，不计入离线判定`);
+      return;
+    }
+    // 异地直连激活期间，局域网轮询失败不代表主机离线：实际连接走的是 EasyTier
+    // 回环端点，在线状态由直连服务维护，等直连释放后再由局域网轮询接管。
+    if (computer.directAddress) {
+      this.offlineCount.delete(computer.uuid);
       return;
     }
     const next = (this.offlineCount.get(computer.uuid) ?? 0) + 1;

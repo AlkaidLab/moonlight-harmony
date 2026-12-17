@@ -12,6 +12,8 @@ import { StreamConfig, HdrMode, getSurroundAudioInfo } from '../../model/StreamC
 import { InputEvent, InputType, ControllerButtonEvent, ControllerAxisEvent, ControllerButton } from '../../model/InputEvent';
 import { ComputerManager } from '../ComputerManager';
 import { ComputerInfo, selectBestAddress } from '../../model/ComputerInfo';
+import { EasyTierDirectService } from '../easytier/EasyTierDirectService';
+import { DirectLease } from '../easytier/EasyTierTypes';
 import {
   NvHttp,
   DisplayScaleOptions,
@@ -34,7 +36,7 @@ import { AudioVibrationService } from '../AudioVibrationService';
 import { AdaptiveBitrateService } from './AdaptiveBitrateService';
 import { NetworkBoostService } from '../network/NetworkBoostService';
 import { BandwidthProbeService } from '../network/BandwidthProbeService';
-import { ConnectionPathInfo, ConnectionPathService } from '../network/ConnectionPathService';
+import { ConnectionPath, ConnectionPathInfo, ConnectionPathService } from '../network/ConnectionPathService';
 import { SettingsService } from '../SettingsService';
 import { Ds5TouchpadInputSink } from '../input/Ds5TouchpadGestureHandler';
 import { onClipboardDataReceived } from '../jni/ClipboardBridge';
@@ -500,6 +502,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private connectionAddress: string = '';
   private selectedAddress: string = '';
   private nvHttp: NvHttp | null = null;
+  private directLease: DirectLease | null = null;
   private riKey: ArrayBuffer | null = null;
   private riKeyId: number = 0;
   private displayGuid: string = '';
@@ -753,6 +756,13 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       await this.resolveComputer(computerId, context);
       if (this.userInitiatedStop) return;
       this.connectionPathInfo = await ConnectionPathService.inspect(this.selectedAddress);
+      // 异地直连的目标是回环端口，ConnectionPathService 无法从 127.0.0.3 推断出
+      // 实际链路；EasyTier 是用户态加密隧道，按 VPN 路径处理，启用远程串流设置。
+      const directComputer = this.computer;
+      if (directComputer && directComputer.directAddress &&
+        this.selectedAddress === directComputer.directAddress && this.connectionPathInfo) {
+        this.connectionPathInfo.path = ConnectionPath.VPN;
+      }
       if (this.userInitiatedStop) return;
       const remoteApplied = await SettingsService.getInstance().applyRemoteStreamSettings(config,
         this.connectionPathInfo.path);
@@ -1459,6 +1469,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     // NvHttp 允许地址中携带自定义 HTTP 端口；原生 LiStartConnection 需要纯 host。
     this.connectionAddress = parseAddressAndPort(selectedAddress).host;
     Logger.info('StreamingSession', `串流连接地址: selected=${selectedAddress}, nativeHost=${this.connectionAddress}`);
+    this.releaseDirectLease();
+    if (this.computer.directAddress && selectedAddress === this.computer.directAddress) {
+      // 串流期间持有直连引用，防止应用列表销毁后 EasyTier 实例被空闲回收。
+      this.directLease = EasyTierDirectService.getInstance().retain(this.computerId);
+    }
     this.nvHttp = NvHttp.fromAddress(selectedAddress, this.computer, context);
   }
 
@@ -2415,6 +2430,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private async cleanup(): Promise<void> {
     Logger.info('StreamingSession', '清理串流资源');
+    this.releaseDirectLease();
     this.stopNetworkBoost();
     this.isRunning = false;
     this.stopBrightnessUpdates();
@@ -2442,6 +2458,13 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.nativeModule.releaseVideoSurface();
     } catch (err) {
       Logger.error('StreamingSession', '清理资源失败:', err);
+    }
+  }
+
+  private releaseDirectLease(): void {
+    if (this.directLease) {
+      this.directLease.release();
+      this.directLease = null;
     }
   }
 

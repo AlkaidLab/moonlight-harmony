@@ -50,6 +50,12 @@ export interface AddressHolder {
    * 连接目标始终是竞速验证过的 address。
    */
   usbAddress?: string;
+  /**
+   * 异地直连（EasyTier 严格直连）激活时使用的本地回环端点，例如 127.0.0.3:47989。
+   * 仅在直连实例运行且已通过主机证书验证时存在；不写入持久化。
+   * selectBestAddress 优先返回它，因此应用列表、配对和串流都会走 P2P 直连。
+   */
+  directAddress?: string;
 }
 
 /**
@@ -62,6 +68,8 @@ export interface NvHttpHost extends AddressHolder {
   httpPort?: number;
   /** 缓存的 HTTPS 端口（轮询/连接时从 serverinfo 获取） */
   httpsPort?: number;
+  /** 异地直连端点对应的 HTTPS 端口（等于直连 HTTP 基准端口 - 5） */
+  directHttpsPort?: number;
 }
 
 export interface ComputerInfo extends NvHttpHost {
@@ -95,12 +103,18 @@ export interface ComputerInfo extends NvHttpHost {
  *   2. 回退链（无活跃地址时，如首次添加/离线）
  */
 export function selectBestAddress(computer: AddressHolder): string {
-  // 0. 用户锁定的优先地址 — 跳过竞速，直接使用
+  // 0. 异地直连回环端点 — 只在 EasyTier 实例运行且主机证书验证通过后设置，
+  //    优先级高于用户锁定地址，确保应用列表与串流都走同一条已验证的 P2P 路径。
+  if (computer.directAddress) {
+    return computer.directAddress;
+  }
+
+  // 1. 用户锁定的优先地址 — 跳过竞速，直接使用
   if (computer.preferredAddress) {
     return computer.preferredAddress;
   }
 
-  // 1. 活跃地址存在 → 直接返回（已被最近一次轮询验证为可达）
+  // 2. 活跃地址存在 → 直接返回（已被最近一次轮询验证为可达）
   //    - LAN IP 胜出：低延迟 + 可达 ✓
   //    - 域名/WAN IP 胜出：可达 ✓（不假设 localAddress 也可达）
   if (computer.address) {
@@ -109,26 +123,26 @@ export function selectBestAddress(computer: AddressHolder): string {
 
   // — 以下为无活跃地址时的回退（首次添加后未轮询、离线恢复等） —
 
-  // 2. 用户手动输入的地址（域名/IP，用户意图明确）
+  // 3. 用户手动输入的地址（域名/IP，用户意图明确）
   if (computer.manualAddress) return computer.manualAddress;
 
-  // 3. LAN IPv4（服务器自报，可能可达可能不可达）
+  // 4. LAN IPv4（服务器自报，可能可达可能不可达）
   if (computer.localAddress && isLanIPv4Address(computer.localAddress)) {
     return computer.localAddress;
   }
 
-  // 4. IPv6 LAN 地址
+  // 5. IPv6 LAN 地址
   if (computer.ipv6Address && isLanAddress(computer.ipv6Address)) {
     return computer.ipv6Address;
   }
 
-  // 5. localAddress（非 LAN 类型）
+  // 6. localAddress（非 LAN 类型）
   if (computer.localAddress) return computer.localAddress;
 
-  // 6. IPv6 全局单播
+  // 7. IPv6 全局单播
   if (computer.ipv6Address) return computer.ipv6Address;
 
-  // 7. WAN 外网地址
+  // 8. WAN 外网地址
   if (computer.remoteAddress) return computer.remoteAddress;
 
   return '';
@@ -147,7 +161,7 @@ export function getAddressNetworkLabel(address: string | undefined): string {
  * 以为自定义端口没生效
  */
 export function formatDisplayAddress(computer: NvHttpHost): string {
-  const selected = parseAddressAndPort(computer.manualAddress || computer.address);
+  const selected = parseAddressAndPort(computer.directAddress || computer.manualAddress || computer.address);
   if (!selected.host) {
     return '';
   }
@@ -209,7 +223,9 @@ export class ComputerInfoBuilder {
       isNvidiaSoftware: false,
       boxArtUrl: '',
       httpPort: undefined,
-      httpsPort: undefined
+      httpsPort: undefined,
+      directAddress: undefined,
+      directHttpsPort: undefined
     };
   }
 
@@ -318,6 +334,16 @@ export class ComputerInfoBuilder {
     return this;
   }
 
+  setDirectAddress(address: string | undefined): ComputerInfoBuilder {
+    this.info.directAddress = address;
+    return this;
+  }
+
+  setDirectHttpsPort(port: number | undefined): ComputerInfoBuilder {
+    this.info.directHttpsPort = port;
+    return this;
+  }
+
   build(): ComputerInfo {
     const result: ComputerInfo = {
       uuid: this.info.uuid,
@@ -343,7 +369,9 @@ export class ComputerInfoBuilder {
       isNvidiaSoftware: this.info.isNvidiaSoftware,
       boxArtUrl: this.info.boxArtUrl,
       httpPort: this.info.httpPort,
-      httpsPort: this.info.httpsPort
+      httpsPort: this.info.httpsPort,
+      directAddress: this.info.directAddress,
+      directHttpsPort: this.info.directHttpsPort
     };
     return result;
   }
