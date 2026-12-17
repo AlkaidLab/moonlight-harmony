@@ -22,6 +22,7 @@ import {
   classifyServerIdentity,
   collectKnownAddresses,
   isHigherPollTier,
+  mergeManualAddress,
   mergeLocalAddress,
   PollResultTier,
   ServerIdentityDisposition
@@ -466,7 +467,14 @@ export class ComputerManager {
     if (usbTransport) {
       target.usbAddress = parseAddressAndPort(address).host;
     }
-    target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, address, usbTransport);
+    const connectedHost = parseAddressAndPort(address).host;
+    const manualHost = parseAddressAndPort(target.manualAddress || '').host;
+    const serverHost = parseAddressAndPort(info.localAddress || '').host;
+    const preserveManualLan = (manualHost !== '' && manualHost === connectedHost) ||
+      (connectedHost !== '' && connectedHost === serverHost &&
+        connectedHost !== parseAddressAndPort(target.localAddress).host);
+    target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, address, usbTransport,
+      preserveManualLan);
 
     // 远程地址：仅在服务器返回时覆盖
     if (info.externalAddress) {
@@ -693,7 +701,7 @@ export class ComputerManager {
 
     // 保存用户手动输入的地址（仅主机部分，端口已存储在 httpPort 中）
     // 这个地址永不会被自动发现覆盖，轮询时最优先尝试
-    result.manualAddress = parsed.host;
+    result.manualAddress = mergeManualAddress(result.manualAddress || '', parsed.host);
 
     // 域名场景：把解析出的 IPv6 字面量持久化，让后续轮询并行尝试时 IPv6 字面量直连可用
     if (resolvedIpv6) {
