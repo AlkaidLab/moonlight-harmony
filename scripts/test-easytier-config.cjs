@@ -94,12 +94,13 @@ test('renders the strict no-tun port-forward configuration', () => {
   assert.match(toml, /require_v1 = true/);
   assert.match(toml, /expected_peer_keys = \["0:1111/);
   // HTTPS 47984, HTTP 47989, RTSP 48010 and the four UDP stream ports.
-  for (const port of [47984, 47989, 48010]) {
-    assert.match(toml, new RegExp(`bind_addr = "127\\.0\\.0\\.3:${port}"`));
-    assert.match(toml, new RegExp(`dst_addr = "10\\.127\\.0\\.1:${port}"`));
-  }
-  for (const port of [47998, 47999, 48000, 48001]) {
-    assert.match(toml, new RegExp(`proto = "udp"[\\s\\S]*bind_addr = "127\\.0\\.0\\.3:${port}"`));
+  const forwards = toml.split('[[port_forward]]').slice(1);
+  assert.equal(forwards.length, 7);
+  for (const port of [47984, 47989, 48010, 47998, 47999, 48000, 48001]) {
+    const proto = [47984, 47989, 48010].includes(port) ? 'tcp' : 'udp';
+    const block = forwards.find(item => item.includes(`bind_addr = "127.0.0.3:${port}"`));
+    assert.ok(block?.includes(`proto = "${proto}"`), `${proto}:${port}`);
+    assert.ok(block.includes(`dst_addr = "10.127.0.1:${port}"`));
   }
   assert.match(toml, /uri = "udp:\/\/192\.0\.2\.10:11010"/);
 });
@@ -108,4 +109,68 @@ test('instance names are stable and EasyTier-safe', () => {
   assert.equal(instanceName('12345678-1234-1234-1234-123456789ABC'),
     'ml-direct-12345678123412341234123456789abc');
   assert.equal(instanceName(''), 'ml-direct-host');
+});
+
+test('a stale TLS result and an old lease cannot tear down a newer tunnel', async () => {
+  const removed = [];
+  const { EasyTierDirectService } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
+      ...bindings, instanceName, EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5,
+      DirectState: { IDLE: 0, CONNECTING: 1, CONNECTED: 2, ERROR: 3 },
+      EasyTierEnrollmentStore: { readClientCertPem: () => '', getActiveRecord: record },
+      ComputerManager: { getInstance: () => ({ setDirectRoute() {}, clearDirectRoute() {} }) },
+      renderEasyTierConfig: () => '', writeTrustedHosts() {},
+      EasyTierBridge: {
+        available: () => true, parseConfig: () => 0, runInstance: () => 0,
+        deleteInstance: name => { removed.push(name); return 0; }
+      }
+    }, ['EasyTierDirectService']);
+  EasyTierDirectService.isFeatureEnabled = async () => true;
+  const service = EasyTierDirectService.getInstance();
+  let start, finish;
+  const started = new Promise(resolve => { start = resolve; });
+  const tls = new Promise(resolve => { finish = resolve; });
+  service.waitForDirectRoute = async () => {};
+  service.verifyHostTls = async (_, host) => {
+    if (host.uuid === 'a') {
+      start();
+      await tls;
+    }
+  };
+  const first = service.openDirect({ uuid: 'a' }, {});
+  await started;
+  const second = () => service.openDirect({ uuid: 'b' }, {});
+  await second();
+  const old = service.retain('b');
+  finish();
+  await assert.rejects(first, /取消/);
+  assert.deepEqual(removed, [instanceName('a')]);
+  await service.disconnect('b');
+  await second();
+  const current = service.retain('b');
+  old.release();
+  assert.equal(service.active.leases, 1);
+  current.release();
+  service.disable();
+  assert.equal(service.getActiveRoute('b'), null);
+});
+
+test('enrollment mutations preserve other hosts and reject late completion after removal', async () => {
+  let data = '{';
+  const { EasyTierEnrollmentStore: store } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierEnrollmentStore.ets', {
+      ...bindings, PreferencesUtil: {
+        getStrict: async () => data, put: async (_, value) => { data = value; }
+      }
+    }, ['EasyTierEnrollmentStore']);
+  await assert.rejects(store.removeByHost('b'));
+  assert.equal(data, '{');
+  store.certSha256FromBase64 = store.pemSha256 = store.binding = store.encryptDeviceKey = async x => x;
+  const pending = hostUuid => ({ hostUuid, clientPublicKeyHex: CLIENT_KEY, state: 'pending' });
+  data = JSON.stringify({ a: pending('a'), b: pending('b') });
+  const activate = id => store.activate(id, 'host', 'client', CLIENT_KEY, 'key', validConfig());
+  await Promise.all([activate('a'), store.removeByHost('b')]);
+  assert.equal(JSON.parse(data).a.state, 'active');
+  assert.equal(JSON.parse(data).b, undefined);
+  await assert.rejects(activate('b'), /失效/);
 });

@@ -144,8 +144,12 @@ export class PcListActions {
 
   /** 断开当前异地直连（菜单入口）。 */
   async disconnectDirect(computer: ObservableComputer): Promise<void> {
-    await EasyTierDirectService.getInstance().disconnect(computer.uuid);
-    ToastQueue.show({ message: '已断开异地直连' });
+    try {
+      await EasyTierDirectService.getInstance().disconnect(computer.uuid);
+      ToastQueue.show({ message: '已断开异地直连' });
+    } catch (err) {
+      ToastQueue.show({ message: '停止直连失败，请重试' });
+    }
   }
 
   /** 快速串流 */

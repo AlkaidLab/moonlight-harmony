@@ -47,6 +47,7 @@ import { isAihdrSupported } from '../components/AihdrModifier';
 import { DevKeyVerifier } from '../utils/DevKeyVerifier';
 import { DeveloperUnlockResult, DeveloperUnlockService, DeveloperUnlockStatus } from '../service/DeveloperUnlockService';
 import { GitHubDeviceCode } from '../utils/GitHubStarVerifier';
+import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { ToastQueue } from '../utils/ToastQueue';
 import { ComputerManager } from '../service/ComputerManager';
 import { parseStoredUsbSubnets, parseUsbSubnetList } from '../service/network/ComputerNetworkPolicy';
@@ -2263,6 +2264,13 @@ struct SettingsPageV2 {
                 action: () => {
                   this.easyTierDirectEnabled = !this.easyTierDirectEnabled;
                   this.saveSetting(SettingsKeys.EASYTIER_DIRECT_ENABLED, this.easyTierDirectEnabled);
+                  if (!this.easyTierDirectEnabled) {
+                    try {
+                      EasyTierDirectService.getInstance().disable();
+                    } catch (err) {
+                      this.showToast('停止直连失败，请重试');
+                    }
+                  }
                 }
               },
               {

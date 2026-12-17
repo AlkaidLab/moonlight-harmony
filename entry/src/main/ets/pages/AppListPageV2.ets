@@ -82,6 +82,7 @@ struct AppListPageV2 {
   private refreshInFlight: Promise<void> | null = null; // 进行中的刷新，用于合并重复请求
   private directLease: DirectLease | null = null;
   private directAttempted: boolean = false;
+  private loadGeneration: number = 0;
   private pageActive: boolean = true;
   private enrollPrompted: boolean = false;
 
@@ -204,6 +205,7 @@ struct AppListPageV2 {
 
   aboutToDisappear(): void {
     this.pageActive = false;
+    this.loadGeneration++;
     this.releaseDirectLease();
     this.viewModel.cancelIconLoading();
     this.clearBandwidthProbeTimer();
@@ -286,6 +288,8 @@ struct AppListPageV2 {
   }
 
   private async loadApps(): Promise<void> {
+    const generation = ++this.loadGeneration;
+    const isCurrent = (): boolean => this.pageActive && generation === this.loadGeneration;
     this.isLoading = true;
     this.loadError = '';
     this.cancelRetryTimer();
@@ -322,19 +326,22 @@ struct AppListPageV2 {
       try {
         apps = await this.getAppListWithRetry('加载');
       } catch (lanErr) {
+        if (!isCurrent()) { return; }
         // 局域网路径失败且尚未尝试过直连：若主机已开通异地直连，自动切到 P2P。
         if (computer.directAddress || this.directAttempted) {
           throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
         }
         this.directAttempted = true;
         const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computer, context);
+        if (!isCurrent()) { return; }
         if (!enrolled) {
           throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
         }
         ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
         await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
           ToastQueue.show({ message: message, duration: 1200 });
-        });
+        }, isCurrent);
+        if (!isCurrent()) { return; }
         const latest = this.computerManager.getComputer(this.computerId) ?? computer;
         this.nvHttp = NvHttp.fromComputer(latest, context);
         this.directLease = EasyTierDirectService.getInstance().retain(latest.uuid);
@@ -345,6 +352,7 @@ struct AppListPageV2 {
         apps = await this.getAppListWithRetry('加载');
       }
 
+      if (!isCurrent()) { return; }
       // 标记正在运行的应用
       this.markRunningApps(apps, computer.runningGameId);
 
@@ -360,6 +368,7 @@ struct AppListPageV2 {
       // 成功 → 重置计数
       this.loadAttempt = 0;
     } catch (err) {
+      if (!isCurrent()) { return; }
       const errMsg = (err as Error).message || '未知错误';
       this.loadError = this.diagnoseError(errMsg);
       this.loadAttempt++;
@@ -368,7 +377,7 @@ struct AppListPageV2 {
         this.startRetryCountdown();
       }
     } finally {
-      this.isLoading = false;
+      if (isCurrent()) { this.isLoading = false; }
     }
   }
 
@@ -1102,6 +1111,7 @@ struct AppListPageV2 {
           .height(36)
           .onClick(() => {
             this.loadAttempt = 0;
+            this.directAttempted = false;
             this.loadApps();
           })
 

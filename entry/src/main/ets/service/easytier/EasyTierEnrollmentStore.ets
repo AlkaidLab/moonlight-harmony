@@ -91,14 +91,22 @@ export class EasyTierEnrollmentStore {
   // 记录读写
   // ---------------------------------------------------------------------------
 
+  // 所有主机共用一个 Preferences 键，只串行化本地读改写，不等待网络审批。
+  private static writeTail: Promise<void> = Promise.resolve();
+
+  private static mutate<T>(operation: () => Promise<T>): Promise<T> {
+    const result = EasyTierEnrollmentStore.writeTail.then(operation);
+    EasyTierEnrollmentStore.writeTail = result.then(() => {}, () => {});
+    return result;
+  }
+
   private static async readAll(): Promise<Record<string, StoredEasyTierRecord>> {
-    const raw = await PreferencesUtil.get<string>(STORAGE_KEY, '{}');
-    try {
-      return JSON.parse(raw) as Record<string, StoredEasyTierRecord>;
-    } catch (err) {
-      Logger.error('EasyTierEnrollmentStore', `${TAG} 开通记录解析失败`, err);
-      return {} as Record<string, StoredEasyTierRecord>;
+    const raw = await PreferencesUtil.getStrict<string>(STORAGE_KEY, '{}');
+    const records = JSON.parse(raw) as Record<string, StoredEasyTierRecord>;
+    if (!records || typeof records !== 'object' || Array.isArray(records)) {
+      throw new Error('异地直连开通记录格式错误');
     }
+    return records;
   }
 
   private static async writeAll(records: Record<string, StoredEasyTierRecord>): Promise<void> {
@@ -158,6 +166,11 @@ export class EasyTierEnrollmentStore {
    * 已有 pending 记录时复用同一身份，避免主机确认期间反复更换公钥。
    */
   static async prepareIdentity(hostUuid: string, serverCertBase64: string,
+    clientCertPem: string): Promise<EasyTierEnrollmentRecord | null> {
+    return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.prepareIdentityLocked(hostUuid, serverCertBase64, clientCertPem));
+  }
+
+  private static async prepareIdentityLocked(hostUuid: string, serverCertBase64: string,
     clientCertPem: string): Promise<EasyTierEnrollmentRecord | null> {
     if (!hostUuid || !serverCertBase64 || !clientCertPem) {
       return null;
@@ -237,10 +250,21 @@ export class EasyTierEnrollmentStore {
   static async activate(hostUuid: string, serverCertBase64: string, clientCertPem: string,
     clientPublicKeyHex: string, devicePrivateKeyHex: string,
     configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
+    return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.activateLocked(hostUuid, serverCertBase64, clientCertPem,
+      clientPublicKeyHex, devicePrivateKeyHex, configuration));
+  }
+
+  private static async activateLocked(hostUuid: string, serverCertBase64: string, clientCertPem: string,
+    clientPublicKeyHex: string, devicePrivateKeyHex: string,
+    configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
     const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
     const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
     const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
     const records = await EasyTierEnrollmentStore.readAll();
+    // /complete 等待期间可能已经取消配对，或重新生成了设备密钥。
+    if (!records[key] || records[key].clientPublicKeyHex !== clientPublicKeyHex) {
+      throw new Error('开通身份已失效，请重新开通');
+    }
     const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(devicePrivateKeyHex);
     const stored: StoredEasyTierRecord = {
       version: 1,
@@ -267,6 +291,10 @@ export class EasyTierEnrollmentStore {
 
   /** 删除某台主机的全部开通记录（取消配对 / 删除主机时调用）。 */
   static async removeByHost(hostUuid: string): Promise<void> {
+    return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.removeByHostLocked(hostUuid));
+  }
+
+  private static async removeByHostLocked(hostUuid: string): Promise<void> {
     if (!hostUuid) {
       return;
     }
