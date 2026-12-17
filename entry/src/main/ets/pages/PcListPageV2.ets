@@ -26,7 +26,6 @@ import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem } from '../com
 import { ConfirmDialog, ConfirmDialogConfig, InfoDialog, InfoDialogConfig } from '../components/dialogs/ConfirmDialog';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ComputerMenuHelper, ComputerMenuCallbacks } from '../viewmodel/ComputerMenuHelper';
-import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { PcListActions, PcListUICallbacks } from '../viewmodel/PcListActions';
 import { PairingManager, PairState as PMPairState } from '../service/network/PairingManager';
 import { QrShareService } from '../service/network/QrShareService';
@@ -934,39 +933,6 @@ struct PcListPageV2 {
     this.optionPickerDialogController.open();
   }
 
-  /** QR 配对后的异地直连确认弹窗。 */
-  private showEnrollmentApprovalDialog(computer: ComputerInfo, context: common.UIAbilityContext,
-    code: string): void {
-    this.showConfirmDialog({
-      title: '允许此设备异地直连',
-      message: `请在 Sunshine 确认一次，核对码 ${code}。开通前请保持同一局域网。`,
-      confirmButton: {
-        text: '我已完成授权',
-        onClick: () => {
-          this.retryQrEnrollment(computer, context);
-        }
-      },
-      cancelButton: {
-        text: '稍后',
-        onClick: () => {
-        }
-      }
-    });
-  }
-
-  private async retryQrEnrollment(computer: ComputerInfo, context: common.UIAbilityContext): Promise<void> {
-    const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
-    if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-      return;
-    }
-    if (result.state === 'approval' && result.approvalCode) {
-      this.showEnrollmentApprovalDialog(computer, context, result.approvalCode);
-      return;
-    }
-    ToastQueue.show({ message: result.message ?? '异地直连开通失败', duration: 2500 });
-  }
-
   /** 处理 Sunshine QR 配对 URL */
   private async handleQrPairing(url: string): Promise<void> {
     // 解析 moonlight://pair?host=...&port=...&pin=...&name=...
@@ -1024,12 +990,7 @@ struct PcListPageV2 {
         ToastQueue.show({ message: `已成功配对 ${serverName}！` });
         const latest = this.computerManager.getComputer(computer.uuid);
         if (latest) {
-          const enrollment = await EasyTierEnrollmentService.enrollAfterPairing(latest, context);
-          if (enrollment.state === 'enrolled') {
-            ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-          } else if (enrollment.state === 'approval' && enrollment.approvalCode) {
-            this.showEnrollmentApprovalDialog(latest, context, enrollment.approvalCode);
-          }
+          await this.actions?.tryEnrollAfterPairing(latest);
         }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {

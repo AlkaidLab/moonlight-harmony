@@ -299,7 +299,7 @@ export class EasyTierEnrollmentClient {
   }
 
   /** 比对服务端叶子证书与本地保存的 serverCert（base64 DER）。 */
-  private static matchesPinnedCertificate(pemCerts: string[], serverCertBase64: string): boolean {
+  static matchesPinnedCertificate(pemCerts: string[], serverCertBase64: string): boolean {
     if (!Array.isArray(pemCerts) || pemCerts.length === 0 || !serverCertBase64) {
       return false;
     }

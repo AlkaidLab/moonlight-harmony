@@ -116,7 +116,6 @@ test('a stale TLS result and an old lease cannot tear down a newer tunnel', asyn
   const { EasyTierDirectService } = loadArkTsModule(
     'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
       ...bindings, instanceName, EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5,
-      DirectState: { IDLE: 0, CONNECTING: 1, CONNECTED: 2, ERROR: 3 },
       EasyTierEnrollmentStore: { readClientCertPem: () => '', getActiveRecord: record },
       ComputerManager: { getInstance: () => ({ setDirectRoute() {}, clearDirectRoute() {} }) },
       renderEasyTierConfig: () => '', writeTrustedHosts() {},
@@ -152,7 +151,7 @@ test('a stale TLS result and an old lease cannot tear down a newer tunnel', asyn
   assert.equal(service.active.leases, 1);
   current.release();
   service.disable();
-  assert.equal(service.getActiveRoute('b'), null);
+  assert.equal(service.retain('b'), null);
 });
 
 test('enrollment mutations preserve other hosts and reject late completion after removal', async () => {
@@ -173,4 +172,47 @@ test('enrollment mutations preserve other hosts and reject late completion after
   assert.equal(JSON.parse(data).a.state, 'active');
   assert.equal(JSON.parse(data).b, undefined);
   await assert.rejects(activate('b'), /失效/);
+});
+
+test('enrollment ignores WAN and loopback addresses and preserves the pairing policy', async () => {
+  const net = loadArkTsModule('entry/src/main/ets/utils/NetHelper.ets', {},
+    ['isLanAddress', 'isLoopbackIPv4', 'isIPv6Loopback', 'parseAddressAndPort']);
+  const calls = [];
+  const { EasyTierEnrollmentService: service } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierEnrollmentService.ets', {
+      ...bindings, ...net, PairState: { PAIRED: 1 },
+      EasyTierBridge: { available: () => true },
+      EasyTierDirectService: { isFeatureEnabled: async () => true },
+      EasyTierEnrollmentStore: { readClientCertPem: () => 'client' },
+      EasyTierEnrollmentClient: { enroll: async (...args) => {
+        calls.push(args.slice(-3));
+        return { state: 'enrolled' };
+      } }
+    }, ['EasyTierEnrollmentService']);
+  const host = { uuid: 'pc', pairState: 1, serverCert: 'cert', httpsPort: 47984,
+    preferredAddress: '203.0.113.5', address: '127.0.0.3', localAddress: '192.168.1.2:47989' };
+  await service.enrollPairedHost(host, {});
+  await service.enrollAfterPairing(host, {});
+  host.localAddress = '[::1]:47989';
+  assert.equal((await service.enrollPairedHost(host, {})).state, 'unsupported');
+  assert.deepEqual(calls, [['192.168.1.2', 47984, false], ['192.168.1.2', 47984, true]]);
+});
+
+test('manual approval retry never switches to the fresh pairing trust policy', async () => {
+  let confirm;
+  let attempts = 0;
+  const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+    ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
+    UI: { get: () => ({ getHostContext: () => ({}) }) },
+    EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => false }) },
+    EasyTierEnrollmentService: { enrollPairedHost: async () => {
+      attempts++;
+      return { state: 'approval', approvalCode: 'abcd1234' };
+    } }
+  }, ['PcListActions']);
+  const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
+  await actions.connectDirect({ uuid: 'pc' });
+  confirm.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
 });

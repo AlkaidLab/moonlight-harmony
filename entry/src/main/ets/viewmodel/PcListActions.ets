@@ -31,7 +31,7 @@ import {
 } from '../service/network/ComputerNetworkPolicy';
 import { ConfirmDialogConfig, InfoDialogConfig } from '../components/dialogs/ConfirmDialog';
 import { AppColors } from '../common/Theme';
-import { isLanIPv4Address, isLanAddress, isLoopbackIPv4, parseAddressAndPort } from '../utils/NetHelper';
+import { isLoopbackIPv4 } from '../utils/NetHelper';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
@@ -99,30 +99,17 @@ export class PcListActions {
     }
     const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
     if (!enrolled) {
-      // 已配对但尚未开通：如果当前仍在同一局域网，先尝试补开通；
-      // 否则提示用户回到局域网再操作。
-      const selected = selectBestAddress(computerInfo);
-      const host = parseAddressAndPort(selected).host;
-      const onLan = !!host && !isLoopbackIPv4(host) &&
-        (isLanIPv4Address(host) || isLanAddress(host));
-      if (onLan) {
-        const result = await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
-        if (result.state === 'enrolled') {
-          ToastQueue.show({ message: '异地直连已开通，正在建立直连…', duration: 1500 });
-        } else if (result.state === 'approval' && result.approvalCode) {
-          this.showEnrollmentApprovalDialog(computerInfo, result.approvalCode);
-          return;
-        } else {
-          this.ui.showInfoDialog({
-            title: '暂时无法开通异地直连',
-            content: result.message ?? '请确认主机已运行支持异地直连的 Sunshine'
-          });
-          return;
-        }
-      } else {
+      const result = await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
+      if (result.state === 'approval' && result.approvalCode) {
+        this.showEnrollmentApprovalDialog(result.approvalCode, () => {
+          this.connectDirect(computer);
+        });
+        return;
+      }
+      if (result.state !== 'enrolled') {
         this.ui.showInfoDialog({
-          title: '异地直连尚未开通',
-          content: '请回到与电脑相同的局域网，在电脑在线时打开一次应用列表完成开通。'
+          title: '暂时无法开通异地直连',
+          content: result.message ?? '请确认主机已运行支持异地直连的 Sunshine'
         });
         return;
       }
@@ -405,11 +392,13 @@ export class PcListActions {
   }
 
   /** 配对成功后尝试开通异地直连；需要主机确认时弹出核对码。 */
-  private async tryEnrollAfterPairing(computer: ComputerInfo): Promise<void> {
+  async tryEnrollAfterPairing(computer: ComputerInfo): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
     if (result.state === 'approval' && result.approvalCode) {
-      this.showEnrollmentApprovalDialog(computer, result.approvalCode);
+      this.showEnrollmentApprovalDialog(result.approvalCode, () => {
+        this.tryEnrollAfterPairing(computer);
+      });
       return;
     }
     if (result.state === 'enrolled') {
@@ -425,38 +414,19 @@ export class PcListActions {
     // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
   }
 
-  private showEnrollmentApprovalDialog(computer: ComputerInfo, code: string): void {
+  private showEnrollmentApprovalDialog(code: string, retry: () => void): void {
     this.ui.showConfirmDialog({
       title: '允许此设备异地直连',
       message: `请在 Sunshine 确认一次，核对码 ${code}。开通前请保持同一局域网。`,
       confirmButton: {
         text: '我已完成授权',
-        onClick: () => {
-          this.retryEnrollment(computer);
-        }
+        onClick: retry
       },
       cancelButton: {
         text: '稍后',
         onClick: () => {
         }
       }
-    });
-  }
-
-  private async retryEnrollment(computer: ComputerInfo): Promise<void> {
-    const context = UI.get().getHostContext() as common.UIAbilityContext;
-    const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
-    if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-      return;
-    }
-    if (result.state === 'approval' && result.approvalCode) {
-      this.showEnrollmentApprovalDialog(computer, result.approvalCode);
-      return;
-    }
-    this.ui.showInfoDialog({
-      title: '异地直连',
-      content: result.message ?? '开通失败，请稍后重试'
     });
   }
 

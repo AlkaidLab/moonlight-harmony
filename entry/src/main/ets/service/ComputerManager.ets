@@ -570,12 +570,6 @@ export class ComputerManager {
     this.notifyListChanged();
   }
 
-  /** 异地直连是否正在为该主机服务。 */
-  isDirectActive(uuid: string): boolean {
-    const computer = this.computers.get(uuid);
-    return !!computer?.directAddress;
-  }
-
   /**
    * 缓存最新的 ServerInfo（轮询 / AppList 刷新成功时调用）
    * 用于让"进入串流"链路跳过一次 HTTPS /serverinfo 请求。

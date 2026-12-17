@@ -12,14 +12,14 @@
  */
 
 import { common } from '@kit.AbilityKit';
-import { ComputerInfo, PairState, selectBestAddress } from '../../model/ComputerInfo';
+import { ComputerInfo, PairState } from '../../model/ComputerInfo';
 import { NvHttp } from '../streaming/NvHttp';
 import { EasyTierBridge } from '../jni/EasyTierBridge';
 import { EasyTierDirectService } from './EasyTierDirectService';
 import { EasyTierEnrollmentClient } from './EasyTierEnrollmentClient';
 import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import { EnrollmentUiResult } from './EasyTierTypes';
-import { isLanAddress, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort } from '../../utils/NetHelper';
+import { isLanAddress, isIPv6Loopback, isLoopbackIPv4, parseAddressAndPort } from '../../utils/NetHelper';
 import { Logger } from '../../common/Logger';
 
 const TAG = '[EasyTierEnrollService]';
@@ -49,6 +49,22 @@ export class EasyTierEnrollmentService {
     return await EasyTierEnrollmentService.enrollInternal(computer, context, false);
   }
 
+  // 开通不走直连回环或公网；优先使用当前有效的局域网地址，再尝试已知 LAN 候选。
+  private static selectLanHost(computer: ComputerInfo): string {
+    const candidates = [computer.preferredAddress, computer.address, computer.localAddress,
+      computer.manualAddress, computer.ipv6Address, computer.remoteAddress];
+    for (const candidate of candidates) {
+      if (!candidate) {
+        continue;
+      }
+      const host = parseAddressAndPort(candidate).host;
+      if (isLanAddress(host) && !isLoopbackIPv4(host) && !isIPv6Loopback(host)) {
+        return host;
+      }
+    }
+    return '';
+  }
+
   private static async enrollInternal(computer: ComputerInfo, context: common.UIAbilityContext,
     freshPairing: boolean): Promise<EnrollmentUiResult> {
     if (!computer.uuid || computer.pairState !== PairState.PAIRED || !computer.serverCert) {
@@ -61,11 +77,8 @@ export class EasyTierEnrollmentService {
       return { state: 'unsupported', message: '当前安装包不包含 EasyTier 运行库' };
     }
 
-    const selected = selectBestAddress(computer);
-    const parsed = parseAddressAndPort(selected);
-    const lanHost = parsed.host;
-    if (!lanHost || isLoopbackIPv4(lanHost) ||
-      (!isLanIPv4Address(lanHost) && !isLanAddress(lanHost))) {
+    const lanHost = EasyTierEnrollmentService.selectLanHost(computer);
+    if (!lanHost) {
       return {
         state: 'unsupported',
         message: '只有与主机处于同一局域网时才能开通异地直连'

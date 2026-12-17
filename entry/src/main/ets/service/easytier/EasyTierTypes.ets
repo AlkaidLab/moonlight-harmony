@@ -60,19 +60,6 @@ export interface DirectLease {
   release(): void;
 }
 
-export enum DirectState {
-  IDLE = 'idle',
-  CONNECTING = 'connecting',
-  CONNECTED = 'connected',
-  ERROR = 'error'
-}
-
-export interface DirectStatus {
-  state: DirectState;
-  message: string;
-  route: DirectRoute | null;
-}
-
 export type EnrollmentUiState = 'enrolled' | 'approval' | 'unsupported' | 'failed';
 
 export interface EnrollmentUiResult {

@@ -334,16 +334,6 @@ export class ComputerInfoBuilder {
     return this;
   }
 
-  setDirectAddress(address: string | undefined): ComputerInfoBuilder {
-    this.info.directAddress = address;
-    return this;
-  }
-
-  setDirectHttpsPort(port: number | undefined): ComputerInfoBuilder {
-    this.info.directHttpsPort = port;
-    return this;
-  }
-
   build(): ComputerInfo {
     const result: ComputerInfo = {
       uuid: this.info.uuid,

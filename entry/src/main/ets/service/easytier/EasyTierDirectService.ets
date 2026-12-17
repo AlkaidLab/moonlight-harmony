@@ -20,6 +20,7 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { ComputerInfo } from '../../model/ComputerInfo';
 import { ComputerManager } from '../ComputerManager';
 import { EasyTierBridge } from '../jni/EasyTierBridge';
+import { EasyTierEnrollmentClient } from './EasyTierEnrollmentClient';
 import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import {
   EASYTIER_HTTPS_OFFSET,
@@ -31,8 +32,6 @@ import {
 import {
   DirectLease,
   DirectRoute,
-  DirectState,
-  DirectStatus,
   EasyTierEnrollmentRecord
 } from './EasyTierTypes';
 import { SettingsKeys } from '../SettingsService';
@@ -54,17 +53,8 @@ interface NetworkInfoRoot {
 }
 
 interface NetworkInfo {
-  peers?: PeerInfo[];
   routes?: RouteInfo[];
   error_msg?: string;
-}
-
-interface PeerInfo {
-  conns?: ConnectionInfo[];
-}
-
-interface ConnectionInfo {
-  is_closed?: boolean;
 }
 
 interface Ipv4AddressJson {
@@ -82,7 +72,6 @@ interface RouteInfo {
 }
 
 interface RouteObservation {
-  peerConnected: boolean;
   hostRoute: boolean;
   directHostRoute: boolean;
   error?: string;
@@ -94,7 +83,7 @@ interface ActiveDirect {
   instance: string;
   leases: number;
   stopTimer: number;
-  retired: boolean;
+  state: 'connecting' | 'connected' | 'retired';
 }
 
 function sleep(ms: number): Promise<void> {
@@ -131,8 +120,6 @@ export class EasyTierDirectService {
   private active: ActiveDirect | null = null;
   private opening: Promise<DirectRoute> | null = null;
   private openingHost: string = '';
-  private status: DirectStatus = { state: DirectState.IDLE, message: '', route: null };
-  private listeners: Set<(status: DirectStatus) => void> = new Set();
   private generation: number = 0;
 
   static getInstance(): EasyTierDirectService {
@@ -144,27 +131,6 @@ export class EasyTierDirectService {
 
   static async isFeatureEnabled(): Promise<boolean> {
     return await PreferencesUtil.get<boolean>(SettingsKeys.EASYTIER_DIRECT_ENABLED, true);
-  }
-
-  getStatus(): DirectStatus {
-    return this.status;
-  }
-
-  addStatusListener(listener: (status: DirectStatus) => void): void {
-    this.listeners.add(listener);
-  }
-
-  removeStatusListener(listener: (status: DirectStatus) => void): void {
-    this.listeners.delete(listener);
-  }
-
-  isDirectActive(uuid: string): boolean {
-    return !!this.active && !this.active.retired && this.active.route.uuid === uuid;
-  }
-
-  getActiveRoute(uuid: string): DirectRoute | null {
-    return this.active && !this.active.retired && this.active.route.uuid === uuid
-      ? this.active.route : null;
   }
 
   /** 是否已为该主机开通异地直连（不解密私钥，适合 UI 判断）。 */
@@ -218,8 +184,7 @@ export class EasyTierDirectService {
       throw new Error('当前安装包不包含 EasyTier 运行库');
     }
     const current = this.active;
-    if (current && !current.retired && current.route.uuid === computer.uuid &&
-      this.status.state === DirectState.CONNECTED) {
+    if (current && current.state === 'connected' && current.route.uuid === computer.uuid) {
       ComputerManager.getInstance().setDirectRoute(computer.uuid, current.route.address, current.route.httpsPort);
       return current.route;
     }
@@ -290,21 +255,20 @@ export class EasyTierDirectService {
       instance: instance,
       leases: 0,
       stopTimer: -1,
-      retired: false
+      state: 'connecting'
     };
     this.active = active;
-    this.setStatus(DirectState.CONNECTING, '正在建立 P2P 直连…', route);
 
     try {
       await this.waitForDirectRoute(active, check, onProgress);
       check();
       await this.verifyHostTls(record, computer, context, loopback, check, onProgress);
       check();
-      if (this.active !== active || active.retired) {
+      if (this.active !== active || active.state === 'retired') {
         throw new Error('直连已被取消');
       }
       ComputerManager.getInstance().setDirectRoute(computer.uuid, route.address, route.httpsPort);
-      this.setStatus(DirectState.CONNECTED, '异地直连已就绪', route);
+      active.state = 'connected';
       Logger.info('EasyTierDirectService',
         `${TAG} 直连就绪: ${computer.name} -> ${route.address} (https=${route.httpsPort})`);
       // 连接后若暂时没有页面持有 lease（例如从电脑卡片直接进入应用列表的跳转空档），
@@ -312,7 +276,7 @@ export class EasyTierDirectService {
       this.scheduleStop(active);
       return route;
     } catch (err) {
-      if (this.active === active && !active.retired) {
+      if (this.active === active && active.state !== 'retired') {
         this.stopActive('连接失败');
       }
       throw err instanceof Error ? err : new Error(String(err));
@@ -357,7 +321,6 @@ export class EasyTierDirectService {
 
   private observeRoute(instance: string, hostIpv4: string): RouteObservation {
     const empty: RouteObservation = {
-      peerConnected: false,
       hostRoute: false,
       directHostRoute: false
     };
@@ -373,26 +336,10 @@ export class EasyTierDirectService {
       }
       if (info.error_msg) {
         return {
-          peerConnected: false,
           hostRoute: false,
           directHostRoute: false,
           error: info.error_msg
         };
-      }
-      let peerConnected = false;
-      const peers = info.peers;
-      if (peers) {
-        for (const peer of peers) {
-          const conns = peer.conns;
-          if (!conns) {
-            continue;
-          }
-          for (const conn of conns) {
-            if (conn.is_closed !== true) {
-              peerConnected = true;
-            }
-          }
-        }
       }
       let hostRoute = false;
       let directHostRoute = false;
@@ -413,7 +360,6 @@ export class EasyTierDirectService {
         }
       }
       return {
-        peerConnected: peerConnected,
         hostRoute: hostRoute,
         directHostRoute: directHostRoute
       };
@@ -431,17 +377,7 @@ export class EasyTierDirectService {
     const url = `https://${loopback}:${httpsPort}/serverinfo?uniqueid=easytier-probe`;
     const security: rcp.SecurityConfiguration = {
       remoteValidation: (ctx: rcp.ValidationContext): boolean => {
-        const expected = computer.serverCert.replace(/\s+/g, '');
-        for (const pem of ctx.pemCerts) {
-          if (typeof pem !== 'string') {
-            continue;
-          }
-          const body = pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
-          if (body.length > 0 && body === expected) {
-            return true;
-          }
-        }
-        return false;
+        return EasyTierEnrollmentClient.matchesPinnedCertificate(ctx.pemCerts, computer.serverCert);
       },
       certificate: {
         type: 'PEM',
@@ -503,8 +439,7 @@ export class EasyTierDirectService {
    */
   retain(uuid: string): DirectLease | null {
     const active = this.active;
-    if (!active || active.retired || active.route.uuid !== uuid ||
-      this.status.state !== DirectState.CONNECTED) {
+    if (!active || active.state !== 'connected' || active.route.uuid !== uuid) {
       return null;
     }
     active.leases++;
@@ -513,7 +448,7 @@ export class EasyTierDirectService {
       active.stopTimer = -1;
     }
     return new ServiceDirectLease(() => {
-      if (this.active !== active || active.retired) { return; }
+      if (this.active !== active || active.state === 'retired') { return; }
       active.leases--;
       if (active.leases === 0) {
         this.scheduleStop(active);
@@ -562,7 +497,7 @@ export class EasyTierDirectService {
     if (!active) {
       return;
     }
-    active.retired = true;
+    active.state = 'retired';
     if (active.stopTimer !== -1) {
       clearTimeout(active.stopTimer);
       active.stopTimer = -1;
@@ -570,26 +505,9 @@ export class EasyTierDirectService {
     ComputerManager.getInstance().clearDirectRoute(active.route.uuid);
     if (EasyTierBridge.deleteInstance(active.instance) !== 0) {
       // 保留已撤销的实例，下次断开或连接时重试清理。
-      this.setStatus(DirectState.ERROR, '停止直连失败', null);
       throw new Error('停止直连失败: ' + EasyTierBridge.lastError());
     }
     this.active = null;
-    if (reason === '连接失败') {
-      this.setStatus(DirectState.ERROR, '直连失败', null);
-    } else {
-      this.setStatus(DirectState.IDLE, '', null);
-    }
     Logger.info('EasyTierDirectService', `${TAG} 已停止直连: ${reason}`);
-  }
-
-  private setStatus(state: DirectState, message: string, route: DirectRoute | null): void {
-    this.status = { state: state, message: message, route: route };
-    this.listeners.forEach((listener) => {
-      try {
-        listener(this.status);
-      } catch (err) {
-        Logger.warn('EasyTierDirectService', `${TAG} 状态回调异常`, err);
-      }
-    });
   }
 }
