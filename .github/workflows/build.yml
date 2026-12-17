@@ -146,6 +146,9 @@ jobs:
             ln -sfn "$hvigor_root/hvigor" "$module/node_modules/@ohos/hvigor"
             ln -sfn "$hvigor_root/hvigor-ohos-plugin" "$module/node_modules/@ohos/hvigor-ohos-plugin"
           done
+          mkdir -p "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos"
+          ln -sfn "$hvigor_root/hvigor" "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos/hvigor"
+          test -f "$hvigor_root/hvigor-ohos-plugin/node_modules/@ohos/hvigor/package.json"
       - name: Cache ohpm packages
         uses: actions/cache@v4
         with:
