@@ -97,7 +97,7 @@ jobs:
           path: |
             ~/ohos-sdk
             ~/cmdline-tools
-          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v3
+          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v4
       - name: Install HarmonyOS SDK and tools
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: bash
@@ -116,6 +116,11 @@ jobs:
             done
             rm -rf "$openharmony_root/linux" "$openharmony_root/windows"
           fi
+          platform_root="$openharmony_root/HarmonyOS NEXT2"
+          mkdir -p "$platform_root"
+          for component in ets js native previewer toolchains; do
+            [[ -d "$openharmony_root/$component" ]] && mv "$openharmony_root/$component" "$platform_root/$component"
+          done
           curl -fsSL --retry 3 --retry-delay 5 \
             "https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
             -o /tmp/commandline-tools.zip
@@ -127,16 +132,18 @@ jobs:
         run: |
           set -euo pipefail
           sdk_root="$HOME/ohos-sdk/default/openharmony"
+          sdk_component_root="$sdk_root/HarmonyOS NEXT2"
           test -d "$sdk_root"
+          test -f "$sdk_component_root/ets/oh-uni-package.json"
           echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
           echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
-          echo "$sdk_root/toolchains" >> "$GITHUB_PATH"
-          echo "$sdk_root/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
+          echo "$sdk_component_root/toolchains" >> "$GITHUB_PATH"
+          echo "$sdk_component_root/native/build-tools/cmake/bin" >> "$GITHUB_PATH"
           {
             echo "OHOS_SDK_HOME=$sdk_root"
             echo "HOS_SDK_HOME=$sdk_root"
             echo "DEVECO_SDK_HOME=$sdk_root"
-            echo "LD_LIBRARY_PATH=$sdk_root/toolchains/lib:$sdk_root/previewer/common/bin"
+            echo "LD_LIBRARY_PATH=$sdk_component_root/toolchains/lib:$sdk_component_root/previewer/common/bin"
           } >> "$GITHUB_ENV"
       - name: Link bundled Hvigor packages
         shell: bash
