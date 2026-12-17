@@ -198,7 +198,7 @@ jobs:
                   }
               }]
               product['signingConfig'] = 'default'
-          Path('build-profile.json5').write_text(json.dumps(profile, indent=2) + '\\n')
+          Path('build-profile.json5').write_text(json.dumps(profile, indent=2) + '\n')
           PY
       - name: Build app
         shell: bash

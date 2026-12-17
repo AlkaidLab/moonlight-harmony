@@ -15,8 +15,7 @@ nativelib/.preview/
 .appanalyzer/
 .github/appmod/
 
-# Build profile (contains signing config)
-/build-profile.json5
+# Signing material remains local and is generated only for signed CI builds.
 /.signing/
 nativelib/BuildProfile.ets
 nativelib/src/main/cpp/include/
