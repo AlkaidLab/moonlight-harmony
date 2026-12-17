@@ -59,6 +59,15 @@ const POLICY_EXPORTS = ['ServerIdentityDisposition', 'classifyServerIdentity', '
   'PollResultTier', 'classifyPollAddressTier', 'isHigherPollTier', 'listUsbScanTargets',
   'parseUsbSubnetList', 'parseStoredUsbSubnets'];
 const MODEL_EXPORTS = ['ComputerState', 'PairState', 'ComputerInfoBuilder', 'selectBestAddress', 'isUsbActiveConnection'];
+const TEST_NET = loadArkTsModule('entry/src/main/ets/utils/NetHelper.ets', {}, NET_EXPORTS);
+const TEST_POLICY = loadArkTsModule('entry/src/main/ets/service/network/ComputerNetworkPolicy.ets', TEST_NET,
+  POLICY_EXPORTS);
+
+test('VPN LocalIP does not erase the saved LAN fallback or manual address', () => {
+  const LAN = '10.123.172.245';
+  const VPN = '10.6.22.1';
+  assert.equal(TEST_POLICY.mergeLocalAddress(LAN, VPN, VPN, false, true), LAN);
+});
 
 /**
  * 一套隔离的网络环境：
@@ -2189,6 +2198,34 @@ test('re-adding a host by its LAN address while its USB race is active keeps USB
   lanWins.identify.set(NEW_LAN, serverInfo('A', NEW_LAN));
   assert.equal((await lanWins.manager.addComputer(NEW_LAN)).address, NEW_LAN,
     'when USB does not answer the race, the active address follows the LAN address that was added');
+});
+
+test('re-adding a LAN address keeps the previously saved manual endpoint port', async () => {
+  const f = await fixture();
+  const OLD_MANUAL = 'remote.example.com';
+  const NEW_LAN = '192.168.2.21';
+  f.addComputer({ address: OLD_MANUAL, manualAddress: OLD_MANUAL, localAddress: '192.168.2.19', httpPort: 48000 });
+  f.identify.set(NEW_LAN, serverInfo('A', ''));
+
+  const result = await f.manager.addComputer(`${NEW_LAN}:47989`);
+
+  assert.equal(result.localAddress, NEW_LAN, 'the verified LAN endpoint becomes the fallback');
+  assert.equal(result.manualAddress, `${OLD_MANUAL}:48000`,
+    'the preserved manual endpoint retains the port it was originally using');
+  assert.equal(result.httpPort, 47989, 'the new LAN endpoint keeps its own port');
+});
+
+test('re-adding a LAN address records it even when Sunshine omits LocalIP', async () => {
+  const f = await fixture();
+  const OLD_LAN = '192.168.2.19';
+  const NEW_LAN = '192.168.2.21';
+  f.addComputer({ address: OLD_LAN, localAddress: OLD_LAN });
+  f.identify.set(NEW_LAN, serverInfo('A', ''));
+
+  const result = await f.manager.addComputer(NEW_LAN);
+
+  assert.equal(result.localAddress, NEW_LAN,
+    'the explicitly verified LAN endpoint remains available as the fallback');
 });
 
 test('re-adding a host by a domain, a public address or a loopback address while its USB race is active leaves the LAN fallback alone', async () => {

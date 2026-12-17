@@ -9,7 +9,7 @@
  */
 
 import { AddressHolder } from '../../model/ComputerInfo';
-import { isLanAddress, isLoopbackIPv4, parseAddressAndPort, parseIPv4 } from '../../utils/NetHelper';
+import { isLanAddress, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort, parseIPv4 } from '../../utils/NetHelper';
 
 export enum ServerIdentityDisposition {
   MATCH = 0,
@@ -197,12 +197,19 @@ export function mergeLocalAddress(
   current: string,
   serverLocal: string,
   connectedAddress: string,
-  isUsbTransport: boolean
+  isUsbTransport: boolean,
+  preserveExistingLan: boolean = false
 ): string {
   if (isUsbTransport) {
     return current;
   }
   if (serverLocal && !isLoopbackIPv4(serverLocal)) {
+    // Sunshine's LocalIP is the server-side socket address for this request.
+    // A manual/VPN address can therefore be reported here even when the saved
+    // LAN address is still needed as the fallback candidate.
+    if (preserveExistingLan && isLanIPv4Address(current)) {
+      return current;
+    }
     return serverLocal;
   }
   if (current && isLoopbackIPv4(current)) {

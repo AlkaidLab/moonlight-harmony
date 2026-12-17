@@ -16,7 +16,7 @@ import { ComputerPersistence } from './ComputerPersistence';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { CryptoUtil } from '../utils/CryptoUtil';
 import { WakeOnLan } from './network/WakeOnLan';
-import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort } from '../utils/NetHelper';
+import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort, formatAddressForUrl } from '../utils/NetHelper';
 import {
   classifyPollAddressTier,
   classifyServerIdentity,
@@ -50,6 +50,17 @@ interface AddComputerInternalOptions {
   httpPort?: number;
   discoveredIpv6?: string;
   robustServerInfo?: boolean;
+}
+
+function preserveManualEndpointPort(address: string | undefined, port: number | undefined): string | undefined {
+  if (!address || !port) {
+    return address;
+  }
+  const parsed = parseAddressAndPort(address);
+  if (!parsed.host || parsed.port) {
+    return address;
+  }
+  return `${formatAddressForUrl(parsed.host)}:${port}`;
 }
 
 /** USB 主机发现结果：链路离线时不扫描（matched 恒为 0） */
@@ -447,7 +458,8 @@ export class ComputerManager {
     httpPort?: number,
     discoveredIpv6?: string,
     usbTransportAtRequest?: boolean,
-    keepActiveAddress?: boolean
+    keepActiveAddress?: boolean,
+    preserveExistingLan?: boolean
   ): void {
     // 名称：仅在新值非空时覆盖
     if (info.hostname) {
@@ -466,7 +478,12 @@ export class ComputerManager {
     if (usbTransport) {
       target.usbAddress = parseAddressAndPort(address).host;
     }
-    target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, address, usbTransport);
+    const connectedHost = parseAddressAndPort(address).host;
+    const manualHost = parseAddressAndPort(target.manualAddress || '').host;
+    const preserveManualLan = preserveExistingLan === true ||
+      (manualHost !== '' && manualHost === connectedHost);
+    target.localAddress = mergeLocalAddress(target.localAddress, info.localAddress, address, usbTransport,
+      preserveManualLan);
 
     // 远程地址：仅在服务器返回时覆盖
     if (info.externalAddress) {
@@ -693,7 +710,10 @@ export class ComputerManager {
 
     // 保存用户手动输入的地址（仅主机部分，端口已存储在 httpPort 中）
     // 这个地址永不会被自动发现覆盖，轮询时最优先尝试
-    result.manualAddress = parsed.host;
+    const existingManualHost = parseAddressAndPort(result.manualAddress || '').host;
+    const preserveExistingManual = isLanIPv4Address(parsed.host) &&
+      existingManualHost !== '' && !isLanIPv4Address(existingManualHost);
+    result.manualAddress = preserveExistingManual ? result.manualAddress : parsed.host;
 
     // 域名场景：把解析出的 IPv6 字面量持久化，让后续轮询并行尝试时 IPv6 字面量直连可用
     if (resolvedIpv6) {
@@ -822,6 +842,8 @@ export class ComputerManager {
       // 检查是否已存在相同 UUID 的电脑
       const existing = this.computers.get(serverInfo.uniqueId);
       if (existing) {
+        const previousManualAddress = existing.manualAddress;
+        const previousManualPort = parseAddressAndPort(previousManualAddress || '').port || existing.httpPort || NvHttp.DEFAULT_HTTP_PORT;
         // 合并更新：保留已有的配对信息，更新地址和状态
         // 所有合并守卫（ZERO_MAC、127.x、HTTP paired 等）集中在 mergeServerInfo
         // 经局域网地址重新认出一台 USB 竞速已启用（链路在线且缓存过 USB 地址）的已保存主机——mDNS 从新的
@@ -830,13 +852,21 @@ export class ComputerManager {
         const raceDecidesAddress = this.isUsbRaceActive(existing) &&
           !(usbTransportAtRequest || this.isUsbTransportOf(existing, address));
         this.mergeServerInfo(existing, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
-          raceDecidesAddress);
-        if (raceDecidesAddress && isLanIPv4Address(address) && !isLoopbackIPv4(address)) {
+          raceDecidesAddress, robustServerInfo &&
+            !isLanIPv4Address(parseAddressAndPort(address).host) &&
+            parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
+        const connectedHost = parseAddressAndPort(address).host;
+        if (!usbTransportAtRequest && !this.isUsbTransportOf(existing, address) &&
+          isLanIPv4Address(connectedHost) && !isLoopbackIPv4(connectedHost)) {
           // 这个局域网 IPv4 刚刚应答过，比主机自报的 LocalIP 更可靠，竞速和关闭共享网络后的回退都要用到它。
           // 只写局域网 IPv4：localAddress 是关闭共享网络后的回退依据，写进域名、公网地址或回环地址
           //（127.x 的规则见 mergeLocalAddress）会把原来的 Wi-Fi 地址盖掉。手动添加的域名和公网地址
           // 记在 manualAddress 里，IPv6 字面量由上面的合并记进 ipv6Address，都参与竞速
-          existing.localAddress = address;
+          existing.localAddress = connectedHost;
+        }
+        if (previousManualAddress && isLanIPv4Address(connectedHost) &&
+          parseAddressAndPort(previousManualAddress).host !== '' && previousManualPort) {
+          existing.manualAddress = preserveManualEndpointPort(previousManualAddress, previousManualPort);
         }
 
         Logger.info('ComputerManager', `ComputerManager: 合并更新已有电脑 ${existing.name} (${existing.uuid}), 保留配对信息`);
@@ -866,7 +896,10 @@ export class ComputerManager {
         .setHttpPort(httpPort)
         .build();
 
-      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest);
+      this.mergeServerInfo(computer, serverInfo, address, httpPort, discoveredIpv6, usbTransportAtRequest,
+        false, robustServerInfo &&
+          !isLanIPv4Address(parseAddressAndPort(address).host) &&
+          parseAddressAndPort(address).host === parseAddressAndPort(serverInfo.localAddress || '').host);
 
       this.computers.set(computer.uuid, computer);
       await this.saveComputers();
@@ -1609,10 +1642,11 @@ export class ComputerManager {
    * IPv6 字面量绕过底层 DNS 直连，胜出后即成为 `computer.address`。
    */
   private lookupAndSetIpv6(computer: ComputerInfo, hostname: string | undefined, manualAddress?: string): void {
+    const manualHost = parseAddressAndPort(manualAddress || '').host;
     // 不解析已经是 IPv6 字面量的 manualAddress；纯 IPv4 字面量也跳过
     const lookupSources: string[] = [];
-    if (manualAddress && !isIPv6Address(manualAddress) && !isIPv4Address(manualAddress)) {
-      lookupSources.push(manualAddress);
+    if (manualHost && !isIPv6Address(manualHost) && !isIPv4Address(manualHost)) {
+      lookupSources.push(manualHost);
     }
     // Sunshine 自报 hostname/.local 通常只在 LAN 有意义，禁止从公网轮询链路泄漏查询。
     // 手动输入的 DDNS 始终保留，因为它代表用户明确配置的公网身份。
