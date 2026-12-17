@@ -97,22 +97,24 @@ jobs:
           path: |
             ~/ohos-sdk
             ~/cmdline-tools
-          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v2
+          key: harmonyos-${{ env.SDK_VERSION }}-${{ env.CMDLINE_TOOLS_VERSION }}-v3
       - name: Install HarmonyOS SDK and tools
         if: steps.sdk-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/ohos-sdk"
+          sdk_root="$HOME/ohos-sdk"
+          openharmony_root="$sdk_root/default/openharmony"
+          mkdir -p "$openharmony_root"
           curl -fsSL --retry 3 --retry-delay 5 \
             "https://repo.huaweicloud.com/harmonyos/os/${SDK_VERSION}/ohos-sdk-windows_linux-public.tar.gz" \
             -o /tmp/ohos-sdk.tar.gz
-          tar -xzf /tmp/ohos-sdk.tar.gz -C "$HOME/ohos-sdk"
-          if [[ -d "$HOME/ohos-sdk/linux" ]]; then
-            for archive in "$HOME"/ohos-sdk/linux/*.zip; do
-              [[ -f "$archive" ]] && unzip -q -o "$archive" -d "$HOME/ohos-sdk"
+          tar -xzf /tmp/ohos-sdk.tar.gz -C "$openharmony_root"
+          if [[ -d "$openharmony_root/linux" ]]; then
+            for archive in "$openharmony_root"/linux/*.zip; do
+              [[ -f "$archive" ]] && unzip -q -o "$archive" -d "$openharmony_root"
             done
-            rm -rf "$HOME/ohos-sdk/linux" "$HOME/ohos-sdk/windows"
+            rm -rf "$openharmony_root/linux" "$openharmony_root/windows"
           fi
           curl -fsSL --retry 3 --retry-delay 5 \
             "https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-${CMDLINE_TOOLS_VERSION}.zip" \
@@ -124,12 +126,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo 'SDK directory layout:'
-          find "$HOME/ohos-sdk" -maxdepth 4 -print | sort | head -120
-          openharmony_root="$(find "$HOME/ohos-sdk" -type d -path '*/default/openharmony' -print -quit)"
-          test -n "$openharmony_root"
-          sdk_root="${openharmony_root%/default/openharmony}"
-          echo "Using HarmonyOS SDK root: $sdk_root"
+          sdk_root="$HOME/ohos-sdk"
+          test -d "$sdk_root/default/openharmony"
           echo "$HOME/cmdline-tools/ohpm/bin" >> "$GITHUB_PATH"
           echo "$HOME/cmdline-tools/hvigor/bin" >> "$GITHUB_PATH"
           echo "$sdk_root/default/openharmony/toolchains" >> "$GITHUB_PATH"
