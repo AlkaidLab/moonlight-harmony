@@ -442,7 +442,6 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
-    this.computerManager.startPolling();
     if (!this.isInitializing) {
       // 首次加载由 initializeAsync 负责，返回时先展示缓存，避免刷新与转场争用主线程。
       this.cancelDeferredRefresh();
@@ -450,11 +449,8 @@ struct PcListPageV2 {
         this.deferredPageRefreshTimer = -1;
         if (!this.backgroundPageVisible) return;
         this.syncViewModelFromManager();
-        this.computerManager.refreshAllComputers().then(() => {
-          if (this.backgroundPageVisible) this.syncViewModelFromManager();
-        }).catch((err: Error) => {
-          Logger.warn('PcListPageV2', '[MOONLIGHT] PcListPage: 刷新失败', err);
-        });
+        // startPolling 会执行首轮刷新。延迟到转场完成后，避免首轮刷新与返回动画争用主线程。
+        this.computerManager.startPolling();
         this.reloadBackgroundImage();
       }, 500);
     }
