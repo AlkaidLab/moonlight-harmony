@@ -116,6 +116,7 @@ export struct ComputerCard {
    * 获取状态指示点颜色
    */
   private getStatusDotColor(): string {
+    if (!this.computer.isOnline && this.computer.probeState === 'ready') return StatusColors.OnlineDark;
     if (!this.computer.isOnline) return StatusColors.OfflineDark;
     if (!this.computer.isPaired) return StatusColors.UnpairedDark;
     if (this.computer.isGaming) return StatusColors.GamingDark;
@@ -126,7 +127,7 @@ export struct ComputerCard {
    * 获取图片透明度（离线时半透明）
    */
   private getImageOpacity(): number {
-    return this.computer.isOnline ? 1 : 0.5;
+    return this.computer.isOnline || this.computer.probeState === 'ready' ? 1 : 0.5;
   }
 
   /**
@@ -308,6 +309,15 @@ export struct ComputerCard {
   }
 
   /** 状态文本颜色复用状态指示点颜色 */
+  private probeStatusText(): string {
+    if (!this.computer.isOnline) {
+      if (this.computer.probeState === 'ready') return '可直连';
+      if (this.computer.probeState === 'checking') return 'P2P 探测中…';
+      if (this.computer.probeState === 'failed') return 'P2P 暂不可达';
+    }
+    return this.computer.statusText;
+  }
+
   private getStatusTextColor(): string {
     return this.getStatusDotColor();
   }
@@ -353,7 +363,7 @@ export struct ComputerCard {
       // 第三行：状态圆点 + 状态文本
       Row() {
         this.OnlineStatusDot()
-        Text(this.computer.statusText)
+        Text(this.probeStatusText())
           .fontSize(AppSizes.FontCaption)
           .fontColor(this.getStatusTextColor())
           .opacity(this.onlineHintActive ? this.onlineTextOpacity : 1)
@@ -367,7 +377,7 @@ export struct ComputerCard {
             .border({ width: 1, color: AppColors.Primary })
             .borderRadius(AppSizes.RadiusSmall)
             .margin({ left: AppSpacing.Small })
-        } else if (!this.computer.isOnline && this.computer.isPaired) {
+        } else if (!this.computer.isOnline && this.computer.probeState === 'ready') {
           Text('P2P Ready')
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.Primary)
