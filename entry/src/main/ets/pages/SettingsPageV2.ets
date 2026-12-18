@@ -4887,7 +4887,7 @@ struct PrivacyPolicyDialog {
       .scrollBar(BarState.Off)
 
       // 底部说明
-      Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2025年1月')
+      Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2026年12月14日')
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
         .padding({ left: 24, right: 24, top: 20, bottom: 20 })
