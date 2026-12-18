@@ -71,6 +71,7 @@ struct PcListPageV2 {
   private backgroundUtil: BackgroundImageUtil = BackgroundImageUtil.getInstance();
   private backgroundLoadGeneration: number = 0;
   private backgroundPageVisible: boolean = true;
+  private deferredPageRefreshTimer: number = -1;
   private disclaimerDialogShowing: boolean = false;
   private displayChangeListener = (displayId: number): void => {
     if (this.backgroundPageVisible) this.reloadBackgroundImage();
@@ -399,8 +400,16 @@ struct PcListPageV2 {
     this.viewModel.onlineCount = newList.filter(c => c.isOnline).length;
   }
 
+  private cancelDeferredRefresh(): void {
+    if (this.deferredPageRefreshTimer !== -1) {
+      clearTimeout(this.deferredPageRefreshTimer);
+      this.deferredPageRefreshTimer = -1;
+    }
+  }
+
   aboutToDisappear(): void {
     this.backgroundPageVisible = false;
+    this.cancelDeferredRefresh();
     try { display.off('change', this.displayChangeListener); } catch (e) {}
     this.backgroundLoadGeneration++;
     this.backgroundUtil.cancelPendingLoad();
@@ -411,27 +420,28 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
-    // 页面再次显示时启动轮询
     this.computerManager.startPolling();
     if (!this.isInitializing) {
-      // 先同步当前数据
-      this.syncViewModelFromManager();
-      // 立即刷新一次状态（异步），确保显示最新的游戏运行状态
-      this.computerManager.refreshAllComputers().then(() => {
+      // 首次加载由 initializeAsync 负责，返回时先展示缓存，避免刷新与转场争用主线程。
+      this.cancelDeferredRefresh();
+      this.deferredPageRefreshTimer = setTimeout(() => {
+        this.deferredPageRefreshTimer = -1;
+        if (!this.backgroundPageVisible) return;
         this.syncViewModelFromManager();
-      }).catch((err: Error) => {
-        Logger.warn('PcListPageV2', '[MOONLIGHT] PcListPage: 刷新失败', err);
-      });
-      // 重新加载背景图设置（用户可能在设置中更改了背景图类型）
-      // 注意：首次加载时 aboutToAppear 已调用 loadBackgroundImage，不需要重复
-      this.reloadBackgroundImage();
+        this.computerManager.refreshAllComputers().then(() => {
+          if (this.backgroundPageVisible) this.syncViewModelFromManager();
+        }).catch((err: Error) => {
+          Logger.warn('PcListPageV2', '[MOONLIGHT] PcListPage: 刷新失败', err);
+        });
+        this.reloadBackgroundImage();
+      }, 500);
     }
-    // 重新启动摇一摇检测
     this.startShakeDetection();
   }
 
   onPageHide(): void {
     this.backgroundPageVisible = false;
+    this.cancelDeferredRefresh();
     // 页面隐藏时停止轮询（节省资源）
     this.computerManager.stopPolling();
     // 停止摇一摇检测

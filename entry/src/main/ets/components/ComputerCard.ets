@@ -368,7 +368,7 @@ export struct ComputerCard {
             .borderRadius(AppSizes.RadiusSmall)
             .margin({ left: AppSpacing.Small })
         } else if (!this.computer.isOnline && this.computer.isPaired) {
-          Text('可异地直连')
+          Text('P2P Ready')
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.Primary)
             .padding({ left: AppSpacing.XSmall, right: AppSpacing.XSmall, top: 1, bottom: 1 })
