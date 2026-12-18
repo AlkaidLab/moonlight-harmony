@@ -135,6 +135,13 @@ export class ComputerManager {
   private isInitialized: boolean = false;
   private pollingTimerId: number = -1;
   private isPollingActive: boolean = false;
+  private networkEpoch: number = 0;
+  private networkLost: boolean = false;
+
+  getProbeNetworkEpoch(): number {
+    return this.networkLost ? -1 : this.networkEpoch;
+  }
+
   private netConnection: connection.NetConnection | null = null;
   /** USB 共享网络链路探测器：链路在线时 USB 地址参与轮询竞速，USB 传输不改写 localAddress */
   private usbTetherMonitor: UsbTetherMonitor = new UsbTetherMonitor();
@@ -1061,6 +1068,8 @@ export class ComputerManager {
 
       // 网络可用（WiFi 连接、蜂窝恢复等）→ 重置所有 PC 状态并立即重新轮询
       this.netConnection.on('netAvailable', () => {
+        this.networkEpoch++;
+        this.networkLost = false;
         Logger.info('ComputerManager', 'ComputerManager: 网络变为可用，重置并重新轮询');
         this.reprobeUsbLink();
         this.invalidateDnsCache();
@@ -1077,6 +1086,7 @@ export class ComputerManager {
 
       // 网络丢失 → 标记所有 PC 为离线
       this.netConnection.on('netLost', () => {
+        this.networkLost = true;
         Logger.info('ComputerManager', 'ComputerManager: 网络丢失，标记所有 PC 为离线');
         this.reprobeUsbLink();
         this.invalidateDnsCache();

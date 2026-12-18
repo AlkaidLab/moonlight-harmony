@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { PcDirectPreflight } from '../viewmodel/PcDirectPreflight';
+import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
@@ -71,6 +73,15 @@ struct PcListPageV2 {
   private backgroundUtil: BackgroundImageUtil = BackgroundImageUtil.getInstance();
   private backgroundLoadGeneration: number = 0;
   private backgroundPageVisible: boolean = true;
+  private preflight: PcDirectPreflight = new PcDirectPreflight();
+  private appStateChanged = (state: AppState): void => {
+    if (state === AppState.BACKGROUND) {
+      this.preflight.stop(this.viewModel.computers);
+    } else if (this.backgroundPageVisible) {
+      this.syncViewModelFromManager();
+    }
+  };
+  private deferredPageRefreshTimer: number = -1;
   private disclaimerDialogShowing: boolean = false;
   private displayChangeListener = (displayId: number): void => {
     if (this.backgroundPageVisible) this.reloadBackgroundImage();
@@ -139,6 +150,7 @@ struct PcListPageV2 {
   }
 
   aboutToAppear(): void {
+    AppStateService.getInstance().addListener(this.appStateChanged);
     this.backgroundPageVisible = true;
     // 先设置 context 以便后续使用本地缓存（aboutToAppear 期间组件未挂载，走全局 UI 载体取 context）
     const context = UI.get().getHostContext() as common.UIAbilityContext;
@@ -397,10 +409,29 @@ struct PcListPageV2 {
     // 更新缓存的统计值，确保 UI 显示正确
     this.viewModel.computerCount = newList.length;
     this.viewModel.onlineCount = newList.filter(c => c.isOnline).length;
+    if (this.backgroundPageVisible && AppStateService.getInstance().getCurrentState() === AppState.FOREGROUND) {
+      const epoch = this.computerManager.getProbeNetworkEpoch();
+      const context = UI.get().getHostContext();
+      if (epoch < 0) {
+        this.preflight.stop(this.viewModel.computers);
+      } else if (context && this.deferredPageRefreshTimer === -1) {
+        this.preflight.update(this.viewModel.computers, context, epoch);
+      }
+    }
+  }
+
+  private cancelDeferredRefresh(): void {
+    if (this.deferredPageRefreshTimer !== -1) {
+      clearTimeout(this.deferredPageRefreshTimer);
+      this.deferredPageRefreshTimer = -1;
+    }
   }
 
   aboutToDisappear(): void {
+    AppStateService.getInstance().removeListener(this.appStateChanged);
     this.backgroundPageVisible = false;
+    this.preflight.stop(this.viewModel.computers);
+    this.cancelDeferredRefresh();
     try { display.off('change', this.displayChangeListener); } catch (e) {}
     this.backgroundLoadGeneration++;
     this.backgroundUtil.cancelPendingLoad();
@@ -411,27 +442,25 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
-    // 页面再次显示时启动轮询
-    this.computerManager.startPolling();
     if (!this.isInitializing) {
-      // 先同步当前数据
-      this.syncViewModelFromManager();
-      // 立即刷新一次状态（异步），确保显示最新的游戏运行状态
-      this.computerManager.refreshAllComputers().then(() => {
+      // 首次加载由 initializeAsync 负责，返回时先展示缓存，避免刷新与转场争用主线程。
+      this.cancelDeferredRefresh();
+      this.deferredPageRefreshTimer = setTimeout(() => {
+        this.deferredPageRefreshTimer = -1;
+        if (!this.backgroundPageVisible) return;
         this.syncViewModelFromManager();
-      }).catch((err: Error) => {
-        Logger.warn('PcListPageV2', '[MOONLIGHT] PcListPage: 刷新失败', err);
-      });
-      // 重新加载背景图设置（用户可能在设置中更改了背景图类型）
-      // 注意：首次加载时 aboutToAppear 已调用 loadBackgroundImage，不需要重复
-      this.reloadBackgroundImage();
+        // startPolling 会执行首轮刷新。延迟到转场完成后，避免首轮刷新与返回动画争用主线程。
+        this.computerManager.startPolling();
+        this.reloadBackgroundImage();
+      }, 500);
     }
-    // 重新启动摇一摇检测
     this.startShakeDetection();
   }
 
   onPageHide(): void {
     this.backgroundPageVisible = false;
+    this.preflight.stop(this.viewModel.computers);
+    this.cancelDeferredRefresh();
     // 页面隐藏时停止轮询（节省资源）
     this.computerManager.stopPolling();
     // 停止摇一摇检测
@@ -860,6 +889,7 @@ struct PcListPageV2 {
   // ==================== 业务逻辑 ====================
 
   private async refreshComputers(): Promise<void> {
+    this.preflight.retry(this.viewModel.computers);
     this.isRefreshing = true;
     try {
       await this.computerManager.refreshAllComputers();
@@ -1016,6 +1046,7 @@ struct PcListPageV2 {
       return;
     }
 
+    this.preflight.retry(this.viewModel.computers);
     this.isScanning = true;
     try {
       const usb = await this.computerManager.refreshAllComputersWithUsbDiscovery();

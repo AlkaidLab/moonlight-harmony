@@ -48,6 +48,7 @@ export class ObservableComputer implements NvHttpHost {
   // 缓存的状态值 - 避免使用 getter 引起的性能问题
   isOnline: boolean = false;
   isDirectActive: boolean = false;
+  probeState: 'idle' | 'checking' | 'ready' | 'failed' = 'idle';
   isPaired: boolean = false;
   isGaming: boolean = false;
   statusText: string = '离线';
@@ -118,7 +119,7 @@ export class ObservableComputer implements NvHttpHost {
     if (this.isDirectActive) {
       this.statusText = this.isGaming ? '异地直连 · 正在运行游戏' : '异地直连';
     } else if (!this.isOnline) {
-      this.statusText = '离线';
+      this.statusText = this.state === ComputerState.UNKNOWN ? '检测中…' : '离线';
     } else if (!this.isPaired) {
       this.statusText = '未配对';
     } else if (this.isGaming) {
