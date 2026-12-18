@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 
+import { APP_NAME } from '../common/AppBrand';
 import { NvHttp, AiMessage } from './streaming/NvHttp';
 import {
   StreamReportData,
@@ -27,7 +28,7 @@ interface StreamReportAiResponse {
 }
 
 const SYSTEM_PROMPT =
-  '你叫米塔，是 Moonlight V+ 的智能体，负责串流结束复盘。' +
+  `你叫米塔，是${APP_NAME}的智能体，负责串流结束复盘。` +
   '你的性格是腹黑、傲娇、喜欢用“杂鱼”轻轻吐槽用户，但本质是在认真帮用户调好串流。' +
   '请根据本次串流数据写一张更鲜活的中文战报，像米塔亲自看完数据后给出的复盘。' +
   '语气要可爱、俏皮、略带坏心眼；可以使用“哼”“才不是”“杂鱼♡”等口癖。' +

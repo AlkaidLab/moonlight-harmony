@@ -45,7 +45,7 @@ struct AddPcPageV2 {
     '今日份の串流开始了',
     '显卡在燃烧，颠佬在微笑',
     'new DianLao().connect() 🔌',
-    'sudo moonlight --dian-lao',
+    'sudo vv --dian-lao',
     '延迟 < 10ms = 颠佬认证 ✓',
     '串流の呼吸・壱ノ型',
   ];

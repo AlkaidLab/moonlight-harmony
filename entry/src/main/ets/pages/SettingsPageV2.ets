@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 
+import { APP_NAME } from '../common/AppBrand';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
@@ -4850,7 +4851,7 @@ struct PrivacyPolicyDialog {
       .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 概述
-      Text('Moonlight V+ 尊重并保护您的隐私。以下是我们的隐私政策摘要：')
+      Text(`「${APP_NAME}」尊重并保护您的隐私。以下是我们的隐私政策摘要。`)
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
         .padding({ left: 24, right: 24, bottom: 12 })
@@ -4886,7 +4887,7 @@ struct PrivacyPolicyDialog {
       .scrollBar(BarState.Off)
 
       // 底部说明
-      Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2025年1月')
+      Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2026年12月14日')
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
         .padding({ left: 24, right: 24, top: 20, bottom: 20 })

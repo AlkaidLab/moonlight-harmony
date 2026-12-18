@@ -524,7 +524,7 @@ export class BackgroundImageUtil {
       ToastQueue.show({ message: '正在保存图片...' });
       const helper = photoAccessHelper.getPhotoAccessHelper(context);
       const options: photoAccessHelper.CreateOptions = {
-        title: `vplus_${Date.now()}_${++this.exportSequence}`,
+        title: `vv_${Date.now()}_${++this.exportSequence}`,
         subtype: photoAccessHelper.PhotoSubtype.DEFAULT
       };
       const uri = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, extension, options);

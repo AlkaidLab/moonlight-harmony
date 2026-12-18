@@ -393,7 +393,7 @@ export class CustomKeyManager {
 
       const documentPicker = new picker.DocumentViewPicker();
       const saveOptions = new picker.DocumentSaveOptions();
-      saveOptions.newFileNames = [`moonlight-keys-${profileName}.json`];
+      saveOptions.newFileNames = [`vv-keys-${profileName}.json`];
       saveOptions.fileSuffixChoices = ['.json'];
       const uris = await documentPicker.save(saveOptions);
 

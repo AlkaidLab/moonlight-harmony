@@ -18,6 +18,7 @@
  *   - 父层使用 hitTestReady 延迟刷新命中测试区域
  */
 
+import { APP_NAME } from '../common/AppBrand';
 import { display, LengthMetrics, window } from '@kit.ArkUI';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { ToastQueue } from '../utils/ToastQueue';
@@ -2216,7 +2217,7 @@ export struct CustomKeyOverlay {
           this.ShareCardBuilder(qrPixel, profileName, keyCount);
         }, 300, true);
 
-        const tempPath = context.tempDir + '/moonlight_share_card.png';
+        const tempPath = context.tempDir + '/vv_share_card.png';
         const packer = image.createImagePacker();
         const buf = await packer.packToData(cardPixelMap, { format: 'image/png', quality: 100 });
         packer.release();
@@ -2227,7 +2228,7 @@ export struct CustomKeyOverlay {
         shareData = new systemShare.SharedData({
           utd: 'general.png',
           uri: fileUri.getUriFromPath(tempPath),
-          title: `Moonlight · ${profileName}`,
+          title: `${APP_NAME} · ${profileName}`,
           description: `${keyCount} 个自定义按键`,
         });
       } else {
@@ -2235,7 +2236,7 @@ export struct CustomKeyOverlay {
         shareData = new systemShare.SharedData({
           utd: 'general.plain-text',
           content: this.shareJson,
-          title: `Moonlight · ${profileName}`,
+          title: `${APP_NAME} · ${profileName}`,
         });
       }
 
@@ -2293,7 +2294,7 @@ export struct CustomKeyOverlay {
             .width(36).height(36)
             .borderRadius(8)
           Column({ space: 2 }) {
-            Text('Moonlight V+')
+            Text(APP_NAME)
               .fontSize(18).fontColor('#FFA8D8EA').fontWeight(FontWeight.Bold)
             Text('王冠的自定义按键配置分享')
               .fontSize(11).fontColor('#80FFFFFF')
@@ -2345,7 +2346,7 @@ export struct CustomKeyOverlay {
 
         // 底部提示
         Divider().color('#20A8D8EA').width('60%')
-        Text('打开 Moonlight V+ → 扫一扫即可导入')
+        Text(`打开「${APP_NAME}」扫一扫即可导入`)
           .fontSize(11).fontColor('#60FFFFFF')
           .textAlign(TextAlign.Center)
           .padding({ top: 10, bottom: 24 })

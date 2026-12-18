@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Moonlight V+ 主模块"
+      "value": "月光薇薇 主模块"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Moonlight V+ 游戏串流客户端"
+      "value": "月光薇薇 游戏串流客户端"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Moonlight V+"
+      "value": "月光薇薇"
     },
     {
       "name": "streaming_service_desc",

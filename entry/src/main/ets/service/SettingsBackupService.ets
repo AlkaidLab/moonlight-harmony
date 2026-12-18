@@ -300,7 +300,7 @@ export class SettingsBackupService {
       const documentPicker = new picker.DocumentViewPicker();
       const saveOptions = new picker.DocumentSaveOptions();
       const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      saveOptions.newFileNames = [`moonlight-backup-${dateStr}.mlbk`];
+      saveOptions.newFileNames = [`vv-backup-${dateStr}.mlbk`];
       saveOptions.fileSuffixChoices = ['.mlbk'];
       const uris = await documentPicker.save(saveOptions);
 
@@ -386,7 +386,7 @@ export class SettingsBackupService {
 
       const documentPicker = new picker.DocumentViewPicker();
       const saveOptions = new picker.DocumentSaveOptions();
-      saveOptions.newFileNames = ['moonlight-settings.mlbk'];
+      saveOptions.newFileNames = ['vv-settings.mlbk'];
       saveOptions.fileSuffixChoices = ['.mlbk'];
       const uris = await documentPicker.save(saveOptions);
 

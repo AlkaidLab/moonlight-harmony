@@ -15,6 +15,7 @@
  * - PIN 码配对对话框
  * - 关于对话框
  */
+import { APP_NAME } from '../../common/AppBrand';
 import { common, bundleManager, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
@@ -117,14 +118,14 @@ export struct AboutDialogView {
 
       // 对话框
       Column() {
-        Image($r('app.media.vplus'))
+        Image($r('app.media.app_icon'))
           .width(80)
           .height(80)
           .borderRadius(16)
           .objectFit(ImageFit.Cover)
           .margin({ bottom: AppSpacing.Medium })
 
-        Text('Moonlight V+')
+        Text(APP_NAME)
           .fontSize(AppSizes.FontLargeTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.Primary)
@@ -135,7 +136,7 @@ export struct AboutDialogView {
           .fontColor(AppColors.TextSecondary)
           .margin({ bottom: AppSpacing.Large })
 
-        Text('开源游戏串流客户端，基于 Moonlight 开发')
+        Text('基于 Moonlight 开源项目独立开发的第三方客户端')
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
