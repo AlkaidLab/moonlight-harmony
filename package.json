@@ -2,7 +2,7 @@
   "name": "moonlight-harmonyos",
   "version": "1.0.0",
   "private": true,
-  "description": "Moonlight for HarmonyOS - PC Game Streaming",
+  "description": "月光薇薇 - HarmonyOS 游戏串流客户端",
   "scripts": {
     "check": "npm run check:scripts && npm run check:repository && npm run check:licenses && npm run test:network-self-check && npm test",
     "check:licenses": "node scripts/check-open-source-licenses.js",

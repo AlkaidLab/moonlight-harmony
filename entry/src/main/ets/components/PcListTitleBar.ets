@@ -11,6 +11,7 @@
 /**
  * PC 列表页面标题栏组件
  */
+import { APP_NAME, APP_SUBTITLE } from '../common/AppBrand';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 
 /**
@@ -46,115 +47,98 @@ export struct PcListTitleBar {
     onSettingsClick: () => {}
   };
 
+  private deviceSummary(): string {
+    return this.config.totalCount > 0
+      ? `${this.config.onlineCount} / ${this.config.totalCount} 台在线`
+      : APP_SUBTITLE;
+  }
+
+  @Builder
+  Action(icon: Resource, label: string, action: () => void) {
+    Button({ type: ButtonType.Circle }) {
+      Image(icon)
+        .width(22)
+        .height(22)
+        .fillColor(AppColors.Primary)
+    }
+    .width(AppSizes.ButtonMedium)
+    .height(AppSizes.ButtonMedium)
+    .padding(0)
+    .backgroundColor(Color.Transparent)
+    .accessibilityText(label)
+    .onClick(() => action())
+  }
+
   build() {
-    Row() {
-      Column() {
-        Row() {
-          // 应用图标/Logo - 使用 V+ Logo
-          Image($r('app.media.vplus'))
+    Row({ space: AppSpacing.Small }) {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 10 }) {
+          Image($r('app.media.app_icon'))
             .width(44)
             .height(44)
-            .borderRadius(12)
-            .objectFit(ImageFit.Cover)
-            .margin({ right: AppSpacing.Medium })
+            .borderRadius(AppSizes.RadiusLarge)
             .flexShrink(0)
 
-          Column() {
-            Text('Moonlight V+')
-              .fontSize(AppSizes.FontLargeTitle)
+          Column({ space: 2 }) {
+            Text(APP_NAME)
+              .fontSize(AppSizes.FontHeadline)
               .fontWeight(FontWeight.Bold)
-              .fontColor(AppColors.Primary)
+              .fontColor(AppColors.TextPrimary)
               .maxLines(1)
+              .minFontSize(AppSizes.FontBody)
+              .maxFontSize(AppSizes.FontHeadline)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .minFontSize(14)
-              .maxFontSize(AppSizes.FontLargeTitle)
-              .heightAdaptivePolicy(TextHeightAdaptivePolicy.MIN_FONT_SIZE_FIRST)
 
-            if (this.config.totalCount > 0) {
-              Row() {
-                Ellipse()
+            Row({ space: 5 }) {
+              if (this.config.totalCount > 0) {
+                Circle()
                   .width(6)
                   .height(6)
-                  .fill(AppColors.Online)
-                  .margin({ right: 6 })
-                Text(`${this.config.onlineCount} 在线`)
-                  .fontSize(AppSizes.FontCaption)
-                  .fontColor(AppColors.Online)
-                Text(` / ${this.config.totalCount} 台设备`)
-                  .fontSize(AppSizes.FontCaption)
-                  .fontColor(AppColors.TextSecondary)
+                  .fill(this.config.onlineCount > 0 ? AppColors.Online : AppColors.Offline)
+                  .flexShrink(0)
               }
-              .margin({ top: 4 })
+              Text(this.deviceSummary())
+                .fontSize(AppSizes.FontCaption)
+                .fontColor(AppColors.TextSecondary)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
             }
           }
           .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
+          .flexShrink(1)
         }
       }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-      .margin({ right: AppSpacing.Small })
+      .padding(0)
+      .constraintSize({ minHeight: AppSizes.ButtonMedium })
+      .backgroundColor(Color.Transparent)
+      .borderRadius(AppSizes.RadiusLarge)
+      .accessibilityText(`关于${APP_NAME}，${this.deviceSummary()}`)
+      .onClick(() => this.config.onAboutClick())
+      .flexShrink(1)
 
-      // 关于按钮
-      Button({ type: ButtonType.Circle }) {
-        Image($r('app.media.ic_info'))
-          .width(AppSizes.IconMedium)
-          .height(AppSizes.IconMedium)
-          .fillColor(AppColors.Primary)
-      }
-      .width(44)
-      .height(44)
-      .backgroundColor(AppColors.Surface)
-      .borderWidth(1)
-      .borderColor(AppColors.CardBorder)
-      .flexShrink(0)
-      .margin({ right: AppSpacing.Small })
-      .onClick(() => {
-        this.config.onAboutClick();
-      })
-
-      if (this.config.showScanImport !== false) {
-        // 扫码导入按钮
-        Button({ type: ButtonType.Circle }) {
-          Image($r('app.media.ic_scan'))
-            .width(AppSizes.IconMedium)
-            .height(AppSizes.IconMedium)
-            .fillColor(AppColors.Primary)
+      Blank()
+      Row() {
+        if (this.config.showScanImport !== false) {
+          this.Action($r('app.media.ic_scan'), '扫码导入', () => this.config.onScanImport())
+          Divider()
+            .vertical(true)
+            .height(18)
+            .color(AppColors.CardBorder)
         }
-        .width(44)
-        .height(44)
-        .backgroundColor(AppColors.Surface)
-        .borderWidth(1)
-        .borderColor(AppColors.CardBorder)
-        .flexShrink(0)
-        .margin({ right: AppSpacing.Small })
-        .onClick(() => {
-          this.config.onScanImport();
-        })
+        this.Action($r('app.media.ic_settings'), '设置', () => this.config.onSettingsClick())
       }
-
-      // 设置按钮
-      Button({ type: ButtonType.Circle }) {
-        Image($r('app.media.ic_settings'))
-          .width(AppSizes.IconMedium)
-          .height(AppSizes.IconMedium)
-          .fillColor(AppColors.Primary)
-      }
-      .width(44)
-      .height(44)
       .backgroundColor(AppColors.Surface)
-      .borderWidth(1)
-      .borderColor(AppColors.CardBorder)
+      .borderRadius(24)
+      .border({ width: 1, color: AppColors.CardBorder })
       .flexShrink(0)
-      .onClick(() => {
-        this.config.onSettingsClick();
-      })
     }
     .width('100%')
+    .alignItems(VerticalAlign.Center)
     .padding({
       left: AppSpacing.Large,
       right: AppSpacing.Large,
-      top: this.topSafeHeight,
+      top: this.topSafeHeight + AppSpacing.Small,
       bottom: AppSpacing.Large
     })
   }

@@ -62,7 +62,6 @@ struct PcListPageV2 {
   @State isLandscape: boolean = false;  // 横屏检测
   @State screenWidth: number = 0;       // 屏幕宽度
   @State canScanQrCode: boolean = true; // 当前设备是否支持系统扫码
-  @StorageProp('topSafeHeight') topSafeHeight: number = 56;  // 动态状态栏安全区高度
 
   // LazyForEach 数据源
   private computerDataSource: ComputerDataSource = new ComputerDataSource();
@@ -580,95 +579,94 @@ struct PcListPageV2 {
         .margin({ top: AppSpacing.Large })
     }
     .width('100%')
-    .height('100%')
+    .layoutWeight(1)
     .justifyContent(FlexAlign.Center)
   }
 
   @Builder
   EmptyState() {
-    Column() {
-      // 霓虹风格插图
-      Column() {
+    Scroll() {
+      Column({ space: AppSpacing.Small }) {
         Image($r('app.media.ic_game_controller'))
-          .width(48)
-          .height(48)
+          .width(64)
+          .height(64)
+          .padding(AppSpacing.Medium)
+          .borderRadius(20)
+          .backgroundColor(AppColors.BackgroundDark)
           .fillColor(AppColors.Primary)
-      }
-      .width(120)
-      .height(120)
-      .borderRadius(60)
-      .backgroundColor(AppColors.Surface)
-      .borderWidth(2)
-      .borderColor(AppColors.Primary)
-      .justifyContent(FlexAlign.Center)
-      .margin({ bottom: AppSpacing.XLarge })
+          .margin({ bottom: AppSpacing.Small })
 
-      Text('开始连接')
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.Primary)
-        .margin({ bottom: AppSpacing.Small })
+        Text('连接电脑')
+          .fontSize(AppSizes.FontHeadline)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
 
-      Text('自动发现局域网内运行 Foundation Sunshine 的电脑')
-        .fontSize(AppSizes.FontBody)
-        .fontColor(AppColors.TextSecondary)
-        .textAlign(TextAlign.Center)
-        .padding({ left: AppSpacing.XXLarge, right: AppSpacing.XXLarge })
+        Text('在同一局域网的电脑上启动 Sunshine，等待自动发现，或输入 IP 地址手动添加。')
+          .fontSize(AppSizes.FontBody)
+          .lineHeight(22)
+          .fontColor(AppColors.TextSecondary)
+          .textAlign(TextAlign.Center)
 
-      Text('或手动输入 IP 地址添加')
-        .fontSize(AppSizes.FontCaption)
-        .fontColor(AppColors.TextTertiary)
-        .margin({ top: AppSpacing.Small })
-
-      // 快速操作按钮 - 霓虹风格
-      Row() {
-        Button({ type: ButtonType.Normal }) {
-          Row() {
-            Image($r('app.media.ic_refresh'))
-              .width(20)
-              .height(20)
-              .fillColor(AppColors.TextOnPrimary)
-              .margin({ right: 8 })
-            Text('刷新')
-              .fontSize(AppSizes.FontBody)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.TextOnPrimary)
+        Row({ space: AppSpacing.Medium }) {
+          Button({ type: ButtonType.Capsule }) {
+            Row({ space: AppSpacing.XSmall }) {
+              if (this.isScanning) {
+                LoadingProgress()
+                  .width(18)
+                  .height(18)
+                  .color(AppColors.Primary)
+              } else {
+                Image($r('app.media.ic_refresh'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(AppColors.Primary)
+              }
+              Text('刷新')
+                .fontSize(AppSizes.FontBody)
+                .fontColor(AppColors.Primary)
+            }
           }
-        }
-        .height(48)
-        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge })
-        .borderRadius(AppSizes.RadiusLarge)
-        .backgroundColor(AppColors.Primary)
-        .enabled(!this.isScanning)
-        .onClick(() => this.refreshKnownHosts())
+          .height(AppSizes.ButtonMedium)
+          .padding(0)
+          .backgroundColor(AppColors.BackgroundDark)
+          .layoutWeight(2)
+          .enabled(!this.isScanning)
+          .onClick(() => this.refreshKnownHosts())
 
-        Button({ type: ButtonType.Normal }) {
-          Row() {
-            Image($r('app.media.ic_add'))
-              .width(20)
-              .height(20)
-              .fillColor(AppColors.Primary)
-              .margin({ right: 8 })
-            Text('手动添加')
-              .fontSize(AppSizes.FontBody)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.Primary)
+          Button({ type: ButtonType.Capsule }) {
+            Row({ space: AppSpacing.XSmall }) {
+              Image($r('app.media.ic_add'))
+                .width(18)
+                .height(18)
+                .fillColor(AppColors.TextOnPrimary)
+              Text('手动添加')
+                .fontSize(AppSizes.FontBody)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.TextOnPrimary)
+            }
           }
+          .height(AppSizes.ButtonMedium)
+          .padding(0)
+          .backgroundColor(AppColors.Primary)
+          .layoutWeight(3)
+          .onClick(() => AppNav.push('AddPcPageV2'))
         }
-        .height(48)
-        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge })
-        .borderRadius(AppSizes.RadiusLarge)
-        .backgroundColor(Color.Transparent)
-        .borderWidth(1.5)
-        .borderColor(AppColors.Primary)
-        .margin({ left: AppSpacing.Medium })
-        .onClick(() => AppNav.push('AddPcPageV2'))
+        .width('100%')
+        .margin({ top: AppSpacing.Medium })
       }
-      .margin({ top: AppSpacing.XXLarge })
+      .width('100%')
+      .constraintSize({ maxWidth: 376 })
+      .padding({ top: 28, bottom: 24, left: 20, right: 20 })
+      .borderRadius(24)
+      .backgroundColor(AppColors.CardBackground)
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .border({ width: 1, color: AppColors.CardBorder })
     }
+    .align(Alignment.Center)
     .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
+    .padding({ left: AppSpacing.Large, right: AppSpacing.Large, bottom: AppSpacing.Large })
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
   }
 
   /**

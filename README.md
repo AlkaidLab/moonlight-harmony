@@ -2,7 +2,7 @@
 
   <img src="entry/src/main/resources/base/media/app_icon.png" width="128" height="128" alt="Logo">
 
-  # Moonlight V+ for HarmonyOS
+  # 月光薇薇
 
   **专为鸿蒙打造的 PC 游戏串流客户端**
 
@@ -10,12 +10,12 @@
   [![HarmonyOS](https://img.shields.io/badge/HarmonyOS-5.0%2B-blue)](https://www.harmonyos.com/)
   [![API Version](https://img.shields.io/badge/API-12%2B-green)](https://developer.huawei.com/)
 
-  基于 [Moonlight V+](https://github.com/qiin2333/moonlight-vplus) 的鸿蒙原生移植版本
+  由 AlkaidLab 独立维护，基于 [Moonlight V+](https://github.com/qiin2333/moonlight-vplus) 移植至 HarmonyOS，非上游官方客户端
 
   [功能特性](#功能特性) • [下载安装](#下载安装) • [使用说明](#使用说明) • [相关项目](#相关项目) • [开发指南](#开发指南)
 
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-1.jpg" width="900" alt="Moonlight V+ 鸿蒙应用商店宣传图">
+    <img src="store-assets/appgallery-screenshot-1.jpg" width="900" alt="月光薇薇 鸿蒙应用商店宣传图">
   </a>
 
 </div>
@@ -28,7 +28,7 @@
 
 原版 Moonlight 的 HDR 通路只覆盖 HDR10。本项目额外接入了华为设备的 HDR Vivid 与 HLG (ARIB STD-B67) 传输链路，配合 [Foundation Sunshine](https://github.com/qiin2333/foundation-sunshine) 服务端使用时色彩表现更接近主机端原生输出。
 
-| 特性 | 原版 Moonlight | Moonlight V+ |
+| 特性 | 原版 Moonlight | 月光薇薇 |
 |------|:-:|:-:|
 | HDR10 | ✅ | ✅ 亮度映射同步 |
 | HLG / HDR Vivid | ❌ | ✅ |
@@ -108,7 +108,7 @@ HDR Vivid (CUVA) 的元数据藏在码流里：HEVC 走 SEI，AV1 走 Metadata O
 **鸿蒙应用商店（推荐）**
 
 1. 在华为/鸿蒙设备上打开「应用市场」
-2. 搜索 `Moonlight V+`
+2. 搜索「月光薇薇」（旧版名称为 Moonlight V+）
 3. 进入应用详情页后点击安装
 
 也可以先在浏览器打开[应用市场详情页](https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream)。若未能自动唤起应用市场，请复制链接到华为浏览器打开，或回到应用市场内搜索应用名。
@@ -125,13 +125,13 @@ cd moonlight-harmony
 
 <p align="center">
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-2.jpg" width="31%" alt="Moonlight V+ 应用市场截图 1">
+    <img src="store-assets/appgallery-screenshot-2.jpg" width="31%" alt="月光薇薇 应用市场截图 1">
   </a>
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-3.jpg" width="31%" alt="Moonlight V+ 应用市场截图 2">
+    <img src="store-assets/appgallery-screenshot-3.jpg" width="31%" alt="月光薇薇 应用市场截图 2">
   </a>
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-4.jpg" width="31%" alt="Moonlight V+ 应用市场截图 3">
+    <img src="store-assets/appgallery-screenshot-4.jpg" width="31%" alt="月光薇薇 应用市场截图 3">
   </a>
 </p>
 
@@ -147,7 +147,7 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 
 ### 配对连接
 
-1. 打开 Moonlight V+ 应用
+1. 打开「月光薇薇」
 2. 应用会自动发现局域网内的主机
 3. 点击主机进行配对（首次需要在 PC 端确认）
 4. 配对成功后即可选择游戏开始串流
