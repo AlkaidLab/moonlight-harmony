@@ -38,6 +38,7 @@ import {
   hasStrongNonGamepadKeyword
 } from './GamepadTypes';
 import { Logger } from '../../common/Logger';
+import { DualSenseGckQuirk } from './DualSenseGckQuirk';
 
 // 重新导出公共类型，保持向后兼容
 export {
@@ -1701,6 +1702,17 @@ export class GamepadManager implements UsbDriverListener {
       return;
     }
     
+    // 自用版:DualSense 的 R1 只从 KeyEvent 来,交给 GCK 按键处理(DualSenseGckQuirk)
+    if (this.useGameControllerKit) {
+      const quirkCode = DualSenseGckQuirk.mapKeyEvent(keyCode);
+      const ds5Id = quirkCode === undefined ? undefined :
+        Array.from(this.gcDeviceStates.keys()).find((id: string) => gameControllerService.isDualSense(id));
+      if (quirkCode !== undefined && ds5Id !== undefined) {
+        this.handleGCButtonEvent(ds5Id, quirkCode, isPressed);
+        return;
+      }
+    }
+
     // GCK 模式：KeyEvent 通道完全冗余
     // GCK 原生回调（Axis + Button）已覆盖大部分手柄按键；2313 兼容键已在上方处理。
     // 所有 KeyEvent 在此静默丢弃，避免与 GCK 回调双通道竞争导致双按。
@@ -2361,6 +2373,12 @@ export class GamepadManager implements UsbDriverListener {
       if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
       capabilities |= controller.getCapabilities() &
         (ControllerCapabilities.TOUCHPAD | ControllerCapabilities.BATTERY);
+    }
+    // 自用版:蓝牙 DualSense 也声明触控板,主机才会认触控板按下(DualSenseGckQuirk)
+    for (const entry of this.gcDeviceIdToSlot.entries()) {
+      if (entry[1] === controllerNumber && gameControllerService.isDualSense(entry[0])) {
+        capabilities |= ControllerCapabilities.TOUCHPAD;
+      }
     }
     return capabilities;
   }
