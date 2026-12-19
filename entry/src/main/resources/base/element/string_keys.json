@@ -258,7 +258,7 @@
     },
     {
       "name": "keys_share_card_hint",
-      "value": "Open Moonlight V+ → Scan to import"
+      "value": "Open %1$s and scan to import"
     },
     {
       "name": "keys_clipboard_denied",

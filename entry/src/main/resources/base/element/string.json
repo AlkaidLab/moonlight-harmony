@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Moonlight V+ main module"
+      "value": "Main module"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Moonlight V+ game streaming client"
+      "value": "Game streaming client"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Moonlight V+"
+      "value": "月光薇薇"
     },
     {
       "name": "streaming_service_desc",

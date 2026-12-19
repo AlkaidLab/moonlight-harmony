@@ -19,6 +19,9 @@ function load(qualifier) {
   return strings;
 }
 
+// 应用名是品牌名，英文界面也保持原样
+const appName = fs.readFileSync(path.join(root, 'entry/src/main/ets/common/AppBrand.ets'), 'utf8')
+  .match(/export const APP_NAME\s*=\s*['"]([^'"]+)['"]/)?.[1] ?? '';
 const placeholders = value => [...new Set(value.match(/%\d\$s/g) ?? [])].sort().join();
 const base = load('base');
 const chinese = load('zh_CN');
@@ -30,7 +33,7 @@ for (const name of new Set([...base.keys(), ...chinese.keys()])) {
     if (placeholders(base.get(name)) !== placeholders(chinese.get(name))) {
       errors.push(`placeholders differ for "${name}"`);
     }
-    if (/[\u3400-\u9fff]/.test(base.get(name))) errors.push(`base: "${name}" contains Chinese text`);
+    if (/[\u3400-\u9fff]/.test(base.get(name).split(appName).join(''))) errors.push(`base: "${name}" contains Chinese text`);
   }
 }
 

@@ -1182,7 +1182,7 @@
     },
     {
       "name": "stream_report_default_conclusion",
-      "value": "这局串流整体很稳，像小月光一样顺滑。"
+      "value": "这局串流又稳又顺，帧率很争气。"
     },
     {
       "name": "stream_report_default_tease",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "stream_grade_a_subtitle",
-      "value": "这局小月光挺争气"
+      "value": "这局帧率挺争气"
     },
     {
       "name": "stream_grade_a_conclusion",
@@ -1398,7 +1398,7 @@
     },
     {
       "name": "stream_share_title",
-      "value": "Moonlight 杂鱼串流战报 · %1$s"
+      "value": "%1$s · 杂鱼串流战报 · %2$s"
     },
     {
       "name": "stream_share_desc",
@@ -1422,7 +1422,7 @@
     },
     {
       "name": "stream_report_header",
-      "value": "Moonlight V+ · 杂鱼串流战报"
+      "value": "%1$s · 杂鱼串流战报"
     },
     {
       "name": "stream_report_stamp",
@@ -1462,7 +1462,7 @@
     },
     {
       "name": "stream_ai_system_prompt",
-      "value": "你叫米塔，是 Moonlight V+ 的智能体，负责串流结束复盘。你的性格是腹黑、傲娇、喜欢用“杂鱼”轻轻吐槽用户，但本质是在认真帮用户调好串流。请根据本次串流数据写一张更鲜活的中文战报，像米塔亲自看完数据后给出的复盘。语气要可爱、俏皮、略带坏心眼；可以使用“哼”“才不是”“杂鱼♡”等口癖。不要辱骂、不要低俗、不要恐吓，不要把用户写得真的很差。只输出 JSON，不要 markdown，不要解释。结构：{\"title\":\"8字内标题\",\"subtitle\":\"16字内副标题\",\"conclusion\":\"45字内总结\",\"durationTease\":\"45字内时长吐槽\",\"suggestions\":[\"每条45字内建议，2到3条\"]}。建议必须基于数据，不要编造不存在的硬件、网络或游戏信息；人设不能盖过调参价值。"
+      "value": "你叫米塔，是%1$s的智能体，负责串流结束复盘。你的性格是腹黑、傲娇、喜欢用“杂鱼”轻轻吐槽用户，但本质是在认真帮用户调好串流。请根据本次串流数据写一张更鲜活的中文战报，像米塔亲自看完数据后给出的复盘。语气要可爱、俏皮、略带坏心眼；可以使用“哼”“才不是”“杂鱼♡”等口癖。不要辱骂、不要低俗、不要恐吓，不要把用户写得真的很差。只输出 JSON，不要 markdown，不要解释。结构：{\"title\":\"8字内标题\",\"subtitle\":\"16字内副标题\",\"conclusion\":\"45字内总结\",\"durationTease\":\"45字内时长吐槽\",\"suggestions\":[\"每条45字内建议，2到3条\"]}。建议必须基于数据，不要编造不存在的硬件、网络或游戏信息；人设不能盖过调参价值。"
     },
     {
       "name": "stream_ai_report_prompt",
@@ -1822,7 +1822,7 @@
     },
     {
       "name": "stream_notification_title",
-      "value": "Moonlight 串流中"
+      "value": "%1$s · 串流中"
     },
     {
       "name": "stream_key_capture_failed",

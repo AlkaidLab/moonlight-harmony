@@ -2258,11 +2258,11 @@
     },
     {
       "name": "settings_privacy_intro",
-      "value": "Moonlight V+ respects and protects your privacy. This is a summary of our privacy policy:"
+      "value": "%1$s respects and protects your privacy. This is a summary of our privacy policy."
     },
     {
       "name": "settings_privacy_footer",
-      "value": "For the full privacy policy, see PRIVACY_POLICY.md in the project repository\nLast updated: January 2025"
+      "value": "For the full privacy policy, see PRIVACY_POLICY.md in the project repository\nLast updated: December 14, 2026"
     },
     {
       "name": "settings_latest",

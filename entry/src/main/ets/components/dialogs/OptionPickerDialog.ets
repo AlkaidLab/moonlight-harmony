@@ -16,6 +16,8 @@
  */
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
+import { getBottomSheetMaxWidth } from '../../utils/BottomSheetLayout';
+import { DialogCloseButton } from './DialogCloseButton';
 
 /**
  * 选项配置
@@ -97,6 +99,10 @@ export struct OptionPickerDialog {
   @State liveOptions: OptionItem[] = [];
   /** 各滑块的响应式当前值 */
   @State sliderValues: number[] = [];
+  /** 底部弹窗最大宽度（横屏 / 平板限宽），0 表示通栏 */
+  private sheetMaxWidth: number = 0;
+  /** 统一的水平内边距：标题、选项文字、✕ 都对齐到这一条基准线 */
+  private sheetInset: number = 16;
 
   private getSliderConfigs(): SliderConfig[] {
     if (this.config.sliderConfigs) {
@@ -106,6 +112,9 @@ export struct OptionPickerDialog {
   }
   
   aboutToAppear(): void {
+    this.sheetMaxWidth = getBottomSheetMaxWidth();
+    // HarmonyOS 设计规范：手机页边距 16vp；限宽弹窗（横屏 / 平板）用 24vp
+    this.sheetInset = this.sheetMaxWidth > 0 ? 24 : 16;
     this.liveOptions = [...this.config.options];
     this.sliderValues = this.getSliderConfigs().map((slider: SliderConfig): number => slider.value);
   }
@@ -130,25 +139,18 @@ export struct OptionPickerDialog {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
         
-        Stack() {
-          Text('✕')
-            .fontSize(20)
-            .fontColor(AppColors.TextSecondary)
-        }
-        .width(40)
-        .height(40)
-        .borderRadius(20)
-        .backgroundColor(AppColors.Surface)
-        .onClick(() => {
-          if (this.config.onCancel) {
-            this.config.onCancel();
+        DialogCloseButton({
+          onTap: () => {
+            if (this.config.onCancel) {
+              this.config.onCancel();
+            }
+            this.controller.close();
           }
-          this.controller.close();
         })
       }
       .width('100%')
-      .padding({ top: AppSpacing.Large, bottom: AppSpacing.Medium, left: AppSpacing.Medium, right: AppSpacing.Medium })
-      .alignItems(VerticalAlign.Top)
+      .padding({ top: AppSpacing.Large, bottom: AppSpacing.Medium, left: this.sheetInset, right: this.sheetInset })
+      .alignItems(VerticalAlign.Center)
       
       // 分割线
       Divider()
@@ -184,7 +186,7 @@ export struct OptionPickerDialog {
                   .fontWeight(FontWeight.Medium)
               }
               .width('100%')
-              .padding({ left: AppSpacing.Medium, right: AppSpacing.Medium })
+              .padding({ left: this.sheetInset, right: this.sheetInset })
 
               Slider({
                 value: this.sliderValues[index] ?? slider.value,
@@ -200,7 +202,7 @@ export struct OptionPickerDialog {
               .showSteps(false)
               .showTips(false)
               .sliderInteractionMode(SliderInteraction.SLIDE_ONLY)
-              .padding({ left: AppSpacing.Medium, right: AppSpacing.Medium })
+              .padding({ left: this.sheetInset, right: this.sheetInset })
               .onChange((value: number) => {
                 const values = [...this.sliderValues];
                 values[index] = value;
@@ -266,10 +268,10 @@ export struct OptionPickerDialog {
             }
             .width('100%')
             .constraintSize({ minHeight: 56 })
-            .padding({ left: AppSpacing.Medium, right: AppSpacing.Medium, top: 10, bottom: 10 })
+            .padding({ left: this.sheetInset, right: this.sheetInset, top: 10, bottom: 10 })
+            // 选中项用通栏色带，避免高亮底色和文字出现第二层缩进
             .backgroundColor(this.config.selectedValue === option.value ? AppColors.Surface : Color.Transparent)
-            .borderRadius(12)
-            .margin({ top: index === 0 ? AppSpacing.Small : 4 })
+            .margin({ top: index === 0 ? AppSpacing.Small : 0 })
             .focusable(true)
             .focusOnTouch(true)
             .focusBox({
@@ -322,7 +324,8 @@ export struct OptionPickerDialog {
       
     }
     .width('100%')
-    .padding({ left: AppSpacing.Large, right: AppSpacing.Large, bottom: AppSpacing.Large })
+    .constraintSize(this.sheetMaxWidth > 0 ? { maxWidth: this.sheetMaxWidth } : {})
+    .padding({ bottom: AppSpacing.Large })
     .backgroundColor(AppColors.Background)
     .borderRadius({ topLeft: 16, topRight: 16 })
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })

@@ -502,7 +502,7 @@
     },
     {
       "name": "main_privacy_welcome",
-      "value": "欢迎使用 Moonlight V+！在您使用本应用之前，请仔细阅读并了解我们的隐私政策："
+      "value": "欢迎使用「%1$s」！请在使用前仔细阅读我们的隐私政策。"
     },
     {
       "name": "main_privacy_full",
@@ -598,7 +598,7 @@
     },
     {
       "name": "main_about_desc",
-      "value": "开源游戏串流客户端，基于 Moonlight 开发"
+      "value": "基于 Moonlight 开源项目独立开发的第三方客户端"
     },
     {
       "name": "main_about_support",

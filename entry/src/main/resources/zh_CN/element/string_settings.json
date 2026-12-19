@@ -2258,11 +2258,11 @@
     },
     {
       "name": "settings_privacy_intro",
-      "value": "Moonlight V+ 尊重并保护您的隐私。以下是我们的隐私政策摘要："
+      "value": "「%1$s」尊重并保护您的隐私。以下是我们的隐私政策摘要。"
     },
     {
       "name": "settings_privacy_footer",
-      "value": "完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2025年1月"
+      "value": "完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2026年12月14日"
     },
     {
       "name": "settings_latest",

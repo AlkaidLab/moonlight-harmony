@@ -2,7 +2,7 @@
 
   <img src="entry/src/main/resources/base/media/app_icon.png" width="128" height="128" alt="Logo">
 
-  # Moonlight V+ for HarmonyOS
+  # 月光薇薇
 
   **专为鸿蒙打造的 PC 游戏串流客户端**
 
@@ -10,12 +10,12 @@
   [![HarmonyOS](https://img.shields.io/badge/HarmonyOS-5.0%2B-blue)](https://www.harmonyos.com/)
   [![API Version](https://img.shields.io/badge/API-12%2B-green)](https://developer.huawei.com/)
 
-  基于 [Moonlight V+](https://github.com/qiin2333/moonlight-vplus) 的鸿蒙原生移植版本
+  由 AlkaidLab 独立维护，基于 [Moonlight V+](https://github.com/qiin2333/moonlight-vplus) 移植至 HarmonyOS，非上游官方客户端
 
   [功能特性](#功能特性) • [下载安装](#下载安装) • [使用说明](#使用说明) • [相关项目](#相关项目) • [开发指南](#开发指南)
 
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-1.jpg" width="900" alt="Moonlight V+ 鸿蒙应用商店宣传图">
+    <img src="store-assets/appgallery-screenshot-1.jpg" width="900" alt="月光薇薇 鸿蒙应用商店宣传图">
   </a>
 
 </div>
@@ -28,7 +28,7 @@
 
 原版 Moonlight 的 HDR 通路只覆盖 HDR10。本项目额外接入了华为设备的 HDR Vivid 与 HLG (ARIB STD-B67) 传输链路，配合 [Foundation Sunshine](https://github.com/qiin2333/foundation-sunshine) 服务端使用时色彩表现更接近主机端原生输出。
 
-| 特性 | 原版 Moonlight | Moonlight V+ |
+| 特性 | 原版 Moonlight | 月光薇薇 |
 |------|:-:|:-:|
 | HDR10 | ✅ | ✅ 亮度映射同步 |
 | HLG / HDR Vivid | ❌ | ✅ |
@@ -108,7 +108,7 @@ HDR Vivid (CUVA) 的元数据藏在码流里：HEVC 走 SEI，AV1 走 Metadata O
 **鸿蒙应用商店（推荐）**
 
 1. 在华为/鸿蒙设备上打开「应用市场」
-2. 搜索 `Moonlight V+`
+2. 搜索「月光薇薇」（旧版名称为 Moonlight V+）
 3. 进入应用详情页后点击安装
 
 也可以先在浏览器打开[应用市场详情页](https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream)。若未能自动唤起应用市场，请复制链接到华为浏览器打开，或回到应用市场内搜索应用名。
@@ -125,13 +125,13 @@ cd moonlight-harmony
 
 <p align="center">
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-2.jpg" width="31%" alt="Moonlight V+ 应用市场截图 1">
+    <img src="store-assets/appgallery-screenshot-2.jpg" width="31%" alt="月光薇薇 应用市场截图 1">
   </a>
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-3.jpg" width="31%" alt="Moonlight V+ 应用市场截图 2">
+    <img src="store-assets/appgallery-screenshot-3.jpg" width="31%" alt="月光薇薇 应用市场截图 2">
   </a>
   <a href="https://appgallery.huawei.com/app/detail?id=com.alkaidlab.sdream">
-    <img src="store-assets/appgallery-screenshot-4.jpg" width="31%" alt="Moonlight V+ 应用市场截图 3">
+    <img src="store-assets/appgallery-screenshot-4.jpg" width="31%" alt="月光薇薇 应用市场截图 3">
   </a>
 </p>
 
@@ -147,7 +147,7 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 
 ### 配对连接
 
-1. 打开 Moonlight V+ 应用
+1. 打开「月光薇薇」
 2. 应用会自动发现局域网内的主机
 3. 点击主机进行配对（首次需要在 PC 端确认）
 4. 配对成功后即可选择游戏开始串流
@@ -177,7 +177,7 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 
 ### 开发环境
 
-- **DevEco Studio**：6.1 或更高版本；已验证 HarmonyOS 26.0.0 Beta1 SDK 可进入编译流程
+- **DevEco Studio**：使用包含 HarmonyOS 26.0.0 SDK 的版本；CI 使用 Command Line Tools 26.0.0.821
 - **HarmonyOS SDK**：兼容 API 12+；当前 targetSdkVersion 保持 6.1.1(24)
 - **Node.js**：20.x 或更高版本
 - **JDK/JBR**：本地打包 HAP 需要可用的 Java Runtime，可直接使用 DevEco Studio 自带 JBR
@@ -224,6 +224,10 @@ moonlight-harmony/
 
 ### 构建项目
 
+开发者模式的 GitHub Star 验证使用 `entry/src/main/ets/config/GitHubOAuthConfig.ets`。这个文件由 Git 忽略，新建发布工作区时需从原工作区复制，或复制同目录的 `.example` 模板并填写已启用 Device Flow 的 GitHub OAuth App 的公开 Client ID。请勿填入 Client Secret。
+
+签名 release 打包前会检查 Client ID。调试或未签名构建可以使用空模板，此时开发者模式只提供激活码入口。GitHub Actions 从仓库变量 `MOONLIGHT_OAUTH_CLIENT_ID` 生成配置，保留已有的本地文件。
+
 ```bash
 # 克隆仓库
 git clone https://github.com/AlkaidLab/moonlight-harmony.git
@@ -240,6 +244,13 @@ npm run check
 # 编译调试版应用（与 CI 使用相同的任务）
 node hvigorw.js assembleApp --mode project -p product=default -p buildMode=debug --no-daemon
 ```
+
+### GitHub Release 发布
+
+- 在 Actions → Build HarmonyOS 手动选择 `release` 可试打包，只上传 HAP 和同名 `.sha256` 文件，不创建 Release。
+- 确认版本号和变更记录后，在目标提交推送版本标签（如 `v1.0.0.825`）。仓库检查与构建通过后自动发布到 GitHub Releases。含连字符的标签（如 `v1.0.0.825-rc1`）发布为预发布版。
+- 默认产物为 `unsigned.hap`，需要自行签名后安装。正式签名需配置上述 Client ID 及六项 Actions Secrets：`SIGNING_CERT`、`SIGNING_PROFILE`、`SIGNING_KEYSTORE`（分别为证书、描述文件、密钥库的 Base64），以及 `SIGNING_KEY_ALIAS`、`SIGNING_KEY_PASSWORD`、`SIGNING_STORE_PASSWORD`。只配置部分签名项会中止构建。
+- 下载 HAP 和校验文件到同一目录，执行 `sha256sum -c <文件名>.hap.sha256` 校验。
 
 ## 问题反馈
 

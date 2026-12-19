@@ -8,6 +8,7 @@
  * (at your option) any later version.
  */
 
+import { APP_NAME } from '../common/AppBrand';
 import { NvHttp, AiMessage } from './streaming/NvHttp';
 import {
   StreamReportData,
@@ -29,7 +30,7 @@ interface StreamReportAiResponse {
 
 /** 提示词随界面语言切换，让模型用同一种语言写战报 */
 function buildSystemPrompt(): string {
-  return Str.get($r('app.string.stream_ai_system_prompt'));
+  return Str.get($r('app.string.stream_ai_system_prompt'), APP_NAME);
 }
 
 function clampText(value: string | undefined, fallback: string, maxLength: number): string {

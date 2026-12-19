@@ -25,6 +25,9 @@ Coverage:
 - Interrupt IN endpoint number 4 converted to address 0x84 and routed to its
   owning interface (which differs from the first interface).
 - Interrupt OUT endpoint 3 retained as address 0x03.
+- The import listener reports ST_OK with the session that authorized the
+  connection, and reports a refusal with the failing interface and DDK code
+  (the reason the client shows instead of a silent fallback).
 
 Before the fix, the first three cases fail with USB/IP statuses -75, -5, -5.
 After the fix all four pass. This validates protocol handling, not real DDK

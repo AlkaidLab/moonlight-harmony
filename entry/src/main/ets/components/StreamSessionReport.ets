@@ -13,6 +13,7 @@
  *
  * 轻量分析本次串流统计，展示可爱的结论、改进建议，并生成可分享 PNG 卡片。
  */
+import { APP_NAME } from '../common/AppBrand';
 import { display } from '@kit.ArkUI';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { common, bundleManager } from '@kit.AbilityKit';
@@ -186,12 +187,12 @@ export function createEmptyStreamReport(): StreamReportData {
     gradeColor: COLOR_ACCENT,
     score: 85,
     conclusion: Str.get($r('app.string.stream_report_default_conclusion')),
-    moodIcon: $r('app.media.report_moon_star'),
+    moodIcon: $r('app.media.report_ribbon_star'),
     durationText: '—',
     durationTease: Str.get($r('app.string.stream_report_default_tease')),
     metrics: [],
     suggestions: [Str.get($r('app.string.stream_report_default_tip'))],
-    configLine: 'Moonlight V+',
+    configLine: APP_NAME,
     generatedAt: '',
     aiStatus: StreamReportAiStatus.NONE,
     aiBadgeText: '',
@@ -374,7 +375,7 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
   const vrrMode = config && config.vrr ? 'on' : 'off';
   const lines: string[] = [];
 
-  lines.push('Moonlight Harmony Diagnostics');
+  lines.push(`${APP_NAME} · 串流诊断`);
   lines.push('build: ' + getDiagnosticBuildText());
   lines.push('device: ' + deviceName);
   lines.push('os: ' + deviceInfo.osFullName + ' / API ' + deviceInfo.sdkApiVersion.toString());
@@ -471,7 +472,7 @@ class StreamReportGradeMeta {
   title: string = Str.get($r('app.string.stream_grade_s_title'));
   subtitle: string = Str.get($r('app.string.stream_grade_s_subtitle'));
   conclusion: string = Str.get($r('app.string.stream_grade_s_conclusion'));
-  moodIcon: Resource = $r('app.media.report_moon_star');
+  moodIcon: Resource = $r('app.media.app_icon_foreground');
 }
 
 function buildGradeMeta(score: number): StreamReportGradeMeta {
@@ -590,7 +591,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
   const metrics = buildStreamReportMetrics(avgFps, targetFps, fpsRatio, networkLatency, decodeLatency, hostLatency,
     packetLoss, bitrateBps, config);
 
-  const resolution = config ? `${config.width}×${config.height}@${config.fps}` : 'Moonlight V+';
+  const resolution = config ? `${config.width}×${config.height}@${config.fps}` : APP_NAME;
   const codec = config?.codec ?? 'Auto';
   const hdr = config?.hdr ? 'HDR' : 'SDR';
   const durationText = formatDuration(durationMs);
@@ -710,7 +711,7 @@ export struct StreamSessionReport {
         this.ShareCardBuilder(this.data);
       }, 300, true);
 
-      const tempPath = `${context.tempDir}/moonlight_stream_report_${Date.now()}.png`;
+      const tempPath = `${context.tempDir}/vv_stream_report_${Date.now()}.png`;
       const packer = image.createImagePacker();
       const buffer = await packer.packToData(cardPixelMap, { format: 'image/png', quality: 100 });
       packer.release();
@@ -723,7 +724,7 @@ export struct StreamSessionReport {
       const shareData = new systemShare.SharedData({
         utd: 'general.png',
         uri: fileUri.getUriFromPath(tempPath),
-        title: Str.get($r('app.string.stream_share_title'), this.data.appName),
+        title: Str.get($r('app.string.stream_share_title'), APP_NAME, this.data.appName),
         description: Str.get($r('app.string.stream_share_desc'), this.data.grade, this.data.score, this.data.durationTease)
       });
 
@@ -815,12 +816,12 @@ export struct StreamSessionReport {
   ReportFooter(data: StreamReportData, showIcon: boolean, fontSize: number, fontColor: string) {
     Row({ space: 8 }) {
       if (showIcon) {
-        Image($r('app.media.report_moon_star'))
-          .width(18)
-          .height(18)
-          .fillColor('#B8FFFFFF')
+        Image($r('app.media.app_icon'))
+          .width(20)
+          .height(20)
+          .borderRadius(5)
       }
-      Text(Str.get($r('app.string.stream_report_header')))
+      Text(Str.get($r('app.string.stream_report_header'), APP_NAME))
         .fontSize(fontSize)
         .fontColor(fontColor)
         .maxLines(1)
@@ -928,11 +929,18 @@ export struct StreamSessionReport {
               .width(42)
               .height(42)
               .fill('#20FFFFFF')
-            Image(this.data.moodIcon)
-              .width(30)
-              .height(30)
-              .fillColor(this.data.gradeColor)
-              .translate({ y: snapshotMode ? 0 : this.mascotBounce })
+            if (this.data.grade === 'S') {
+              Image(this.data.moodIcon)
+                .width(50)
+                .height(50)
+                .translate({ y: snapshotMode ? 0 : this.mascotBounce })
+            } else {
+              Image(this.data.moodIcon)
+                .width(30)
+                .height(30)
+                .fillColor(this.data.gradeColor)
+                .translate({ y: snapshotMode ? 0 : this.mascotBounce })
+            }
           }
           .width(58)
           .height(58)

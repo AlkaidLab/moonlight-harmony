@@ -21,6 +21,7 @@
  * 3. 保持 AVSession 激活状态，确保进程不被冻结
  * 4. 串流结束时停止长时任务并销毁 AVSession
  */
+import { APP_NAME } from '../../common/AppBrand';
 import { avSession as AVSessionManager } from '@kit.AVSessionKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { wantAgent, WantAgent } from '@kit.AbilityKit';
@@ -54,7 +55,7 @@ export class BackgroundStreamService {
   private isRunning: boolean = false;
   private context: common.UIAbilityContext | null = null;
   private notificationId: number = 0;  // 长时任务通知 ID（用于更新通知内容）
-  private gameName: string = Str.get($r('app.string.stream_notification_default'));
+  private gameName: string = APP_NAME;
   private controlCallbacks: BroadcastControlCallbacks | null = null;
 
   private constructor() {}
@@ -80,7 +81,7 @@ export class BackgroundStreamService {
     }
 
     this.context = context;
-    this.gameName = gameName || Str.get($r('app.string.stream_notification_default'));
+    this.gameName = gameName || APP_NAME;
     this.controlCallbacks = callbacks || null;
 
     try {
@@ -185,7 +186,7 @@ export class BackgroundStreamService {
       const metadata: AVSessionManager.AVMetadata = {
         assetId: 'moonlight_streaming',
         title: gameName,
-        artist: Str.get($r('app.string.stream_notification_artist')),
+        artist: APP_NAME,
         mediaImage: coverImage,
       } as AVSessionManager.AVMetadata;
       await this.session.setAVMetadata(metadata);
@@ -311,7 +312,7 @@ export class BackgroundStreamService {
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
           normal: {
-            title: Str.get($r('app.string.stream_notification_title')),
+            title: Str.get($r('app.string.stream_notification_title'), APP_NAME),
             text: this.gameName,
           }
         },

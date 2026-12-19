@@ -8,7 +8,7 @@
  * (at your option) any later version.
  */
 
-import { curves } from '@kit.ArkUI';
+import { APP_NAME, APP_SUBTITLE } from '../common/AppBrand';
 import { AppNav } from '../common/AppNav';
 import { AppColors } from '../common/Theme';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
@@ -33,13 +33,10 @@ struct Index {
   @State isLoading: boolean = true;
   @State logoScale: number = 0.6;
   @State logoOpacity: number = 0;
-  @State contentOpacity: number = 0;
   @State bottomOpacity: number = 0;
-  // 标题逐字渐显
-  @State moonlightOpacity: number = 0;
-  @State moonlightTranslateY: number = 12;
-  @State vplusOpacity: number = 0;
-  @State vplusScale: number = 0.5;
+  // 标题与副标题依次渐显
+  @State titleOpacity: number = 0;
+  @State titleTranslateY: number = 12;
   @State harmonyOpacity: number = 0;
   @State harmonyTranslateY: number = 8;
   /** 是否显示隐私政策同意弹窗 */
@@ -153,10 +150,8 @@ struct Index {
    */
   private proceedToMain(): void {
     this.getUIContext().animateTo({ duration: 400, curve: Curve.EaseOut }, () => {
-      this.moonlightOpacity = 1;
-      this.moonlightTranslateY = 0;
-      this.vplusOpacity = 1;
-      this.vplusScale = 1;
+      this.titleOpacity = 1;
+      this.titleTranslateY = 0;
       this.harmonyOpacity = 1;
       this.harmonyTranslateY = 0;
       this.bottomOpacity = 1;
@@ -184,29 +179,18 @@ struct Index {
       this.logoScale = 1;
     });
 
-    // "Moonlight" 滑入
+    // 标题滑入
     setTimeout(() => {
       this.getUIContext().animateTo({
         duration: 450,
         curve: Curve.EaseOut,
       }, () => {
-        this.moonlightOpacity = 1;
-        this.moonlightTranslateY = 0;
+        this.titleOpacity = 1;
+        this.titleTranslateY = 0;
       });
     }, 350);
 
-    // "V+" 弹出
-    setTimeout(() => {
-      this.getUIContext().animateTo({
-        duration: 350,
-        curve: curves.springMotion(0.6, 0.8),
-      }, () => {
-        this.vplusOpacity = 1;
-        this.vplusScale = 1;
-      });
-    }, 600);
-
-    // "for HarmonyOS" 滑入
+    // 副标题滑入
     setTimeout(() => {
       this.getUIContext().animateTo({
         duration: 400,
@@ -251,51 +235,39 @@ struct Index {
 
         // Logo
         Image($r('app.media.app_icon'))
-          .width(100)
-          .height(100)
-          .borderRadius(20)
+          .width(96)
+          .height(96)
+          .borderRadius(24)
           .scale({ x: this.logoScale, y: this.logoScale })
           .opacity(this.logoOpacity)
-          .margin({ bottom: 24 })
+          .margin({ bottom: 16 })
 
         // 标题
         Column() {
-          Text('Moonlight')
-            .fontSize(36)
+          Text(APP_NAME)
+            .fontSize(28)
+            .letterSpacing(1)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TextPrimary)
-            .opacity(this.moonlightOpacity)
-            .translate({ y: this.moonlightTranslateY })
+            .opacity(this.titleOpacity)
+            .translate({ y: this.titleTranslateY })
 
-          Row() {
-            Text('V+')
-              .fontSize(14)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(AppColors.Primary)
-              .backgroundColor(AppColors.PrimaryGlow)
-              .borderRadius(4)
-              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-              .margin({ right: 6 })
-              .opacity(this.vplusOpacity)
-              .scale({ x: this.vplusScale, y: this.vplusScale })
-
-            Text('for HarmonyOS')
-              .fontSize(14)
-              .fontColor(AppColors.TextSecondary)
-              .opacity(this.harmonyOpacity)
-              .translate({ y: this.harmonyTranslateY })
-          }
-          .margin({ top: 8 })
+          Text(APP_SUBTITLE)
+            .fontSize(14)
+            .fontColor(AppColors.TextSecondary)
+            .opacity(this.harmonyOpacity)
+            .translate({ y: this.harmonyTranslateY })
+            .margin({ top: 4 })
         }
-        .margin({ bottom: 48 })
+        .margin({ bottom: 32 })
 
         // 加载
         if (this.isLoading) {
           LoadingProgress()
-            .width(36)
-            .height(36)
+            .width(24)
+            .height(24)
             .color(AppColors.Primary)
-            .opacity(this.moonlightOpacity)
+            .opacity(this.titleOpacity)
         }
 
         Blank()
@@ -303,7 +275,7 @@ struct Index {
 
         // 底部
         Column() {
-          Text('Powered by AlkaidLab')
+          Text('AlkaidLab · HarmonyOS')
             .fontSize(12)
             .fontColor(AppColors.TextTertiary)
         }
@@ -341,7 +313,7 @@ struct Index {
           .padding({ top: 24, bottom: 12, left: 20, right: 20 })
 
           // 概述
-          Text(Str.get($r('app.string.main_privacy_welcome')))
+          Text(Str.get($r('app.string.main_privacy_welcome'), APP_NAME))
             .fontSize(14)
             .fontColor(AppColors.TextSecondary)
             .padding({ left: 20, right: 20, bottom: 8 })

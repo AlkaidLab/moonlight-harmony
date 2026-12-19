@@ -18,7 +18,7 @@ import { AppListItem } from '../components/AppListItem';
 import { AppListViewModel, ObservableApp } from '../viewmodel/AppViewModel';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
-import { PairState, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
 import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem } from '../components/dialogs/OptionPickerDialog';
 import { ConfirmDialog, ConfirmDialogConfig } from '../components/dialogs/ConfirmDialog';
 import { ToastQueue } from '../utils/ToastQueue';
@@ -28,6 +28,10 @@ import { BandwidthProbeService } from '../service/network/BandwidthProbeService'
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
 import { Str } from '../common/Str';
+import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
+import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
+import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
+import { DirectLease } from '../service/easytier/EasyTierTypes';
 
 
 /**
@@ -48,7 +52,6 @@ struct AppListPageV2 {
   @State isRefreshing: boolean = false;
   @State searchText: string = '';
   @State showSearch: boolean = false;
-  @State gridColumns: number = 3;
   @State backgroundImageUrl: string = '';
   @State backgroundOpacity: number = 0; // 背景透明度（用于淡入动画）
   @State rowCount: number = DEFAULT_HORIZONTAL_ROW_COUNT;
@@ -58,6 +61,9 @@ struct AppListPageV2 {
   @State selectedDisplayIndex: number = -1; // -1 表示使用默认显示器
   @State useVirtualDisplay: boolean = false; // 是否使用虚拟显示器
   @State supportsDisplayApi: boolean = false; // 服务器是否支持 displays API
+  @StorageProp('bottomSafeHeight') bottomSafeHeight: number = 0; // 底部安全区（导航手势区）
+  // 串流屏幕选择：系统半模态面板（HarmonyOS 设计规范），形态跟随设备
+  @State showDisplaySheet: boolean = false;
   @StorageLink('smallIconMode') smallIconMode: boolean = false; // UI偏好：小图标/列表模式
   // 加载失败 - 错误态
   @State loadError: string = '';
@@ -75,6 +81,11 @@ struct AppListPageV2 {
   private runningPollTimerId: number = -1; // 退游戏后运行状态轮询定时器
   private runningPollAttempt: number = 0;
   private refreshInFlight: Promise<void> | null = null; // 进行中的刷新，用于合并重复请求
+  private directLease: DirectLease | null = null;
+  private directAttempted: boolean = false;
+  private loadGeneration: number = 0;
+  private pageActive: boolean = true;
+  private enrollPrompted: boolean = false;
 
   // 空列表重试常量（匹配 Android EMPTY_LIST_THRESHOLD）
   private static readonly EMPTY_LIST_THRESHOLD = 3;
@@ -148,7 +159,10 @@ struct AppListPageV2 {
   }
 
   aboutToAppear(): void {
+    this.pageActive = true;
     this.preserveBandwidthProbeForLaunch = false;
+    this.directAttempted = false;
+    this.enrollPrompted = false;
     this.updateLayoutConfig();
     
     const params = AppNav.topParams<AppListPageParams>();
@@ -191,6 +205,9 @@ struct AppListPageV2 {
   }
 
   aboutToDisappear(): void {
+    this.pageActive = false;
+    this.loadGeneration++;
+    this.releaseDirectLease();
     this.viewModel.cancelIconLoading();
     this.clearBandwidthProbeTimer();
     if (!this.preserveBandwidthProbeForLaunch) {
@@ -272,6 +289,8 @@ struct AppListPageV2 {
   }
 
   private async loadApps(): Promise<void> {
+    const generation = ++this.loadGeneration;
+    const isCurrent = (): boolean => this.pageActive && generation === this.loadGeneration;
     this.isLoading = true;
     this.loadError = '';
     this.cancelRetryTimer();
@@ -294,14 +313,55 @@ struct AppListPageV2 {
       
       // loadApps 会被 aboutToAppear 同步进入，此时组件未挂载，走全局 UI 载体取 context
       const context = UI.get().getHostContext() as common.UIAbilityContext;
+      this.releaseDirectLease();
+      if (computer.directAddress) {
+        this.directLease = EasyTierDirectService.getInstance().retain(computer.uuid);
+        if (!this.pageActive && this.directLease) {
+          this.directLease.release();
+          this.directLease = null;
+        }
+      }
       this.nvHttp = NvHttp.fromComputer(computer, context);
 
-      const apps = await this.getAppListWithRetry('加载');
+      let apps: AppEntry[] = [];
+      try {
+        apps = await this.getAppListWithRetry('加载');
+      } catch (lanErr) {
+        if (!isCurrent()) { return; }
+        // 局域网路径失败且尚未尝试过直连：若主机已开通异地直连，自动切到 P2P。
+        if (computer.directAddress || this.directAttempted) {
+          throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
+        }
+        this.directAttempted = true;
+        const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computer, context);
+        if (!isCurrent()) { return; }
+        if (!enrolled) {
+          throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
+        }
+        ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
+        await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
+          ToastQueue.show({ message: message, duration: 1200 });
+        }, isCurrent);
+        if (!isCurrent()) { return; }
+        const latest = this.computerManager.getComputer(this.computerId) ?? computer;
+        this.nvHttp = NvHttp.fromComputer(latest, context);
+        this.directLease = EasyTierDirectService.getInstance().retain(latest.uuid);
+        if (!this.pageActive && this.directLease) {
+          this.directLease.release();
+          this.directLease = null;
+        }
+        apps = await this.getAppListWithRetry('加载');
+      }
 
+      if (!isCurrent()) { return; }
       // 标记正在运行的应用
       this.markRunningApps(apps, computer.runningGameId);
 
       this.viewModel.setApps(apps, this.nvHttp);
+      // 已配对但未开通异地直连：在局域网内打开应用列表时尝试补开通（不阻塞 UI）。
+      if (!computer.directAddress) {
+        void this.tryEnrollExistingPairing(computer, context);
+      }
       this.calculateOptimalRowCount();
       this.loadDisplays();
       this.waitForFirstAppIcon();
@@ -309,6 +369,7 @@ struct AppListPageV2 {
       // 成功 → 重置计数
       this.loadAttempt = 0;
     } catch (err) {
+      if (!isCurrent()) { return; }
       const errMsg = (err as Error).message || Str.get($r('app.string.main_unknown_error'));
       this.loadError = this.diagnoseError(errMsg);
       this.loadAttempt++;
@@ -317,7 +378,66 @@ struct AppListPageV2 {
         this.startRetryCountdown();
       }
     } finally {
-      this.isLoading = false;
+      if (isCurrent()) { this.isLoading = false; }
+    }
+  }
+
+  /** 已配对主机在局域网内打开时补开通异地直连。 */
+  private async tryEnrollExistingPairing(computer: ComputerInfo,
+    context: common.UIAbilityContext): Promise<void> {
+    if (this.enrollPrompted) {
+      return;
+    }
+    this.enrollPrompted = true;
+    try {
+      const clientCert = EasyTierEnrollmentStore.readClientCertPem(context);
+      if (await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert)) {
+        return;
+      }
+      const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+      if (result.state === 'enrolled') {
+        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      } else if (result.state === 'approval' && result.approvalCode) {
+        this.showConfirmDialog({
+          title: '允许此设备异地直连',
+          message: `请在 Sunshine 确认一次，核对码 ${result.approvalCode}。开通前请保持同一局域网。`,
+          confirmButton: {
+            text: '我已完成授权',
+            onClick: () => {
+              this.retryEnrollExistingPairing(computer, context);
+            }
+          },
+          cancelButton: {
+            text: '稍后',
+            onClick: () => {
+            }
+          }
+        });
+      }
+      // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
+    } catch (err) {
+      Logger.warn('AppListPageV2', `AppListPageV2: 补开通异地直连失败: ${(err as Error).message}`);
+    }
+  }
+
+  private async retryEnrollExistingPairing(computer: ComputerInfo,
+    context: common.UIAbilityContext): Promise<void> {
+    const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+    if (result.state === 'enrolled') {
+      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      return;
+    }
+    if (result.state === 'approval' && result.approvalCode) {
+      ToastQueue.show({ message: `请在 Sunshine 确认，核对码 ${result.approvalCode}`, duration: 3000 });
+      return;
+    }
+    ToastQueue.show({ message: result.message ?? '异地直连开通失败', duration: 2500 });
+  }
+
+  private releaseDirectLease(): void {
+    if (this.directLease) {
+      this.directLease.release();
+      this.directLease = null;
     }
   }
 
@@ -823,86 +943,65 @@ struct AppListPageV2 {
   @Builder
   DisplaySelector() {
     Column() {
-      // 提示说明
-      Text(Str.get($r('app.string.main_foundation_features')))
-        .fontSize(10)
-        .fontColor(AppColors.TextTertiary)
-        .margin({ bottom: 4 })
-      
       Row() {
-        // 显示器图标和标签
-        Row() {
-          SymbolGlyph($r('sys.symbol.display'))
-            .fontSize(18)
-            .fontColor([AppColors.TextSecondary])
-            .margin({ right: 6 })
-          Text(Str.get($r('app.string.main_stream_display')))
-            .fontSize(13)
-            .fontColor(AppColors.TextSecondary)
-        }
-        .margin({ right: AppSpacing.Small })
+        SymbolGlyph($r('sys.symbol.display'))
+          .fontSize(18)
+          .fontColor([AppColors.TextSecondary])
 
-        // 横向滚动的选项
-        Scroll() {
-          Row({ space: 8 }) {
-            // 默认选项（不选择任何显示器）
-            Text(Str.get($r('app.string.main_default')))
-              .fontSize(12)
-              .fontWeight((!this.useVirtualDisplay && this.selectedDisplayIndex === -1) ? FontWeight.Medium : FontWeight.Normal)
-              .fontColor((!this.useVirtualDisplay && this.selectedDisplayIndex === -1) ? AppColors.TextOnPrimary : AppColors.TextSecondary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor((!this.useVirtualDisplay && this.selectedDisplayIndex === -1) ? AppColors.Primary : AppColors.Surface)
-              .borderRadius(16)
-              .borderWidth(1)
-              .borderColor((!this.useVirtualDisplay && this.selectedDisplayIndex === -1) ? AppColors.Primary : AppColors.CardBorder)
-              .onClick(() => {
-                this.useVirtualDisplay = false;
-                this.selectedDisplayIndex = -1;
-              })
+        Text(Str.get($r('app.string.main_stream_display')))
+          .fontSize(13)
+          .fontColor(AppColors.TextSecondary)
+          .margin({ left: 6 })
 
-            // 物理显示器选项
-            ForEach(this.availableDisplays, (disp: DisplayInfo, index: number) => {
-              Text(disp.name)
-                .fontSize(12)
-                .fontWeight((!this.useVirtualDisplay && this.selectedDisplayIndex === index) ? FontWeight.Medium : FontWeight.Normal)
-                .fontColor((!this.useVirtualDisplay && this.selectedDisplayIndex === index) ? AppColors.TextOnPrimary : AppColors.TextSecondary)
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .backgroundColor((!this.useVirtualDisplay && this.selectedDisplayIndex === index) ? AppColors.Primary : AppColors.Surface)
-                .borderRadius(16)
-                .borderWidth(1)
-                .borderColor((!this.useVirtualDisplay && this.selectedDisplayIndex === index) ? AppColors.Primary : AppColors.CardBorder)
-                .onClick(() => {
-                  this.useVirtualDisplay = false;
-                  this.selectedDisplayIndex = index;
-                })
-            }, (disp: DisplayInfo) => `display_${disp.index}`)
+        // 当前选择直接显示在胶囊上，无需展开即可确认
+        Text(this.getSelectedDisplayLabel())
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.Primary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+          .margin({ left: 8 })
 
-            // 虚拟显示器选项
-            Text(Str.get($r('app.string.main_virtual_display')))
-              .fontSize(12)
-              .fontWeight(this.useVirtualDisplay ? FontWeight.Medium : FontWeight.Normal)
-              .fontColor(this.useVirtualDisplay ? AppColors.TextOnPrimary : AppColors.TextSecondary)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(this.useVirtualDisplay ? AppColors.Primary : AppColors.Surface)
-              .borderRadius(16)
-              .borderWidth(1)
-              .borderColor(this.useVirtualDisplay ? AppColors.Primary : AppColors.CardBorder)
-              .onClick(() => {
-                this.useVirtualDisplay = true;
-                this.selectedDisplayIndex = -1;
-              })
-          }
-        }
-        .scrollable(ScrollDirection.Horizontal)
-        .scrollBar(BarState.Off)
-        .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_down'))
+          .fontSize(14)
+          .fontColor([AppColors.TextTertiary])
       }
       .width('100%')
+      .height(40)
+      .padding({ left: 14, right: 14 })
+      .backgroundColor(AppColors.Surface)
+      .borderRadius(20)
+      .borderWidth(1)
+      .borderColor(AppColors.CardBorder)
+      .alignItems(VerticalAlign.Center)
+      .onClick(() => {
+        this.showDisplaySheet = true;
+      })
+      // 平板 / 横屏不要拉成通栏细条
+      .constraintSize({ maxWidth: 720 })
+      // HarmonyOS 半模态面板：系统提供标题区、关闭按钮、拖拽条与遮罩；
+      // 不指定 preferType，由系统按设备选择形态（手机底部 / 平板居中 / PC 跟手）
+      .bindSheet($$this.showDisplaySheet, this.DisplaySheetContent(), {
+        height: SheetSize.FIT_CONTENT,
+        // 沉浸光感：半透明底 + 系统模糊（规范建议带标题栏的半模态使用）
+        backgroundColor: AppColors.CardBackground,
+        blurStyle: BlurStyle.COMPONENT_ULTRA_THICK,
+        title: {
+          title: '选择串流屏幕',
+          subtitle: 'Foundation Sunshine 专属功能'
+        }
+      })
     }
     .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding({ left: AppSpacing.Large, right: AppSpacing.Large })
-    .margin({ top: AppSpacing.Small, bottom: AppSpacing.Small })
+    .alignItems(HorizontalAlign.Center)
+    .padding({
+      left: AppSpacing.Large,
+      right: AppSpacing.Large,
+      top: AppSpacing.Small,
+      // 避开底部导航手势热区
+      bottom: Math.max(this.bottomSafeHeight, AppSpacing.Medium)
+    })
   }
 
   @Builder
@@ -1013,6 +1112,7 @@ struct AppListPageV2 {
           .height(36)
           .onClick(() => {
             this.loadAttempt = 0;
+            this.directAttempted = false;
             this.loadApps();
           })
 
@@ -1154,17 +1254,6 @@ struct AppListPageV2 {
   }
 
   /**
-   * 根据行数生成rowsTemplate（保留用于可能的后续使用）
-   */
-  private generateRowsTemplate(): string {
-    const templates: string[] = [];
-    for (let i = 0; i < this.rowCount; i++) {
-      templates.push('1fr');
-    }
-    return templates.join(' ');
-  }
-
-  /**
    * 加载可用的显示器列表 (Sunshine 功能)
    */
   private async loadDisplays(): Promise<void> {
@@ -1177,6 +1266,98 @@ struct AppListPageV2 {
       this.availableDisplays = [];
       this.supportsDisplayApi = false;
     }
+  }
+
+  /**
+   * 当前串流屏幕选择对应的选项值（与 DisplaySheetOption 的 value 对应）
+   */
+  private getDisplaySelectionValue(): string {
+    if (this.useVirtualDisplay) {
+      return 'virtual';
+    }
+    if (this.selectedDisplayIndex >= 0 && this.selectedDisplayIndex < this.availableDisplays.length) {
+      return `display_${this.selectedDisplayIndex}`;
+    }
+    return 'default';
+  }
+
+  /**
+   * 串流屏幕选择面板内容（系统 bindSheet 的内容区）
+   * 行式选项与 OptionPickerDialog 一致：标题 + 副标题，选中项加粗 + ✓ + 通栏色带
+   */
+  @Builder
+  DisplaySheetContent() {
+    Column() {
+      // 默认：不指定显示器，由服务端决定
+      this.DisplaySheetOption('默认', '由服务端选择显示器', 'default')
+      ForEach(this.availableDisplays, (disp: DisplayInfo, index: number) => {
+        this.DisplaySheetOption(disp.name, '物理显示器', `display_${index}`)
+      }, (disp: DisplayInfo) => `display_${disp.index}`)
+      this.DisplaySheetOption('虚拟显示器', '需要服务端支持虚拟显示器', 'virtual')
+    }
+    .width('100%')
+    .padding({ top: AppSpacing.XSmall, bottom: AppSpacing.Medium })
+  }
+
+  @Builder
+  DisplaySheetOption(label: string, subtitle: string, value: string) {
+    Row() {
+      Column() {
+        Text(label)
+          .fontSize(AppSizes.FontBody)
+          .fontColor(AppColors.TextPrimary)
+          .fontWeight(this.getDisplaySelectionValue() === value ? FontWeight.Bold : FontWeight.Normal)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(subtitle)
+          .fontSize(AppSizes.FontCaption)
+          .fontColor(AppColors.TextSecondary)
+          .margin({ top: 2 })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      if (this.getDisplaySelectionValue() === value) {
+        Image($r('sys.media.ohos_ic_public_ok'))
+          .width(24)
+          .height(24)
+          .fillColor(AppColors.Primary)
+      }
+    }
+    .width('100%')
+    .constraintSize({ minHeight: 56 })
+    // 与系统标题区的 16vp 页边距对齐
+    .padding({ left: AppSpacing.Large, right: AppSpacing.Large, top: 10, bottom: 10 })
+    .backgroundColor(this.getDisplaySelectionValue() === value ? AppColors.Surface : Color.Transparent)
+    .onClick(() => {
+      this.selectDisplayOption(value);
+      this.showDisplaySheet = false;
+    })
+  }
+
+  private selectDisplayOption(value: string): void {
+    if (value === 'virtual') {
+      this.useVirtualDisplay = true;
+      this.selectedDisplayIndex = -1;
+      return;
+    }
+    this.useVirtualDisplay = false;
+    this.selectedDisplayIndex = value.startsWith('display_') ? Number(value.substring('display_'.length)) : -1;
+  }
+
+  /**
+   * 底部胶囊上显示的当前串流屏幕名称
+   */
+  private getSelectedDisplayLabel(): string {
+    if (this.useVirtualDisplay) {
+      return '虚拟显示器';
+    }
+    if (this.selectedDisplayIndex >= 0 && this.selectedDisplayIndex < this.availableDisplays.length) {
+      return this.availableDisplays[this.selectedDisplayIndex].name;
+    }
+    return '默认';
   }
 
   /**

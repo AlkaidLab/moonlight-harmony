@@ -42,7 +42,12 @@ const TAG = '[SettingsBackup]';
 const AUTO_BACKUP_URI_KEY = 'settings_auto_backup_uri';
 
 /** 不参与导出的内部 key */
-const INTERNAL_KEYS: string[] = [AUTO_BACKUP_URI_KEY, 'backup_restore_prompted'];
+const INTERNAL_KEYS: string[] = [
+  AUTO_BACKUP_URI_KEY,
+  'backup_restore_prompted',
+  // 异地直连凭据由 HUKS 设备绑定密钥加密，跨设备恢复后无法解密，不参与备份。
+  'easytier_enrollments_v1'
+];
 
 /** URI 权限持久化系统能力（部分设备如 PC 不支持 FolderAuthorization） */
 const FOLDER_AUTHORIZATION_SYSCAP = 'SystemCapability.FileManagement.AppFileService.FolderAuthorization';
@@ -301,7 +306,7 @@ export class SettingsBackupService {
       const documentPicker = new picker.DocumentViewPicker();
       const saveOptions = new picker.DocumentSaveOptions();
       const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      saveOptions.newFileNames = [`moonlight-backup-${dateStr}.mlbk`];
+      saveOptions.newFileNames = [`vv-backup-${dateStr}.mlbk`];
       saveOptions.fileSuffixChoices = ['.mlbk'];
       const uris = await documentPicker.save(saveOptions);
 
@@ -387,7 +392,7 @@ export class SettingsBackupService {
 
       const documentPicker = new picker.DocumentViewPicker();
       const saveOptions = new picker.DocumentSaveOptions();
-      saveOptions.newFileNames = ['moonlight-settings.mlbk'];
+      saveOptions.newFileNames = ['vv-settings.mlbk'];
       saveOptions.fileSuffixChoices = ['.mlbk'];
       const uris = await documentPicker.save(saveOptions);
 

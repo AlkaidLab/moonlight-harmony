@@ -415,6 +415,12 @@ export class UsbForwardingService {
     } else if (state === 'error') {
       this.failForwarding(gen, message || Str.get($r('app.string.stream_usbfwd_tunnel_lost')), true);
     } else if (state === 'closed') {
+      // 隧道在导入结果出来之前就断开：主机没有完成挂载（导入失败或提前断开），
+      // 给出可见失败而不是静默回收。正常结束只会发生在 ready 之后。
+      if (this.phase === 'starting') {
+        this.failForwarding(gen, '主机未完成 USB 挂载', true);
+        return;
+      }
       this.generation++;
       // 主机主动结束（游戏退出/设备移除）：静默回收，允许本地驱动接管
       this.teardown(true);

@@ -258,7 +258,7 @@
     },
     {
       "name": "keys_share_card_hint",
-      "value": "打开 Moonlight V+ → 扫一扫即可导入"
+      "value": "打开「%1$s」扫一扫即可导入"
     },
     {
       "name": "keys_clipboard_denied",

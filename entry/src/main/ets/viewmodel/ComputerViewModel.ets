@@ -42,9 +42,14 @@ export class ObservableComputer implements NvHttpHost {
   httpPort: number | undefined = undefined;
   // 缓存的 HTTPS 端口
   httpsPort: number | undefined = undefined;
+  // 异地直连回环端点与 HTTPS 端口（仅直连激活时存在）
+  directAddress: string = '';
+  directHttpsPort: number | undefined = undefined;
 
   // 缓存的状态值 - 避免使用 getter 引起的性能问题
   isOnline: boolean = false;
+  isDirectActive: boolean = false;
+  probeState: 'idle' | 'checking' | 'ready' | 'failed' = 'idle';
   isPaired: boolean = false;
   isGaming: boolean = false;
   statusText: string = Str.get($r('app.string.main_offline'));
@@ -92,6 +97,8 @@ export class ObservableComputer implements NvHttpHost {
     this.boxArtUrl = info.boxArtUrl || '';
     this.httpPort = info.httpPort;
     this.httpsPort = info.httpsPort;
+    this.directAddress = info.directAddress || '';
+    this.directHttpsPort = info.directHttpsPort;
   }
 
   shouldPlayOnlineTransition(): boolean {
@@ -104,12 +111,16 @@ export class ObservableComputer implements NvHttpHost {
 
   // 更新缓存的计算值
   private updateCachedValues(): void {
-    this.isOnline = this.state === ComputerState.ONLINE;
+    this.isDirectActive = this.directAddress !== '';
+    // 异地直连激活时视为在线：局域网轮询可能失败，但 P2P 路径已经验证可达。
+    this.isOnline = this.state === ComputerState.ONLINE || this.isDirectActive;
     this.isPaired = this.pairState === PairState.PAIRED;
     this.isGaming = this.runningGameId > 0;
 
-    if (!this.isOnline) {
-      this.statusText = Str.get($r('app.string.main_offline'));
+    if (this.isDirectActive) {
+      this.statusText = this.isGaming ? '异地直连 · 正在运行游戏' : '异地直连';
+    } else if (!this.isOnline) {
+      this.statusText = this.state === ComputerState.UNKNOWN ? '检测中…' : Str.get($r('app.string.main_offline'));
     } else if (!this.isPaired) {
       this.statusText = Str.get($r('app.string.main_not_paired'));
     } else if (this.isGaming) {
@@ -141,7 +152,9 @@ export class ObservableComputer implements NvHttpHost {
       isNvidiaSoftware: this.isNvidiaSoftware,
       boxArtUrl: this.boxArtUrl,
       httpPort: this.httpPort,
-      httpsPort: this.httpsPort
+      httpsPort: this.httpsPort,
+      directAddress: this.directAddress || undefined,
+      directHttpsPort: this.directHttpsPort
     };
     return info;
   }

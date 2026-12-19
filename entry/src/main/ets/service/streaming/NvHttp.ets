@@ -364,7 +364,10 @@ export class NvHttp {
     const targetPort = NvHttp.resolveHttpPort(address, httpFallback);
     const activePort = computer.address ? NvHttp.resolveHttpPort(computer.address, httpFallback) : 0;
     const portMatches = activePort > 0 && activePort === targetPort;
-    const reusedHttpsPort = portMatches ? computer.httpsPort : undefined;
+    // 异地直连：回环端点的端口就是 EasyTier 端口转发的基准 HTTP 端口，
+    // HTTPS 固定为基准端口 - 5，不依赖局域网轮询缓存。
+    const isDirect = !!computer.directAddress && address === computer.directAddress;
+    const reusedHttpsPort = isDirect ? computer.directHttpsPort : (portMatches ? computer.httpsPort : undefined);
     // 构造函数已优先 address 中解析的端口，传 computer.httpPort 仅作为 address 无端口时的回退
     return new NvHttp(address, computer.serverCert || null, context, computer.httpPort, reusedHttpsPort);
   }

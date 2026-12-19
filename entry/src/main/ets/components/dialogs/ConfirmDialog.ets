@@ -45,6 +45,18 @@ export interface ConfirmDialogConfig {
 /**
  * 确认弹窗组件
  */
+/**
+ * HarmonyOS 弹出框规范：大圆角、标题居中、底部文字按钮左右布局
+ */
+const DIALOG_CORNER_RADIUS = 32;
+/** 弹出框内容区左右内边距 */
+const DIALOG_CONTENT_INSET = 24;
+/** 底部文字按钮高度 */
+const DIALOG_BUTTON_HEIGHT = 56;
+
+/**
+ * 确认弹窗组件
+ */
 @CustomDialog
 export struct ConfirmDialog {
   controller: CustomDialogController;
@@ -56,30 +68,44 @@ export struct ConfirmDialog {
   
   build() {
     Column() {
-      // 标题
-      Text(this.config.title)
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.TextPrimary)
-        .margin({ bottom: AppSpacing.Medium })
-      
-      // 消息内容
-      Text(this.config.message)
-        .fontSize(AppSizes.FontBody)
-        .fontColor(AppColors.TextSecondary)
-        .textAlign(TextAlign.Center)
-        .margin({ bottom: AppSpacing.Large })
-      
-      // 按钮区域
-      Row({ space: AppSpacing.Medium }) {
-        // 取消按钮
-        Button(this.config.cancelButton?.text ?? Str.get($r('app.string.main_cancel')))
-          .layoutWeight(1)
-          .height(48)
+      // 标题 + 内容
+      Column() {
+        Text(this.config.title)
+          .fontSize(AppSizes.FontTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+        
+        Text(this.config.message)
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
-          .backgroundColor(AppColors.Surface)
-          .borderRadius(12)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .margin({ top: AppSpacing.Medium })
+      }
+      .width('100%')
+      .padding({
+        left: DIALOG_CONTENT_INSET,
+        right: DIALOG_CONTENT_INSET,
+        top: DIALOG_CONTENT_INSET,
+        bottom: DIALOG_CONTENT_INSET
+      })
+      
+      // 按钮区：文字按钮左右布局，中间竖分割线（规范默认样式）
+      Divider()
+        .strokeWidth(0.5)
+        .color(AppColors.Divider)
+      
+      Row() {
+        Button(this.config.cancelButton?.text ?? Str.get($r('app.string.main_cancel')))
+          .type(ButtonType.Normal)
+          .layoutWeight(1)
+          .height(DIALOG_BUTTON_HEIGHT)
+          .borderRadius(0)
+          .backgroundColor(Color.Transparent)
+          .fontSize(AppSizes.FontBody)
+          .fontColor(AppColors.TextSecondary)
           .onClick(() => {
             if (this.config.cancelButton?.onClick) {
               this.config.cancelButton.onClick();
@@ -87,28 +113,36 @@ export struct ConfirmDialog {
             this.controller.close();
           })
         
-        // 确认按钮
-        // 如果指定了颜色（如 Error 红色），使用该颜色作为背景，文字始终为白色
+        Divider()
+          .vertical(true)
+          .height(28)
+          .strokeWidth(0.5)
+          .color(AppColors.Divider)
+        
         Button(this.config.confirmButton.text)
+          .type(ButtonType.Normal)
           .layoutWeight(1)
-          .height(48)
+          .height(DIALOG_BUTTON_HEIGHT)
+          .borderRadius(0)
+          .backgroundColor(Color.Transparent)
           .fontSize(AppSizes.FontBody)
-          .fontColor(Color.White)
-          .backgroundColor(this.config.confirmButton.color ?? AppColors.Primary)
-          .borderRadius(12)
+          .fontWeight(FontWeight.Medium)
+          // 确认项默认主色；破坏性操作由调用方传 Error 等强调色
+          .fontColor(this.config.confirmButton.color ?? AppColors.Primary)
           .onClick(() => {
             this.config.confirmButton.onClick();
             this.controller.close();
           })
       }
       .width('100%')
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .padding(AppSpacing.Large)
+    .constraintSize({ maxWidth: 360 })
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
-    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
-      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
+    .borderRadius(DIALOG_CORNER_RADIUS)
+    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })
+      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })))
   }
 }
 
@@ -139,33 +173,48 @@ export struct InfoDialog {
   
   build() {
     Column() {
-      // 标题
-      Text(this.config.title)
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.TextPrimary)
-        .margin({ bottom: AppSpacing.Medium })
-      
-      // 内容
-      Scroll() {
-        Text(this.config.content)
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
-          .textAlign(TextAlign.Start)
-      }
-      .scrollBar(BarState.Auto)
-      .constraintSize({ maxHeight: 300 })
-      .width('100%')
-      .margin({ bottom: AppSpacing.Large })
-      
-      // 关闭按钮
-      Button(this.config.closeButtonText ?? Str.get($r('app.string.main_got_it')))
+      Column() {
+        Text(this.config.title)
+          .fontSize(AppSizes.FontTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+        
+        Scroll() {
+          Text(this.config.content)
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .textAlign(TextAlign.Start)
+            .width('100%')
+        }
+        .scrollBar(BarState.Auto)
+        .constraintSize({ maxHeight: 300 })
         .width('100%')
-        .height(48)
+        .margin({ top: AppSpacing.Medium })
+      }
+      .width('100%')
+      .padding({
+        left: DIALOG_CONTENT_INSET,
+        right: DIALOG_CONTENT_INSET,
+        top: DIALOG_CONTENT_INSET,
+        bottom: DIALOG_CONTENT_INSET
+      })
+      
+      Divider()
+        .strokeWidth(0.5)
+        .color(AppColors.Divider)
+      
+      // 单个文字按钮居中
+      Button(this.config.closeButtonText ?? Str.get($r('app.string.main_got_it')))
+        .type(ButtonType.Normal)
+        .width('100%')
+        .height(DIALOG_BUTTON_HEIGHT)
+        .borderRadius(0)
+        .backgroundColor(Color.Transparent)
         .fontSize(AppSizes.FontBody)
-        .fontColor(Color.White)
-        .backgroundColor(AppColors.Primary)
-        .borderRadius(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.Primary)
         .onClick(() => {
           if (this.config.onClose) {
             this.config.onClose();
@@ -174,11 +223,11 @@ export struct InfoDialog {
         })
     }
     .width('100%')
-    .padding(AppSpacing.Large)
+    .constraintSize({ maxWidth: 360 })
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
-    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
-      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
+    .borderRadius(DIALOG_CORNER_RADIUS)
+    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })
+      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })))
   }
 }
 
@@ -190,10 +239,8 @@ export interface ActionButton {
   text: string;
   /** 副标题说明（可选） */
   subtitle?: string;
-  /** 按钮文字颜色（可选）*/
+  /** 按钮文字颜色（可选，默认主文字色；破坏性操作传 Error）*/
   color?: ResourceColor;
-  /** 按钮背景颜色（可选）*/
-  backgroundColor?: ResourceColor;
   /** 点击回调 */
   onClick: () => void;
 }
@@ -216,7 +263,7 @@ export interface ActionDialogConfig {
 
 /**
  * 操作选择弹窗组件
- * 支持多个带副标题的操作按钮
+ * 规范"选择类弹出框"：标题 + 行式操作列表 + 底部文字按钮
  */
 @CustomDialog
 export struct ActionDialog {
@@ -228,58 +275,90 @@ export struct ActionDialog {
   
   build() {
     Column() {
-      // 标题
-      Text(this.config.title)
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.TextPrimary)
-        .margin({ bottom: this.config.message ? AppSpacing.Small : AppSpacing.Medium })
-      
-      // 消息内容（可选）
-      if (this.config.message) {
-        Text(this.config.message)
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
+      Column() {
+        Text(this.config.title)
+          .fontSize(AppSizes.FontTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
           .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.Medium })
-      }
-      
-      // 操作按钮列表
-      ForEach(this.config.actions, (action: ActionButton) => {
-        Button() {
-          Column() {
-            Text(action.text)
-              .fontSize(AppSizes.FontBody)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(action.color ?? AppColors.TextPrimary)
-            if (action.subtitle) {
-              Text(action.subtitle)
-                .fontSize(AppSizes.FontCaption)
-                .fontColor(AppColors.TextTertiary)
-                .margin({ top: 2 })
-            }
-          }
+          .width('100%')
+        
+        if (this.config.message) {
+          Text(this.config.message)
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .margin({ top: AppSpacing.Small })
         }
-        .width('100%')
-        .height(action.subtitle ? 56 : 48)
-        .backgroundColor(action.backgroundColor ?? AppColors.Surface)
-        .borderRadius(12)
-        .margin({ bottom: AppSpacing.Small })
-        .onClick(() => {
-          action.onClick();
-          this.controller.close();
-        })
+      }
+      .width('100%')
+      .padding({
+        left: DIALOG_CONTENT_INSET,
+        right: DIALOG_CONTENT_INSET,
+        top: DIALOG_CONTENT_INSET,
+        bottom: AppSpacing.Medium
       })
       
-      // 取消按钮
+      // 操作列表：行式文字 + 分割线
+      ForEach(this.config.actions, (action: ActionButton, index: number) => {
+        Column() {
+          Row() {
+            Column() {
+              Text(action.text)
+                .fontSize(AppSizes.FontBody)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(action.color ?? AppColors.TextPrimary)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              
+              if (action.subtitle) {
+                Text(action.subtitle)
+                  .fontSize(AppSizes.FontCaption)
+                  .fontColor(AppColors.TextTertiary)
+                  .margin({ top: 2 })
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+          }
+          .width('100%')
+          .constraintSize({ minHeight: DIALOG_BUTTON_HEIGHT })
+          .padding({
+            left: DIALOG_CONTENT_INSET,
+            right: DIALOG_CONTENT_INSET,
+            top: 10,
+            bottom: 10
+          })
+          .onClick(() => {
+            action.onClick();
+            this.controller.close();
+          })
+          
+          if (index < this.config.actions.length - 1) {
+            Divider()
+              .strokeWidth(0.5)
+              .color(AppColors.Divider)
+              .margin({ left: DIALOG_CONTENT_INSET })
+          }
+        }
+      }, (action: ActionButton, index: number) => `action_${index}_${action.text}`)
+      
+      Divider()
+        .strokeWidth(0.5)
+        .color(AppColors.Divider)
+      
+      // 取消：底部文字按钮居中
       Button(this.config.cancelText ?? Str.get($r('app.string.main_cancel')))
+        .type(ButtonType.Normal)
         .width('100%')
-        .height(48)
+        .height(DIALOG_BUTTON_HEIGHT)
+        .borderRadius(0)
+        .backgroundColor(Color.Transparent)
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
-        .backgroundColor(AppColors.Surface)
-        .borderRadius(12)
-        .margin({ top: AppSpacing.Small })
         .onClick(() => {
           if (this.config.onCancel) {
             this.config.onCancel();
@@ -288,10 +367,10 @@ export struct ActionDialog {
         })
     }
     .width('100%')
-    .padding(AppSpacing.Large)
+    .constraintSize({ maxWidth: 360 })
     .backgroundColor(AppColors.Background)
-    .borderRadius(16)
-    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
-      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
+    .borderRadius(DIALOG_CORNER_RADIUS)
+    .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })
+      .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: AppAnimation.EaseOut })))
   }
 }

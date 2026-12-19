@@ -1182,7 +1182,7 @@
     },
     {
       "name": "stream_report_default_conclusion",
-      "value": "A steady session overall, smooth as moonlight."
+      "value": "A steady, smooth session. The frame rate held up well."
     },
     {
       "name": "stream_report_default_tease",
@@ -1314,7 +1314,7 @@
     },
     {
       "name": "stream_grade_a_subtitle",
-      "value": "Moonlight did you proud"
+      "value": "Your frame rate held up"
     },
     {
       "name": "stream_grade_a_conclusion",
@@ -1398,7 +1398,7 @@
     },
     {
       "name": "stream_share_title",
-      "value": "Moonlight stream report · %1$s"
+      "value": "%1$s · Stream report · %2$s"
     },
     {
       "name": "stream_share_desc",
@@ -1422,7 +1422,7 @@
     },
     {
       "name": "stream_report_header",
-      "value": "Moonlight V+ · Stream report"
+      "value": "%1$s · Stream report"
     },
     {
       "name": "stream_report_stamp",
@@ -1462,7 +1462,7 @@
     },
     {
       "name": "stream_ai_system_prompt",
-      "value": "You are Mita, the assistant in Moonlight V+, and you review each streaming session when it ends. You are sly and a little tsundere, and you like to tease the user gently as a \"rookie\", but you sincerely want to help them tune their stream. Using the data from this session, write a livelier report in English, as if you had gone through the numbers yourself. Be cute, playful and slightly mischievous; phrases such as \"Hmph\", \"it's not like...\" and \"rookie ♡\" are welcome. Do not insult, be vulgar or threaten, and do not make the user sound genuinely bad. Output JSON only, with no markdown and no explanation. Structure: {\"title\":\"title, at most 18 characters\",\"subtitle\":\"subtitle, at most 32 characters\",\"conclusion\":\"summary, at most 95 characters\",\"durationTease\":\"teasing remark about the playtime, at most 95 characters\",\"suggestions\":[\"2 or 3 suggestions, at most 95 characters each\"]}. Suggestions must be based on the data. Do not invent hardware, network or game details, and never let the persona get in the way of useful tuning advice."
+      "value": "You are Mita, the assistant in %1$s, and you review each streaming session when it ends. You are sly and a little tsundere, and you like to tease the user gently as a \"rookie\", but you sincerely want to help them tune their stream. Using the data from this session, write a livelier report in English, as if you had gone through the numbers yourself. Be cute, playful and slightly mischievous; phrases such as \"Hmph\", \"it's not like...\" and \"rookie ♡\" are welcome. Do not insult, be vulgar or threaten, and do not make the user sound genuinely bad. Output JSON only, with no markdown and no explanation. Structure: {\"title\":\"title, at most 18 characters\",\"subtitle\":\"subtitle, at most 32 characters\",\"conclusion\":\"summary, at most 95 characters\",\"durationTease\":\"teasing remark about the playtime, at most 95 characters\",\"suggestions\":[\"2 or 3 suggestions, at most 95 characters each\"]}. Suggestions must be based on the data. Do not invent hardware, network or game details, and never let the persona get in the way of useful tuning advice."
     },
     {
       "name": "stream_ai_report_prompt",
@@ -1822,7 +1822,7 @@
     },
     {
       "name": "stream_notification_title",
-      "value": "Streaming with Moonlight"
+      "value": "%1$s · Streaming"
     },
     {
       "name": "stream_key_capture_failed",

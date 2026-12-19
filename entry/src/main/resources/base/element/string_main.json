@@ -502,7 +502,7 @@
     },
     {
       "name": "main_privacy_welcome",
-      "value": "Welcome to Moonlight V+! Before using this app, please read our privacy policy carefully:"
+      "value": "Welcome to %1$s! Please read our privacy policy before using the app."
     },
     {
       "name": "main_privacy_full",
@@ -598,7 +598,7 @@
     },
     {
       "name": "main_about_desc",
-      "value": "Open-source game streaming client based on Moonlight"
+      "value": "Independent third-party client based on the open-source Moonlight project"
     },
     {
       "name": "main_about_support",

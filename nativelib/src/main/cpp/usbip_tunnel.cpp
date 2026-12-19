@@ -380,7 +380,10 @@ void Tunnel::Run() {
     tv.tv_sec = 0;
     setsockopt(remoteFd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-    if (onState_) onState_("ready", "");
+    // Not "ready": the host has only acknowledged the tunnel. Whether the
+    // device actually attaches is decided by the USB/IP import that follows,
+    // and reported by Server::SetImportListener.
+    if (onState_) onState_("connecting", "");
     LOGI("[%{public}s] forwarding busid %{public}s", LOG_TAG, config_.localBusId.c_str());
 
     Pump(localFd, ssl);

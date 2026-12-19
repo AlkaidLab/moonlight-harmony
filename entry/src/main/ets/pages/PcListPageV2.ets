@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { PcDirectPreflight } from '../viewmodel/PcDirectPreflight';
+import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
@@ -63,7 +65,6 @@ struct PcListPageV2 {
   @State isLandscape: boolean = false;  // 横屏检测
   @State screenWidth: number = 0;       // 屏幕宽度
   @State canScanQrCode: boolean = true; // 当前设备是否支持系统扫码
-  @StorageProp('topSafeHeight') topSafeHeight: number = 56;  // 动态状态栏安全区高度
 
   // LazyForEach 数据源
   private computerDataSource: ComputerDataSource = new ComputerDataSource();
@@ -72,6 +73,15 @@ struct PcListPageV2 {
   private backgroundUtil: BackgroundImageUtil = BackgroundImageUtil.getInstance();
   private backgroundLoadGeneration: number = 0;
   private backgroundPageVisible: boolean = true;
+  private preflight: PcDirectPreflight = new PcDirectPreflight();
+  private appStateChanged = (state: AppState): void => {
+    if (state === AppState.BACKGROUND) {
+      this.preflight.stop(this.viewModel.computers);
+    } else if (this.backgroundPageVisible) {
+      this.syncViewModelFromManager();
+    }
+  };
+  private deferredPageRefreshTimer: number = -1;
   private disclaimerDialogShowing: boolean = false;
   private displayChangeListener = (displayId: number): void => {
     if (this.backgroundPageVisible) this.reloadBackgroundImage();
@@ -140,6 +150,7 @@ struct PcListPageV2 {
   }
 
   aboutToAppear(): void {
+    AppStateService.getInstance().addListener(this.appStateChanged);
     this.backgroundPageVisible = true;
     // 先设置 context 以便后续使用本地缓存（aboutToAppear 期间组件未挂载，走全局 UI 载体取 context）
     const context = UI.get().getHostContext() as common.UIAbilityContext;
@@ -398,10 +409,29 @@ struct PcListPageV2 {
     // 更新缓存的统计值，确保 UI 显示正确
     this.viewModel.computerCount = newList.length;
     this.viewModel.onlineCount = newList.filter(c => c.isOnline).length;
+    if (this.backgroundPageVisible && AppStateService.getInstance().getCurrentState() === AppState.FOREGROUND) {
+      const epoch = this.computerManager.getProbeNetworkEpoch();
+      const context = UI.get().getHostContext();
+      if (epoch < 0) {
+        this.preflight.stop(this.viewModel.computers);
+      } else if (context && this.deferredPageRefreshTimer === -1) {
+        this.preflight.update(this.viewModel.computers, context, epoch);
+      }
+    }
+  }
+
+  private cancelDeferredRefresh(): void {
+    if (this.deferredPageRefreshTimer !== -1) {
+      clearTimeout(this.deferredPageRefreshTimer);
+      this.deferredPageRefreshTimer = -1;
+    }
   }
 
   aboutToDisappear(): void {
+    AppStateService.getInstance().removeListener(this.appStateChanged);
     this.backgroundPageVisible = false;
+    this.preflight.stop(this.viewModel.computers);
+    this.cancelDeferredRefresh();
     try { display.off('change', this.displayChangeListener); } catch (e) {}
     this.backgroundLoadGeneration++;
     this.backgroundUtil.cancelPendingLoad();
@@ -412,27 +442,25 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
-    // 页面再次显示时启动轮询
-    this.computerManager.startPolling();
     if (!this.isInitializing) {
-      // 先同步当前数据
-      this.syncViewModelFromManager();
-      // 立即刷新一次状态（异步），确保显示最新的游戏运行状态
-      this.computerManager.refreshAllComputers().then(() => {
+      // 首次加载由 initializeAsync 负责，返回时先展示缓存，避免刷新与转场争用主线程。
+      this.cancelDeferredRefresh();
+      this.deferredPageRefreshTimer = setTimeout(() => {
+        this.deferredPageRefreshTimer = -1;
+        if (!this.backgroundPageVisible) return;
         this.syncViewModelFromManager();
-      }).catch((err: Error) => {
-        Logger.warn('PcListPageV2', '[MOONLIGHT] PcListPage: 刷新失败', err);
-      });
-      // 重新加载背景图设置（用户可能在设置中更改了背景图类型）
-      // 注意：首次加载时 aboutToAppear 已调用 loadBackgroundImage，不需要重复
-      this.reloadBackgroundImage();
+        // startPolling 会执行首轮刷新。延迟到转场完成后，避免首轮刷新与返回动画争用主线程。
+        this.computerManager.startPolling();
+        this.reloadBackgroundImage();
+      }, 500);
     }
-    // 重新启动摇一摇检测
     this.startShakeDetection();
   }
 
   onPageHide(): void {
     this.backgroundPageVisible = false;
+    this.preflight.stop(this.viewModel.computers);
+    this.cancelDeferredRefresh();
     // 页面隐藏时停止轮询（节省资源）
     this.computerManager.stopPolling();
     // 停止摇一摇检测
@@ -581,95 +609,94 @@ struct PcListPageV2 {
         .margin({ top: AppSpacing.Large })
     }
     .width('100%')
-    .height('100%')
+    .layoutWeight(1)
     .justifyContent(FlexAlign.Center)
   }
 
   @Builder
   EmptyState() {
-    Column() {
-      // 霓虹风格插图
-      Column() {
+    Scroll() {
+      Column({ space: AppSpacing.Small }) {
         Image($r('app.media.ic_game_controller'))
-          .width(48)
-          .height(48)
+          .width(64)
+          .height(64)
+          .padding(AppSpacing.Medium)
+          .borderRadius(20)
+          .backgroundColor(AppColors.BackgroundDark)
           .fillColor(AppColors.Primary)
-      }
-      .width(120)
-      .height(120)
-      .borderRadius(60)
-      .backgroundColor(AppColors.Surface)
-      .borderWidth(2)
-      .borderColor(AppColors.Primary)
-      .justifyContent(FlexAlign.Center)
-      .margin({ bottom: AppSpacing.XLarge })
+          .margin({ bottom: AppSpacing.Small })
 
-      Text(Str.get($r('app.string.main_get_started')))
-        .fontSize(AppSizes.FontTitle)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(AppColors.Primary)
-        .margin({ bottom: AppSpacing.Small })
+        Text('连接电脑')
+          .fontSize(AppSizes.FontHeadline)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
 
-      Text(Str.get($r('app.string.main_get_started_desc')))
-        .fontSize(AppSizes.FontBody)
-        .fontColor(AppColors.TextSecondary)
-        .textAlign(TextAlign.Center)
-        .padding({ left: AppSpacing.XXLarge, right: AppSpacing.XXLarge })
+        Text('在同一局域网的电脑上启动 Sunshine，等待自动发现，或输入 IP 地址手动添加。')
+          .fontSize(AppSizes.FontBody)
+          .lineHeight(22)
+          .fontColor(AppColors.TextSecondary)
+          .textAlign(TextAlign.Center)
 
-      Text(Str.get($r('app.string.main_get_started_manual')))
-        .fontSize(AppSizes.FontCaption)
-        .fontColor(AppColors.TextTertiary)
-        .margin({ top: AppSpacing.Small })
-
-      // 快速操作按钮 - 霓虹风格
-      Row() {
-        Button({ type: ButtonType.Normal }) {
-          Row() {
-            Image($r('app.media.ic_refresh'))
-              .width(20)
-              .height(20)
-              .fillColor(AppColors.TextOnPrimary)
-              .margin({ right: 8 })
-            Text(Str.get($r('app.string.main_refresh')))
-              .fontSize(AppSizes.FontBody)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.TextOnPrimary)
+        Row({ space: AppSpacing.Medium }) {
+          Button({ type: ButtonType.Capsule }) {
+            Row({ space: AppSpacing.XSmall }) {
+              if (this.isScanning) {
+                LoadingProgress()
+                  .width(18)
+                  .height(18)
+                  .color(AppColors.Primary)
+              } else {
+                Image($r('app.media.ic_refresh'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(AppColors.Primary)
+              }
+              Text(Str.get($r('app.string.main_refresh')))
+                .fontSize(AppSizes.FontBody)
+                .fontColor(AppColors.Primary)
+            }
           }
-        }
-        .height(48)
-        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge })
-        .borderRadius(AppSizes.RadiusLarge)
-        .backgroundColor(AppColors.Primary)
-        .enabled(!this.isScanning)
-        .onClick(() => this.refreshKnownHosts())
+          .height(AppSizes.ButtonMedium)
+          .padding(0)
+          .backgroundColor(AppColors.BackgroundDark)
+          .layoutWeight(2)
+          .enabled(!this.isScanning)
+          .onClick(() => this.refreshKnownHosts())
 
-        Button({ type: ButtonType.Normal }) {
-          Row() {
-            Image($r('app.media.ic_add'))
-              .width(20)
-              .height(20)
-              .fillColor(AppColors.Primary)
-              .margin({ right: 8 })
-            Text(Str.get($r('app.string.main_add_manually')))
-              .fontSize(AppSizes.FontBody)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.Primary)
+          Button({ type: ButtonType.Capsule }) {
+            Row({ space: AppSpacing.XSmall }) {
+              Image($r('app.media.ic_add'))
+                .width(18)
+                .height(18)
+                .fillColor(AppColors.TextOnPrimary)
+              Text(Str.get($r('app.string.main_add_manually')))
+                .fontSize(AppSizes.FontBody)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.TextOnPrimary)
+            }
           }
+          .height(AppSizes.ButtonMedium)
+          .padding(0)
+          .backgroundColor(AppColors.Primary)
+          .layoutWeight(3)
+          .onClick(() => AppNav.push('AddPcPageV2'))
         }
-        .height(48)
-        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge })
-        .borderRadius(AppSizes.RadiusLarge)
-        .backgroundColor(Color.Transparent)
-        .borderWidth(1.5)
-        .borderColor(AppColors.Primary)
-        .margin({ left: AppSpacing.Medium })
-        .onClick(() => AppNav.push('AddPcPageV2'))
+        .width('100%')
+        .margin({ top: AppSpacing.Medium })
       }
-      .margin({ top: AppSpacing.XXLarge })
+      .width('100%')
+      .constraintSize({ maxWidth: 376 })
+      .padding({ top: 28, bottom: 24, left: 20, right: 20 })
+      .borderRadius(24)
+      .backgroundColor(AppColors.CardBackground)
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+      .border({ width: 1, color: AppColors.CardBorder })
     }
+    .align(Alignment.Center)
     .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
+    .padding({ left: AppSpacing.Large, right: AppSpacing.Large, bottom: AppSpacing.Large })
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
   }
 
   /**
@@ -695,7 +722,12 @@ struct PcListPageV2 {
                 onlineTransitionVersion: computer.onlineTransitionVersion,
                 onTap: () => {
                   if (!computer.isOnline) {
-                    this.showComputerMenu(computer);
+                    if (computer.isPaired) {
+                      // 局域网离线但已配对：尝试 EasyTier 异地直连。
+                      this.actions!.connectDirect(computer);
+                    } else {
+                      this.showComputerMenu(computer);
+                    }
                   } else {
                     this.actions!.handleComputerTap(computer);
                   }
@@ -723,7 +755,12 @@ struct PcListPageV2 {
                 onlineTransitionVersion: computer.onlineTransitionVersion,
                 onTap: () => {
                   if (!computer.isOnline) {
-                    this.showComputerMenu(computer);
+                    if (computer.isPaired) {
+                      // 局域网离线但已配对：尝试 EasyTier 异地直连。
+                      this.actions!.connectDirect(computer);
+                    } else {
+                      this.showComputerMenu(computer);
+                    }
                   } else {
                     this.actions!.handleComputerTap(computer);
                   }
@@ -851,6 +888,7 @@ struct PcListPageV2 {
   // ==================== 业务逻辑 ====================
 
   private async refreshComputers(): Promise<void> {
+    this.preflight.retry(this.viewModel.computers);
     this.isRefreshing = true;
     try {
       await this.computerManager.refreshAllComputers();
@@ -979,6 +1017,10 @@ struct PcListPageV2 {
         });
         this.syncViewModelFromManager();
         ToastQueue.show({ message: Str.get($r('app.string.main_paired_with'), serverName) });
+        const latest = this.computerManager.getComputer(computer.uuid);
+        if (latest) {
+          await this.actions?.tryEnrollAfterPairing(latest);
+        }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
         ToastQueue.show({ message: Str.get($r('app.string.main_scan_expired')), duration: 3000 });
@@ -1003,6 +1045,7 @@ struct PcListPageV2 {
       return;
     }
 
+    this.preflight.retry(this.viewModel.computers);
     this.isScanning = true;
     try {
       const usb = await this.computerManager.refreshAllComputersWithUsbDiscovery();
@@ -1045,6 +1088,12 @@ struct PcListPageV2 {
       onAppList: (c) => AppNav.push('AppListPageV2', { computerId: c.uuid } as AppListPageParams),
       onHostWebUi: (c) => AppNav.push('HostWebUiPage', { computerId: c.uuid } as HostWebUiPageParams),
       onUnpair: (c) => this.actions!.unpairComputer(c),
+      onDirectConnect: (c) => {
+        this.actions!.connectDirect(c);
+      },
+      onDirectDisconnect: (c) => {
+        this.actions!.disconnectDirect(c);
+      },
       onSleep: (c) => this.actions!.sleepComputer(c),
       onTestNetwork: (c) => this.actions!.testNetwork(c),
       onShowDetails: (c) => this.actions!.showComputerDetails(c),

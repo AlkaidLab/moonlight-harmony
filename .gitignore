@@ -15,8 +15,7 @@ nativelib/.preview/
 .appanalyzer/
 .github/appmod/
 
-# Build profile (contains signing config)
-/build-profile.json5
+# Signing material remains local and is generated only for signed CI builds.
 /.signing/
 nativelib/BuildProfile.ets
 nativelib/src/main/cpp/include/
@@ -47,6 +46,7 @@ More
 *.a
 !nativelib/src/main/cpp/libopus/arm64-v8a/libopus.a
 !nativelib/src/main/cpp/libopus/x86_64/libopus.a
+!nativelib/libs/arm64-v8a/libeasytier_ffi.so
 *.hap
 *.app
 
@@ -80,6 +80,7 @@ scripts/*
 !scripts/test-display-frame-rate.cjs
 !scripts/test-display-scale.cjs
 !scripts/test-display-scale-targets.cjs
+!scripts/test-easytier-config.cjs
 !scripts/test-harmony-api26.cjs
 !scripts/test-helpers/
 scripts/test-helpers/*

@@ -46,7 +46,7 @@ struct AddPcPageV2 {
     Str.get($r('app.string.main_quote_4')),
     Str.get($r('app.string.main_quote_5')),
     'new DianLao().connect() 🔌',
-    'sudo moonlight --dian-lao',
+    'sudo vv --dian-lao',
     Str.get($r('app.string.main_quote_6')),
     Str.get($r('app.string.main_quote_7')),
   ];

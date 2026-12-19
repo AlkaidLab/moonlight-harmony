@@ -96,7 +96,10 @@ export class ComputerPersistence {
       isNvidiaSoftware: computer.isNvidiaSoftware,
       boxArtUrl: computer.boxArtUrl,
       httpPort: computer.httpPort,
-      httpsPort: computer.httpsPort
+      httpsPort: computer.httpsPort,
+      // 异地直连端点是进程内瞬态状态，只在 clone 中传递，不写入持久化。
+      directAddress: computer.directAddress,
+      directHttpsPort: computer.directHttpsPort
     };
   }
 

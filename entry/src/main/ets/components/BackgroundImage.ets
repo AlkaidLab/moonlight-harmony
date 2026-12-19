@@ -86,6 +86,11 @@ export struct BackgroundImage {
   private lastImageUrl: string = '';
   
   private backgroundUtil = BackgroundImageUtil.getInstance();
+  private mapSettings: RenderingContextSettings = new RenderingContextSettings(true);
+  private mapContext: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.mapSettings);
+  private mapCanvasReady: boolean = false;
+  private mapWidth: number = 0;
+  private mapHeight: number = 0;
 
   private onImageUrlChanged(): void {
     this.currentOpacity = 0;
@@ -121,6 +126,27 @@ export struct BackgroundImage {
     this.showSaveDialog = false;
   };
 
+  private drawPixelMap(): void {
+    if (!this.mapCanvasReady || this.mapWidth <= 0 || this.mapHeight <= 0) return;
+    const ctx = this.mapContext;
+    const cellWidth = this.mapWidth / PIXEL_MAP_COLS;
+    const cellHeight = this.mapHeight / PIXEL_MAP_ROWS;
+    ctx.clearRect(0, 0, this.mapWidth, this.mapHeight);
+    // Canvas 字号使用物理像素，匹配原 Text 的 12fp。
+    const fontPx = this.getUIContext().fp2px(12);
+    ctx.font = `bold ${fontPx}px HarmonyOS Mono`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let index = 0; index < PIXEL_TILES.length; index++) {
+      const tile = PIXEL_TILES[index];
+      if (tile.ch === '') continue;
+      const row = Math.floor(index / PIXEL_MAP_COLS);
+      const col = index % PIXEL_MAP_COLS;
+      ctx.fillStyle = tile.color;
+      ctx.fillText(tile.ch, col * cellWidth + cellWidth / 2, row * cellHeight + cellHeight / 2);
+    }
+  }
+
   build() {
     Stack() {
       // 纯色基础背景
@@ -129,28 +155,22 @@ export struct BackgroundImage {
         .height('100%')
         .backgroundColor(AppColors.Background)
 
-      // 默认装饰层：使用 V 和 + 两个字符摆出复古像素风游戏地图
-      // 28x42 高密度网格，主色板 6 色地形（草绿/沙黄/山棕/水蓝/花粉/魔法紫）
-      // 加随机斝驳：~4% 黑斝 / ~4% 亮斝 / ~4% 缺失，仿复古地图的年代感
-      Grid() {
-        ForEach(PIXEL_TILES, (tile: PixelTile, index: number) => {
-          GridItem() {
-            if (tile.ch !== '') {
-              Text(tile.ch)
-                .fontSize(12)
-                .fontWeight(FontWeight.Bold)
-                .fontFamily('HarmonyOS Mono')
-                .fontColor(tile.color)
-            }
-          }
-        }, (tile: PixelTile, index: number) => `t${index}`)
-      }
-      .columnsTemplate('repeat(' + PIXEL_MAP_COLS + ', 1fr)')
-      .rowsTemplate('repeat(' + PIXEL_MAP_ROWS + ', 1fr)')
-      .width('100%')
-      .height('100%')
-      .opacity(this.imageLoaded ? 0 : 0.55)
-      .animation({ duration: 600, curve: Curve.EaseOut })
+      // 默认装饰层：Canvas 保留原来的多色像素地图，同时避免创建
+      // 1,176 个 GridItem/Text 节点。
+      Canvas(this.mapContext)
+        .width('100%')
+        .height('100%')
+        .opacity(this.imageLoaded ? 0 : 0.55)
+        .animation({ duration: 600, curve: Curve.EaseOut })
+        .onReady(() => {
+          this.mapCanvasReady = true;
+          this.drawPixelMap();
+        })
+        .onAreaChange((_oldValue: Area, newValue: Area) => {
+          this.mapWidth = newValue.width as number;
+          this.mapHeight = newValue.height as number;
+          this.drawPixelMap();
+        })
 
       // 网络图片背景 - 带淡入过渡效果（加载完成后会淡入覆盖装饰层）
       if (this.imageUrl && this.imageUrl.length > 0) {
