@@ -14,6 +14,7 @@ import { AppColors } from '../common/Theme';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /** 隐私政策同意状态持久化 key */
 const PRIVACY_ACCEPTED_KEY = 'privacy_policy_accepted';
@@ -48,38 +49,28 @@ struct Index {
   /** 隐私政策章节内容 */
   private privacySections: PrivacySection[] = [
     {
-      title: '1. 数据收集与存储',
-      content: '本应用不会主动收集、存储或传输任何用户的个人身份信息。' +
-        '所有配置数据（如服务器地址、偏好设置、配对密钥）仅存储在您的设备本地。'
+      title: Str.get($r('app.string.main_privacy_1_title')),
+      content: Str.get($r('app.string.main_privacy_1'))
     } as PrivacySection,
     {
-      title: '2. 设备信息',
-      content: '本应用会读取设备型号名称（如 "HUAWEI Mate 60 Pro"）用于串流协议握手时标识客户端。' +
-        '此信息仅在局域网内与您的电脑通信时使用，不会上传至任何互联网服务器。\n' +
-        '本应用会在设备本地生成并保存一个随机标识符用于配对协议，该标识符不与任何个人身份信息关联。'
+      title: Str.get($r('app.string.main_privacy_2_title')),
+      content: Str.get($r('app.string.main_privacy_2'))
     } as PrivacySection,
     {
-      title: '3. 网络通信',
-      content: '• 应用仅在您的本地网络内与电脑建立连接，传输游戏音视频流和输入指令\n' +
-        '• 使用 mDNS 协议在局域网内自动发现运行 GameStream/Sunshine 的电脑\n' +
-        '• 仅当您主动使用开发者模式的 GitHub Star 验证时，应用会连接 GitHub OAuth 与 GitHub API'
+      title: Str.get($r('app.string.main_privacy_3_title')),
+      content: Str.get($r('app.string.main_privacy_3'))
     } as PrivacySection,
     {
-      title: '4. 权限使用',
-      content: '• 网络权限：与电脑建立连接，传输游戏流\n' +
-        '• 网络信息：检测网络连接状态，优化串流质量\n' +
-        '• 麦克风：语音聊天功能（可选，使用时单独请求授权）\n' +
-        '• 振动：手柄震动反馈\n' +
-        '• 加速度/陀螺仪传感器：体感控制（可选）\n' +
-        '• 后台运行：保持串流连接在后台不中断'
+      title: Str.get($r('app.string.main_privacy_4_title')),
+      content: Str.get($r('app.string.main_privacy_4'))
     } as PrivacySection,
     {
-      title: '5. 第三方服务',
-      content: '本应用不集成任何第三方分析、广告或数据追踪服务。GitHub OAuth Device Flow 和 GitHub API 仅用于可选的开发者模式 Star 验证。'
+      title: Str.get($r('app.string.main_privacy_5_title')),
+      content: Str.get($r('app.string.main_privacy_5'))
     } as PrivacySection,
     {
-      title: '6. 开源合规',
-      content: '本应用基于 Moonlight 项目开发，遵循 GPLv3 开源协议。源代码可在 GitHub 获取。'
+      title: Str.get($r('app.string.main_privacy_6_title')),
+      content: Str.get($r('app.string.main_privacy_6'))
     } as PrivacySection
   ];
 
@@ -308,12 +299,12 @@ struct Index {
         Column() {
           // 标题
           Column({ space: 4 }) {
-            Text('用户协议与隐私政策')
+            Text(Str.get($r('app.string.main_privacy_title')))
               .fontSize(20)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TextPrimary)
 
-            Text('请仔细阅读以下内容')
+            Text(Str.get($r('app.string.main_privacy_subtitle')))
               .fontSize(13)
               .fontColor(AppColors.TextTertiary)
           }
@@ -322,7 +313,7 @@ struct Index {
           .padding({ top: 24, bottom: 12, left: 20, right: 20 })
 
           // 概述
-          Text(`欢迎使用「${APP_NAME}」！请在使用前仔细阅读我们的隐私政策。`)
+          Text(Str.get($r('app.string.main_privacy_welcome'), APP_NAME))
             .fontSize(14)
             .fontColor(AppColors.TextSecondary)
             .padding({ left: 20, right: 20, bottom: 8 })
@@ -352,7 +343,7 @@ struct Index {
               })
 
               // 底部补充说明
-              Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md')
+              Text(Str.get($r('app.string.main_privacy_full')))
                 .fontSize(12)
                 .fontColor(AppColors.TextTertiary)
                 .width('100%')
@@ -366,7 +357,7 @@ struct Index {
 
           // 按钮区域
           Column({ space: 10 }) {
-            Button('同意并继续')
+            Button(Str.get($r('app.string.main_privacy_agree')))
               .width('100%')
               .height(44)
               .fontSize(16)
@@ -378,7 +369,7 @@ struct Index {
                 this.onPrivacyAccepted();
               })
 
-            Button('不同意')
+            Button(Str.get($r('app.string.main_privacy_disagree')))
               .width('100%')
               .height(44)
               .fontSize(16)

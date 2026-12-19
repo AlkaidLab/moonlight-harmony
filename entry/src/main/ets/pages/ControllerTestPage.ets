@@ -20,6 +20,7 @@ import { SensorTestView } from '../components/test/SensorTestView';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { GamepadManager } from '../service/input/GamepadManager';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 @Component
 struct ControllerTestPage {
@@ -89,11 +90,11 @@ struct ControllerTestPage {
         })
         
         Column() {
-          Text('手柄测试')
+          Text(Str.get($r('app.string.misc_gamepad_test')))
             .fontSize(AppSizes.FontTitle)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.Primary)
-          Text(this.currentTabIndex === 0 ? 'USB 驱动模式' : this.currentTabIndex === 1 ? 'Game Controller Kit 模式' : '设备传感器测试')
+          Text(this.currentTabIndex === 0 ? Str.get($r('app.string.misc_mode_usb')) : this.currentTabIndex === 1 ? Str.get($r('app.string.misc_mode_gck')) : Str.get($r('app.string.misc_mode_sensor')))
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.TextSecondary)
             .margin({ top: 2 })
@@ -109,7 +110,7 @@ struct ControllerTestPage {
             .width(8)
             .height(8)
             .fill(this.currentTabIndex === 0 ? '#4CAF50' : this.currentTabIndex === 1 ? '#2196F3' : '#FF9800')
-          Text(this.currentTabIndex === 0 ? 'USB' : this.currentTabIndex === 1 ? 'GC Kit' : '传感器')
+          Text(this.currentTabIndex === 0 ? 'USB' : this.currentTabIndex === 1 ? 'GC Kit' : Str.get($r('app.string.misc_tab_sensors')))
             .fontSize(11)
             .fontColor(AppColors.TextSecondary)
         }
@@ -127,9 +128,9 @@ struct ControllerTestPage {
 
       // 标签页切换
       Row({ space: 0 }) {
-        this.TabButton('USB 驱动', '有线手柄', 0)
-        this.TabButton('系统/蓝牙', 'GC Kit', 1)
-        this.TabButton('传感器', '陀螺仪/加速度计', 2)
+        this.TabButton(Str.get($r('app.string.misc_tab_usb')), Str.get($r('app.string.misc_tab_usb_desc')), 0)
+        this.TabButton(Str.get($r('app.string.misc_tab_system')), 'GC Kit', 1)
+        this.TabButton(Str.get($r('app.string.misc_tab_sensors')), Str.get($r('app.string.misc_tab_sensors_desc')), 2)
       }
       .width('100%')
       .padding({ left: AppSpacing.Large, right: AppSpacing.Large, top: AppSpacing.Small, bottom: AppSpacing.Small })
@@ -152,7 +153,7 @@ struct ControllerTestPage {
       // KeyEvent 日志显示区域
       if (this.keyEventLogs.length > 0) {
         Column() {
-          Text('KeyEvent 日志 (直接按键)')
+          Text(Str.get($r('app.string.misc_keyevent_log')))
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.TextSecondary)
             .margin({ bottom: AppSpacing.XSmall })

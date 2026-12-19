@@ -1,0 +1,624 @@
+{
+  "string": [
+    {
+      "name": "misc_btn_lt",
+      "value": "LT (button)"
+    },
+    {
+      "name": "misc_btn_rt",
+      "value": "RT (button)"
+    },
+    {
+      "name": "misc_btn_home",
+      "value": "Home/Mode (customizable)"
+    },
+    {
+      "name": "misc_btn_unknown",
+      "value": "Unknown (%1$s)"
+    },
+    {
+      "name": "misc_gck_init",
+      "value": "Game Controller Kit test started"
+    },
+    {
+      "name": "misc_pressed",
+      "value": "pressed"
+    },
+    {
+      "name": "misc_released",
+      "value": "released"
+    },
+    {
+      "name": "misc_gck_mode_key",
+      "value": "⭐ Got key 2313 (Mode)! GC Kit doesn't support it, so it was captured through KeyEvent"
+    },
+    {
+      "name": "misc_available",
+      "value": "Available"
+    },
+    {
+      "name": "misc_unavailable",
+      "value": "Unavailable"
+    },
+    {
+      "name": "misc_gck_hint",
+      "value": "You can test Bluetooth and system controllers"
+    },
+    {
+      "name": "misc_gck_warn_unavailable",
+      "value": "Warning: Game Controller Kit is unavailable. API 21+ may be required"
+    },
+    {
+      "name": "misc_gck_error_unavailable",
+      "value": "Error: Game Controller Kit is unavailable"
+    },
+    {
+      "name": "misc_gck_already",
+      "value": "Already monitoring"
+    },
+    {
+      "name": "misc_gck_usb_released",
+      "value": "USB driver released. Waiting for GC Kit to detect the device again…"
+    },
+    {
+      "name": "misc_gck_usb_release_failed",
+      "value": "Couldn't release the USB driver (safe to ignore): %1$s"
+    },
+    {
+      "name": "misc_gck_error_init",
+      "value": "Error: initialization failed"
+    },
+    {
+      "name": "misc_gck_error_start",
+      "value": "Error: couldn't start monitoring"
+    },
+    {
+      "name": "misc_gck_started",
+      "value": "Monitoring Game Controller Kit events"
+    },
+    {
+      "name": "misc_gck_cached",
+      "value": "Devices cached by GCK: %1$s"
+    },
+    {
+      "name": "misc_gck_refreshed",
+      "value": "Refresh (%1$sms): %2$s new, %3$s total"
+    },
+    {
+      "name": "misc_gck_refresh_failed",
+      "value": "Refresh (%1$sms): query failed"
+    },
+    {
+      "name": "misc_gck_none_replug",
+      "value": "⚠ No controller detected. If you used the USB driver test before, unplug the controller and plug it in again."
+    },
+    {
+      "name": "misc_gck_stopped",
+      "value": "Monitoring stopped (GamepadManager callbacks restored)"
+    },
+    {
+      "name": "misc_gck_skip_address",
+      "value": "Skipped duplicate interface: %1$s (physical address: %2$s)"
+    },
+    {
+      "name": "misc_gck_skip_name",
+      "value": "Skipped duplicate interface: %1$s (same name and product)"
+    },
+    {
+      "name": "misc_gck_found",
+      "value": "Device found: %1$s (ID: %2$s)"
+    },
+    {
+      "name": "misc_gck_none",
+      "value": "No connected controllers found"
+    },
+    {
+      "name": "misc_gck_connected",
+      "value": "Device connected: %1$s"
+    },
+    {
+      "name": "misc_gck_disconnected",
+      "value": "Device disconnected: %1$s"
+    },
+    {
+      "name": "misc_monitoring",
+      "value": "Monitoring"
+    },
+    {
+      "name": "misc_ready",
+      "value": "Ready"
+    },
+    {
+      "name": "misc_stop_monitoring",
+      "value": "Stop"
+    },
+    {
+      "name": "misc_start_monitoring",
+      "value": "Start"
+    },
+    {
+      "name": "misc_refresh_devices",
+      "value": "Refresh devices"
+    },
+    {
+      "name": "misc_gck_manual_refresh",
+      "value": "Manual refresh: %1$s new devices"
+    },
+    {
+      "name": "misc_connected_devices",
+      "value": "Connected devices (%1$s)"
+    },
+    {
+      "name": "misc_no_gamepad",
+      "value": "No controller detected\nMake sure your Bluetooth controller is paired and connected"
+    },
+    {
+      "name": "misc_raw_events",
+      "value": "Raw button events"
+    },
+    {
+      "name": "misc_raw_events_hint",
+      "value": "Press a button to see its code"
+    },
+    {
+      "name": "misc_raw_events_empty",
+      "value": "Waiting for input…\nPress any button on the controller"
+    },
+    {
+      "name": "misc_log",
+      "value": "Log"
+    },
+    {
+      "name": "misc_button_state",
+      "value": "Button state"
+    },
+    {
+      "name": "misc_left_stick",
+      "value": "Left stick"
+    },
+    {
+      "name": "misc_right_stick",
+      "value": "Right stick"
+    },
+    {
+      "name": "misc_triggers",
+      "value": "Triggers"
+    },
+    {
+      "name": "misc_sensor_init",
+      "value": "Sensor test started"
+    },
+    {
+      "name": "misc_gyroscope",
+      "value": "Gyroscope"
+    },
+    {
+      "name": "misc_accelerometer",
+      "value": "Accelerometer"
+    },
+    {
+      "name": "misc_orientation",
+      "value": "Screen orientation"
+    },
+    {
+      "name": "misc_sensor_no_gyro",
+      "value": "Error: this device has no gyroscope"
+    },
+    {
+      "name": "misc_sensor_gyro_started",
+      "value": "Gyroscope test started: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_gyro_stopped",
+      "value": "Gyroscope test stopped"
+    },
+    {
+      "name": "misc_sensor_no_accel",
+      "value": "Error: this device has no accelerometer"
+    },
+    {
+      "name": "misc_sensor_accel_started",
+      "value": "Accelerometer test started: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_accel_stopped",
+      "value": "Accelerometer test stopped"
+    },
+    {
+      "name": "misc_sensor_all_stopped",
+      "value": "All sensor tests stopped"
+    },
+    {
+      "name": "misc_sensor_stats_reset",
+      "value": "Statistics reset"
+    },
+    {
+      "name": "misc_sensor_availability",
+      "value": "Sensor availability"
+    },
+    {
+      "name": "misc_sampling",
+      "value": "Sampling"
+    },
+    {
+      "name": "misc_test_controls",
+      "value": "Test controls"
+    },
+    {
+      "name": "misc_sample_rate",
+      "value": "Sample rate:"
+    },
+    {
+      "name": "misc_stop_gyro",
+      "value": "Stop gyroscope"
+    },
+    {
+      "name": "misc_start_gyro",
+      "value": "Start gyroscope"
+    },
+    {
+      "name": "misc_stop_accel",
+      "value": "Stop accelerometer"
+    },
+    {
+      "name": "misc_start_accel",
+      "value": "Start accelerometer"
+    },
+    {
+      "name": "misc_stop_all",
+      "value": "Stop all"
+    },
+    {
+      "name": "misc_reset_stats",
+      "value": "Reset statistics"
+    },
+    {
+      "name": "misc_refresh_availability",
+      "value": "Refresh availability"
+    },
+    {
+      "name": "misc_sensor_rate_set",
+      "value": "Sample rate set to %1$sHz"
+    },
+    {
+      "name": "misc_sensor_gyro_restarted",
+      "value": "Gyroscope restarted: %1$sHz"
+    },
+    {
+      "name": "misc_sensor_accel_restarted",
+      "value": "Accelerometer restarted: %1$sHz"
+    },
+    {
+      "name": "misc_gyro_data",
+      "value": "Gyroscope data"
+    },
+    {
+      "name": "misc_gyro_hint",
+      "value": "Tap \"Start gyroscope\" to begin\nUnit: deg/s (converted from rad/s)"
+    },
+    {
+      "name": "misc_accel_data",
+      "value": "Accelerometer data"
+    },
+    {
+      "name": "misc_accel_hint",
+      "value": "Tap \"Start accelerometer\" to begin\nUnit: m/s²"
+    },
+    {
+      "name": "misc_accel_total",
+      "value": "Total acceleration: %1$s m/s² (about 9.8 at rest)"
+    },
+    {
+      "name": "misc_orientation_fix",
+      "value": "Orientation correction"
+    },
+    {
+      "name": "misc_portrait",
+      "value": "Portrait"
+    },
+    {
+      "name": "misc_landscape_left",
+      "value": "Landscape↺"
+    },
+    {
+      "name": "misc_portrait_inverted",
+      "value": "Upside down"
+    },
+    {
+      "name": "misc_landscape_right",
+      "value": "Landscape↻"
+    },
+    {
+      "name": "misc_orientation_hint",
+      "value": "Axes are corrected for the current screen orientation,\nso readings point the same way however you hold the device"
+    },
+    {
+      "name": "misc_current",
+      "value": "Current"
+    },
+    {
+      "name": "misc_statistics",
+      "value": "Statistics"
+    },
+    {
+      "name": "misc_stat_samples",
+      "value": "Samples:"
+    },
+    {
+      "name": "misc_stat_rate",
+      "value": "Effective rate:"
+    },
+    {
+      "name": "misc_stat_peak",
+      "value": "Peak:"
+    },
+    {
+      "name": "misc_usb_init",
+      "value": "USB controller test started"
+    },
+    {
+      "name": "misc_usb_duplicate",
+      "value": "Already connected, skipped: %1$s"
+    },
+    {
+      "name": "misc_usb_connected",
+      "value": "Device connected: %1$s"
+    },
+    {
+      "name": "misc_usb_disconnected",
+      "value": "Device disconnected: %1$s"
+    },
+    {
+      "name": "misc_usb_found",
+      "value": "USB devices found: %1$s"
+    },
+    {
+      "name": "misc_usb_device",
+      "value": "Device %1$s: VID=0x%2$s, PID=0x%3$s"
+    },
+    {
+      "name": "misc_usb_check_failed",
+      "value": "Couldn't check devices: %1$s"
+    },
+    {
+      "name": "misc_usb_started",
+      "value": "USB driver service started (test mode)"
+    },
+    {
+      "name": "misc_usb_stopped",
+      "value": "USB driver test stopped (device released)"
+    },
+    {
+      "name": "misc_rate_pro",
+      "value": "Professional-grade response"
+    },
+    {
+      "name": "misc_rate_smooth",
+      "value": "Smooth gaming"
+    },
+    {
+      "name": "misc_rate_standard",
+      "value": "Standard response"
+    },
+    {
+      "name": "misc_rate_laggy",
+      "value": "May feel delayed"
+    },
+    {
+      "name": "misc_rate_slow",
+      "value": "Slow response"
+    },
+    {
+      "name": "misc_rate_waiting",
+      "value": "Waiting for data"
+    },
+    {
+      "name": "misc_device_status",
+      "value": "Device status"
+    },
+    {
+      "name": "misc_stop",
+      "value": "Stop"
+    },
+    {
+      "name": "misc_start",
+      "value": "Start"
+    },
+    {
+      "name": "misc_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "misc_usb_devices",
+      "value": "USB devices"
+    },
+    {
+      "name": "misc_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "misc_input_state",
+      "value": "Input state"
+    },
+    {
+      "name": "misc_live",
+      "value": "Live"
+    },
+    {
+      "name": "misc_debug_log",
+      "value": "Debug log"
+    },
+    {
+      "name": "misc_log_count",
+      "value": "%1$s entries"
+    },
+    {
+      "name": "misc_gamepad_test",
+      "value": "Controller test"
+    },
+    {
+      "name": "misc_mode_usb",
+      "value": "USB driver mode"
+    },
+    {
+      "name": "misc_mode_gck",
+      "value": "Game Controller Kit mode"
+    },
+    {
+      "name": "misc_mode_sensor",
+      "value": "Device sensor test"
+    },
+    {
+      "name": "misc_tab_sensors",
+      "value": "Sensors"
+    },
+    {
+      "name": "misc_tab_usb",
+      "value": "USB driver"
+    },
+    {
+      "name": "misc_tab_usb_desc",
+      "value": "Wired controller"
+    },
+    {
+      "name": "misc_tab_system",
+      "value": "System/Bluetooth"
+    },
+    {
+      "name": "misc_tab_sensors_desc",
+      "value": "Gyroscope/accelerometer"
+    },
+    {
+      "name": "misc_keyevent_log",
+      "value": "KeyEvent log (raw keys)"
+    },
+    {
+      "name": "misc_export_done",
+      "value": "%1$s settings exported (encrypted)"
+    },
+    {
+      "name": "misc_export_failed",
+      "value": "Export failed"
+    },
+    {
+      "name": "misc_decrypt_old",
+      "value": "Couldn't decrypt: this backup uses the old encryption tied to the device key, so it can't be restored after reinstalling the app"
+    },
+    {
+      "name": "misc_decrypt_failed",
+      "value": "Couldn't decrypt: the key doesn't match or the file is damaged"
+    },
+    {
+      "name": "misc_import_done",
+      "value": "%1$s settings imported"
+    },
+    {
+      "name": "misc_import_invalid",
+      "value": "Import failed: invalid file format"
+    },
+    {
+      "name": "misc_import_failed",
+      "value": "Import failed"
+    },
+    {
+      "name": "misc_autobackup_on",
+      "value": "Automatic backup on"
+    },
+    {
+      "name": "misc_autobackup_failed",
+      "value": "Couldn't turn on automatic backup"
+    },
+    {
+      "name": "misc_autobackup_off",
+      "value": "Automatic backup off"
+    },
+    {
+      "name": "misc_addr_lan",
+      "value": "Local network"
+    },
+    {
+      "name": "misc_addr_ipv6_link",
+      "value": "IPv6 link-local"
+    },
+    {
+      "name": "misc_addr_ipv6_lan",
+      "value": "IPv6 local network"
+    },
+    {
+      "name": "misc_addr_ipv6_public",
+      "value": "IPv6 public"
+    },
+    {
+      "name": "misc_addr_ipv6_tunnel",
+      "value": "IPv6 tunnel"
+    },
+    {
+      "name": "misc_addr_remote",
+      "value": "Remote network"
+    },
+    {
+      "name": "misc_addr_loopback",
+      "value": "Loopback"
+    },
+    {
+      "name": "misc_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "misc_prefs_get_failed",
+      "value": "PreferencesUtil: get(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_put_failed",
+      "value": "PreferencesUtil: put(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_string_failed",
+      "value": "PreferencesUtil: setString(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_number_failed",
+      "value": "PreferencesUtil: setNumber(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_set_boolean_failed",
+      "value": "PreferencesUtil: setBoolean(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_remove_failed",
+      "value": "PreferencesUtil: remove(%1$s) failed: %2$s"
+    },
+    {
+      "name": "misc_prefs_clear_failed",
+      "value": "PreferencesUtil: clear failed: %1$s"
+    },
+    {
+      "name": "misc_xml_parse_failed",
+      "value": "Couldn't parse the XML. Required tag missing: %1$s"
+    },
+    {
+      "name": "misc_xml_tag_missing",
+      "value": "Required tag missing in the XML: %1$s"
+    },
+    {
+      "name": "misc_change_added",
+      "value": "New"
+    },
+    {
+      "name": "misc_change_improved",
+      "value": "Improved"
+    },
+    {
+      "name": "misc_change_fixed",
+      "value": "Fixed"
+    },
+    {
+      "name": "misc_change_removed",
+      "value": "Removed"
+    },
+    {
+      "name": "misc_change_other",
+      "value": "Other"
+    }
+  ]
+}

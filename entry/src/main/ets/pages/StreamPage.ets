@@ -77,8 +77,10 @@ import { ClipboardSyncObserver, ClipboardSyncService } from '../service/clipboar
 import { ClipboardSyncConfig } from '../service/clipboard/ClipboardSyncConfig';
 import { SunshineClipboardBlobTransport } from '../service/clipboard/SunshineClipboardBlobTransport';
 import { ThreeFingerImeGestureHandler, ThreeFingerImeGestureResult } from '../service/input/ThreeFingerImeGestureHandler';
+import { GridPositionIds } from '../model/SettingValueIds';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 
 /** 串流 NavDestination 的焦点 key，供 requestStreamFocus 拉回键盘焦点 */
 const STREAM_FOCUS_KEY = 'streamNavDestination';
@@ -104,7 +106,7 @@ class MoonBridgeMouseCallback implements MouseEmulationCallback {
 
 class StreamClipboardObserver implements ClipboardSyncObserver {
   onError(error: string): void {
-    ToastQueue.show({ message: `剪贴板同步错误: ${error}`, duration: 2000 });
+    ToastQueue.show({ message: Str.get($r('app.string.stream_clipboard_error'), error), duration: 2000 });
   }
 }
 
@@ -581,12 +583,12 @@ struct StreamPage {
       onGamepadConnected: (deviceId: number, name: string, controllerType: number) => {
         Logger.info('StreamPage', `手柄已连接: ${name} (ID: ${deviceId}, Type: ${controllerType})`);
         this.controllerTypes.set(deviceId, controllerType);
-        ToastQueue.show({ message: `手柄已连接: ${name}` });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_gamepad_connected'), name) });
       },
       onGamepadDisconnected: (deviceId: number) => {
         Logger.info('StreamPage', `手柄已断开: ID ${deviceId}`);
         this.controllerTypes.delete(deviceId);
-        ToastQueue.show({ message: '手柄已断开' });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_gamepad_disconnected')) });
       },
       onGamepadInput: (deviceId: number, state: GamepadState) => {
         this.handleGamepadInput(deviceId, state);
@@ -638,7 +640,7 @@ struct StreamPage {
       nvHttp.checkAiAvailable().then((available: boolean) => {
         if (available && this.aiKeyNvHttp) {
           ToastQueue.show({
-            message: '✨ AI LLM 已连接，可使用 AIV+ 功能',
+            message: Str.get($r('app.string.stream_ai_connected')),
             duration: 2500
           });
         }
@@ -696,14 +698,14 @@ struct StreamPage {
       // 弱信号预测优先级最高
       key = 'weakSignal';
       const eta = Math.max(1, Math.round(scene.weakSignalStartSec));
-      message = `📶 系统预测约 ${eta}s 后进入弱信号区，建议降低画质或保留信号良好位置`;
+      message = Str.get($r('app.string.stream_net_weak_soon'), eta);
     } else if (scene.scene === 'congestion' &&
       (scene.recommendedAction === 'decreaseData' || scene.recommendedAction === 'suspendData')) {
       key = 'congestion';
-      message = '📡 网络拥塞，可能出现卡顿，建议降低分辨率/码率';
+      message = Str.get($r('app.string.stream_net_congested'));
     } else if (scene.scene === 'frequentHandover') {
       key = 'handover';
-      message = '🔄 网络频繁切换中，可能影响串流稳定性';
+      message = Str.get($r('app.string.stream_net_switching'));
     } else {
       // normal/keepData/increaseData 不打扰用户
       this.netSceneLastKey = '';
@@ -725,15 +727,15 @@ struct StreamPage {
         return;
       }
       const first = list[0];
-      const extra = list.length > 1 ? `（共 ${list.length} 个）` : '';
+      const name = list.length > 1 ? Str.get($r('app.string.stream_name_and_count'), first.name, list.length) : first.name;
       this.unhandledUsbHintShownThisSession = true;
       // 官方替代 API：UIContext 作用域的 showDialog（全局 promptAction.showDialog 已废弃）
       this.getUIContext().getPromptAction().showDialog({
-        title: '检测到未识别的 USB 手柄',
-        message: `已识别为 ${first.name}${extra}，但系统未将其注册为手柄，可能导致按键无响应。\n\n是否切换到 USB 驱动模式？`,
+        title: Str.get($r('app.string.stream_usb_unknown_title')),
+        message: Str.get($r('app.string.stream_usb_unknown_msg'), name),
         buttons: [
-          { text: '本次跳过', color: '#888888' },
-          { text: '启用 USB 驱动', color: '#1F8AFF' }
+          { text: Str.get($r('app.string.stream_usb_unknown_skip')), color: '#888888' },
+          { text: Str.get($r('app.string.stream_usb_unknown_enable')), color: '#1F8AFF' }
         ]
       }).then((res: promptAction.ShowDialogSuccessResponse) => {
         if (res.index === 1) {
@@ -989,31 +991,31 @@ struct StreamPage {
     const interceptor = InputInterceptorService.getInstance();
     if (enable) {
       if (!interceptor.isInjectApiAvailable()) {
-        ToastQueue.show({ message: '当前设备不支持按键反劫持（需 API 13+）', duration: 2500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_key_capture_unsupported')), duration: 2500 });
         return false;
       }
       if (!this.inputHandler.startKeyInterceptor(true)) {
         // 启动失败提示已在 startKeyInterceptor 内弹出
         return false;
       }
-      ToastQueue.show({ message: '按键反劫持已开启，物理按键将转发主机', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_key_capture_enabled')), duration: 2000 });
     } else {
       if (interceptor.stop() !== 0) {
         // 原生移除失败：拦截器仍在消费按键。返回实际状态（仍开启）让卡片
         // 保持"反劫持"，下次点击会再次尝试移除；不写设置
-        ToastQueue.show({ message: '按键反劫持关闭失败，可再次点击重试', duration: 2500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_key_capture_stop_failed')), duration: 2500 });
         return true;
       }
       // 拦截器路径按下未释放的键需要补发 KEY_UP，防止主机端卡键
       this.inputHandler.releaseAllKeys();
-      ToastQueue.show({ message: '按键反劫持已关闭，手柄 Home 键恢复系统处理', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_key_capture_disabled')), duration: 2500 });
     }
     if (this.viewModel.inputSettings) {
       this.viewModel.inputSettings.enableKeyInterceptor = enable;
     }
     PreferencesUtil.put(SettingsKeys.ENABLE_KEY_INTERCEPTOR, enable).catch(() => {
       // 运行时状态已生效，仅持久化失败：提醒用户下次串流可能沿用旧值
-      ToastQueue.show({ message: '设置保存失败，下次串流可能沿用旧值', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_setting_save_failed')), duration: 2500 });
     });
     return enable;
   }
@@ -1046,7 +1048,7 @@ struct StreamPage {
         setTimeout(() => this.showShortcutEditor(shortcut), 300);
       },
       onDeleteShortcut: (shortcut) => {
-        ToastQueue.show({ message: `快捷键 "${shortcut.name}" 已删除` });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_shortcut_deleted'), shortcut.name) });
       },
       onSendSuperCmd: (cmdId: string) => {
         this.sendSuperCmd(cmdId);
@@ -1085,7 +1087,7 @@ struct StreamPage {
         this.gamepadManager.toggleMouseEmulation();
         const active = this.gamepadManager.isMouseEmulationActive();
         ToastQueue.show({
-          message: active ? '手柄鼠标模拟已开启' : '手柄鼠标模拟已关闭',
+          message: active ? Str.get($r('app.string.stream_mouse_emu_on')) : Str.get($r('app.string.stream_mouse_emu_off')),
           duration: 2000
         });
       },
@@ -1115,7 +1117,7 @@ struct StreamPage {
         this.viewModel.overlayState.configVersion++;
         AppStorage.setOrCreate('perf_overlay_locked', false);
         PreferencesUtil.put(SettingsKeys.PERF_OVERLAY_LOCKED, false).catch(() => {});
-        ToastQueue.show({ message: '已解锁覆盖层', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_overlay_unlocked')), duration: 1500 });
         this.gameMenuDialogController?.close();
       },
       onToggleWindowMode: async () => {
@@ -1125,13 +1127,13 @@ struct StreamPage {
       onTogglePanZoom: () => {
         this.isTouchOverrideEnabled = !this.isTouchOverrideEnabled;
         ToastQueue.show({
-          message: this.isTouchOverrideEnabled ? '画面缩放已开启，双指捏合缩放画面' : '画面缩放已关闭',
+          message: this.isTouchOverrideEnabled ? Str.get($r('app.string.stream_zoom_on')) : Str.get($r('app.string.stream_zoom_off')),
           duration: 2000
         });
       },
       onResetPanZoom: () => {
         this.panZoomHandler.reset();
-        ToastQueue.show({ message: '缩放已重置', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_zoom_reset')), duration: 1500 });
       },
       onSwitchCustomKeyProfile: async (name: string) => {
         this.customKeyManager?.reset();
@@ -1192,7 +1194,7 @@ struct StreamPage {
     if (interceptorWasActive && !this.inputHandler.stopKeyInterceptor()) {
       // 原生移除失败 = 拦截器仍在消费按键，对话框收不到键盘输入，放弃打开
       Logger.warn('StreamPage', '快捷键帮助：反劫持拦截器停止失败，取消打开帮助');
-      ToastQueue.show({ message: '反劫持停止失败，暂无法打开快捷键帮助', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_key_capture_help_failed')), duration: 2500 });
       return;
     }
     this.hotkeyHelpVisible = true;
@@ -1203,12 +1205,9 @@ struct StreamPage {
     this.inputHandler.releaseAllKeys(true);
     const sessionAtOpen = this.viewModel.getSession();
     this.getUIContext().getPromptAction().showDialog({
-      title: '⌨️ 串流快捷键',
-      message: '双击菜单键（默认 ESC）：打开串流菜单\n'
-        + 'Ctrl+Alt+Shift+Q：断开连接\n'
-        + 'Ctrl+Alt+Shift+S：切换性能监控\n'
-        + 'Ctrl+Alt+Shift+X：显示本帮助',
-      buttons: [{ text: '知道了', color: '#1F8AFF' }]
+      title: Str.get($r('app.string.stream_hotkeys_title')),
+      message: Str.get($r('app.string.stream_hotkeys_msg')),
+      buttons: [{ text: Str.get($r('app.string.stream_got_it')), color: '#1F8AFF' }]
     }).then((): void => {
       this.closeHotkeyHelpDialog(interceptorWasActive, sessionAtOpen);
     }).catch((err: Error): void => {
@@ -1357,15 +1356,15 @@ struct StreamPage {
    */
   private getAlignmentFromPosition(position: string): Alignment {
     switch (position) {
-      case '左上': return Alignment.TopStart;
-      case '上': return Alignment.Top;
-      case '右上': return Alignment.TopEnd;
-      case '左': return Alignment.Start;
-      case '居中': return Alignment.Center;
-      case '右': return Alignment.End;
-      case '左下': return Alignment.BottomStart;
-      case '下': return Alignment.Bottom;
-      case '右下': return Alignment.BottomEnd;
+      case GridPositionIds.TOP_LEFT: return Alignment.TopStart;
+      case GridPositionIds.TOP: return Alignment.Top;
+      case GridPositionIds.TOP_RIGHT: return Alignment.TopEnd;
+      case GridPositionIds.CENTER_LEFT: return Alignment.Start;
+      case GridPositionIds.CENTER: return Alignment.Center;
+      case GridPositionIds.CENTER_RIGHT: return Alignment.End;
+      case GridPositionIds.BOTTOM_LEFT: return Alignment.BottomStart;
+      case GridPositionIds.BOTTOM: return Alignment.Bottom;
+      case GridPositionIds.BOTTOM_RIGHT: return Alignment.BottomEnd;
       default: return Alignment.Center;
     }
   }
@@ -1523,10 +1522,10 @@ struct StreamPage {
                 data.color,
                 data.keySequence
               );
-              ToastQueue.show({ message: `快捷键 "${data.name}" 已更新` });
+              ToastQueue.show({ message: Str.get($r('app.string.stream_shortcut_updated'), data.name) });
             } else {
               await this.shortcutManager.addShortcut(data.name, data.keys, data.icon, data.color, data.keySequence);
-              ToastQueue.show({ message: `快捷键 "${data.name}" 已添加` });
+              ToastQueue.show({ message: Str.get($r('app.string.stream_shortcut_added'), data.name) });
             }
             this.resumeMouseInterceptor();
           },
@@ -1554,9 +1553,9 @@ struct StreamPage {
       if (this.appId > 0) {
         CustomKeyStore.setGameProfile(this.appId, profile.name);
       }
-      ToastQueue.show({ message: `已切换到: ${profile.name}`, duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_switched_to'), profile.name), duration: 1500 });
     } else {
-      ToastQueue.show({ message: '仅有一个配置', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_only_one_profile')), duration: 1500 });
     }
   }
 
@@ -1666,19 +1665,19 @@ struct StreamPage {
       if (activeMode > 0 && needsUpscale) {
         // native 真正启用了超分引擎
         ToastQueue.show({
-          message: `${activeNames[activeMode]} 超分已启用: ${streamW}×${streamH} → ${outW}×${outH}`,
+          message: Str.get($r('app.string.stream_upscale_on'), activeNames[activeMode], streamW, streamH, outW, outH),
           duration: 2500
         });
       } else if (!needsUpscale) {
         // 串流分辨率 >= 屏幕，无需超分
         ToastQueue.show({
-          message: `超分辨率未生效: 串流 ${streamW}×${streamH} ≥ 屏幕 ${outW}×${outH}`,
+          message: Str.get($r('app.string.stream_upscale_unneeded'), streamW, streamH, outW, outH),
           duration: 2500
         });
       } else {
         // 用户开启了超分但 native 未激活（扩展不可用 / 初始化失败 / 运行时熔断）
         ToastQueue.show({
-          message: `超分辨率初始化失败，已自动关闭 (${streamW}×${streamH} → ${outW}×${outH})`,
+          message: Str.get($r('app.string.stream_upscale_failed'), streamW, streamH, outW, outH),
           duration: 2500
         });
       }
@@ -1764,14 +1763,14 @@ struct StreamPage {
       setTimeout(() => {
         if (this.viewModel.touchMode !== TouchMode.DS5_TOUCHPAD_ZONE) return;
         this.setTouchMode(TouchMode.TRACKPAD);
-        ToastQueue.show({ message: '主机未启用 DS5 触控板协议，已回退为普通触控板', duration: 2500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_ds5_fallback')), duration: 2500 });
       }, 0);
     });
 
     if (this.viewModel.touchMode === TouchMode.DS5_TOUCHPAD_ZONE &&
       !this.viewModel.isDs5TouchpadSupported()) {
       this.setTouchMode(TouchMode.TRACKPAD);
-      ToastQueue.show({ message: '主机未启用 DS5 触控板协议，已回退为普通触控板', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_ds5_fallback')), duration: 2500 });
     }
 
     // 串流启动后调度未识别 USB 手柄检测（延迟内 GCK 完成扫描）
@@ -2044,9 +2043,9 @@ struct StreamPage {
     result.stats = snapshot;
     result.config = createStreamReportConfigSnapshot(this.viewModel.streamConfig);
     result.durationMs = durationMs;
-    result.data = buildStreamReportDataFromSnapshot(snapshot, result.config, this.appName || '远程游戏', durationMs);
+    result.data = buildStreamReportDataFromSnapshot(snapshot, result.config, this.appName || Str.get($r('app.string.stream_remote_game')), durationMs);
     result.diagnosticsText = buildStreamDiagnosticsText(
-      snapshot, result.config, this.appName || '远程游戏', durationMs);
+      snapshot, result.config, this.appName || Str.get($r('app.string.stream_remote_game')), durationMs);
     return result;
   }
 
@@ -2231,7 +2230,7 @@ struct StreamPage {
       const granted = await this.ensureClipboardPermissionGranted();
       if (generation !== this.clipboardStartGeneration || this.pageDisposed || this.streamExiting || this.viewModel.isStopping) return;
       if (!granted) {
-        ToastQueue.show({ message: '未授予剪贴板权限，无法启用剪贴板同步', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_clipboard_denied')), duration: 2000 });
         return;
       }
 
@@ -2296,8 +2295,8 @@ struct StreamPage {
 
     ToastQueue.show({
       message: this.pendingStreamShutdownLabel
-        ? `${this.pendingStreamShutdownLabel}，请稍候…`
-        : '正在结束串流…',
+        ? Str.get($r('app.string.stream_please_wait'), this.pendingStreamShutdownLabel)
+        : Str.get($r('app.string.stream_ending')),
       duration: 1200
     });
     await pending;
@@ -2366,7 +2365,7 @@ struct StreamPage {
     this.streamDiagnosticsText = report.diagnosticsText;
     this.showStreamReport = true;
     this.enrichStreamReportWithAi(report);
-    this.runStreamShutdownInBackground('正在断开串流', async (): Promise<void> => {
+    this.runStreamShutdownInBackground(Str.get($r('app.string.stream_disconnecting')), async (): Promise<void> => {
       await Promise.all([
         this.lifecycleManager.stopBackgroundTask(),
         this.viewModel.stopStreaming()
@@ -2420,7 +2419,7 @@ struct StreamPage {
     this.streamDiagnosticsText = report.diagnosticsText;
     this.showStreamReport = true;
     this.enrichStreamReportWithAi(report);
-    this.runStreamShutdownInBackground('正在退出游戏', async (): Promise<void> => {
+    this.runStreamShutdownInBackground(Str.get($r('app.string.stream_quitting')), async (): Promise<void> => {
       const stopBackgroundTaskPromise = this.lifecycleManager.stopBackgroundTask();
       await this.sendLockScreenShortcutBeforeDisconnect();
 
@@ -2483,11 +2482,11 @@ struct StreamPage {
       if (this.pageDisposed || this.streamExiting || this.viewModel.isStopping) return;
       Logger.info('StreamPage', '[StreamPage] 重连串流成功');
 
-      ToastQueue.show({ message: '已重新连接' });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_reconnected')) });
     } catch (err) {
       this.resetStreamFrameHints();
       Logger.error('StreamPage', '[StreamPage] 重连串流失败:', err);
-      ToastQueue.show({ message: '重连失败，请手动重试' });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_reconnect_failed')) });
     }
   }
   
@@ -2498,12 +2497,12 @@ struct StreamPage {
     try {
       const success = await this.viewModel.sendSuperCmd(cmdId);
       if (success) {
-        ToastQueue.show({ message: '指令已发送' });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_command_sent')) });
       } else {
-        ToastQueue.show({ message: '指令发送失败' });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_command_failed')) });
       }
     } catch (err) {
-      ToastQueue.show({ message: `指令发送失败: ${(err as Error).message}` });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_command_failed_reason'), (err as Error).message) });
     }
   }
 
@@ -2834,7 +2833,7 @@ struct StreamPage {
     const nextMode = mode as TouchMode;
     if (nextMode === TouchMode.DS5_TOUCHPAD_ZONE && this.viewModel.isConnected &&
       !this.viewModel.isDs5TouchpadSupported()) {
-      ToastQueue.show({ message: '主机未启用 DS5 触控板协议', duration: 2200 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_ds5_unavailable')), duration: 2200 });
       return;
     }
 
@@ -2883,20 +2882,20 @@ struct StreamPage {
       if (success) {
         const modeDesc = this.gamepadManager.getInputModeDescription();
         ToastQueue.show({ 
-          message: `已切换到: ${modeDesc}`,
+          message: Str.get($r('app.string.stream_switched_to'), modeDesc),
           duration: 3000
         });
         Logger.info('StreamPage', `StreamPage: 已切换输入模式 -> ${modeDesc}`);
       } else {
         ToastQueue.show({ 
-          message: '切换失败，请重试',
+          message: Str.get($r('app.string.stream_switch_failed')),
           duration: 2000
         });
       }
     } catch (err) {
       Logger.error('StreamPage', '强制 USB 驱动模式切换失败:', err);
       ToastQueue.show({ 
-        message: '切换失败: ' + (err as Error).message,
+        message: Str.get($r('app.string.stream_switch_failed_reason'), (err as Error).message),
         duration: 2000
       });
     }
@@ -3106,7 +3105,7 @@ struct StreamPage {
             },
             onAiRecommend: async (gameName: string): Promise<AiKeyRecommendation> => {
               if (!this.aiKeyService) {
-                throw new Error('AI 服务不可用（未连接到 Sunshine）');
+                throw new Error(Str.get($r('app.string.stream_ai_unavailable')));
               }
               return this.aiKeyService.getRecommendation(gameName);
             },
@@ -3332,7 +3331,7 @@ struct StreamPage {
             .height(17)
             .fillColor('#D0FFFFFF')
 
-          Button('主机键盘')
+          Button(Str.get($r('app.string.stream_host_keyboard')))
             .fontSize(11)
             .fontColor('#FFFFFF')
             .backgroundColor('#3B82F6')
@@ -3346,7 +3345,7 @@ struct StreamPage {
             })
 
           // ── 切换到虚拟键盘 ──
-          Button('虚拟键盘')
+          Button(Str.get($r('app.string.stream_virtual_keyboard')))
             .fontSize(11)
             .fontColor('#FFFFFF')
             .backgroundColor('#8B5CF6')
@@ -3475,8 +3474,8 @@ struct StreamPage {
         .fontSize(16)
         .fontColor('#FFFFB74D')
       Text(this.viewModel.streamConfig && this.viewModel.streamConfig.bitrate > 5000
-        ? '网速慢，请尝试降低码率或使用有线连接'
-        : '网络连接不稳定')
+        ? Str.get($r('app.string.stream_net_slow'))
+        : Str.get($r('app.string.stream_net_unstable')))
         .fontSize(13)
         .fontColor('#EEFFFFFF')
     }
@@ -3542,7 +3541,7 @@ struct StreamPage {
           .height(48)
           .color(Color.White)
 
-        Text(this.viewModel.connectionStageText || '正在连接...')
+        Text(this.viewModel.connectionStageText || Str.get($r('app.string.stream_connecting')))
           .fontSize(14)
           .fontColor('#E0FFFFFF')
           .margin({ top: 16 })
@@ -3595,7 +3594,7 @@ struct StreamPage {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
 
-      Text('返回')
+      Text(Str.get($r('app.string.stream_back')))
         .fontSize(12)
         .fontColor('#EEFFFFFF')
         .padding({ left: 20, right: 20, top: 6, bottom: 6 })

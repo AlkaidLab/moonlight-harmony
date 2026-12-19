@@ -13,6 +13,7 @@ import {
   OV_ACCENT_BLUE, OV_ACCENT_GOLD, OV_BG_CARD_LIGHTER, OV_BG_DIVIDER, OV_BG_TRACK,
   OV_BLUE_20, OV_BLUE_50, OV_TEXT_BRIGHT, OV_TEXT_DIM, OV_TEXT_MEDIUM, OV_TEXT_WHITE,
 } from '../common/OverlayConstants';
+import { Str } from '../common/Str';
 
 const MENU_PANEL_SPACING_VP = 8;
 const MENU_ITEM_CONTENT_SPACING_VP = 4;
@@ -58,7 +59,7 @@ export struct CustomKeyMenuPanel {
           Circle()
             .width(6).height(6)
             .fill(this.autoCloseEnabled() ? OV_TEXT_MEDIUM : OV_ACCENT_BLUE)
-          Text(this.autoCloseEnabled() ? '执行后收起' : '保持展开')
+          Text(this.autoCloseEnabled() ? Str.get($r('app.string.keys_panel_close_after')) : Str.get($r('app.string.keys_keep_open')))
             .fontSize(11)
             .fontColor(this.autoCloseEnabled() ? OV_TEXT_MEDIUM : OV_ACCENT_BLUE)
         }
@@ -67,7 +68,7 @@ export struct CustomKeyMenuPanel {
           .borderRadius(17)
           .backgroundColor(this.autoCloseEnabled() ? OV_BG_TRACK : OV_BLUE_20)
           .border({ width: 1, color: this.autoCloseEnabled() ? '#20FFFFFF' : OV_BLUE_50 })
-          .accessibilityText(this.autoCloseEnabled() ? '当前为执行后自动收起，点击后保持展开' : '当前为保持展开，点击后执行后自动收起')
+          .accessibilityText(this.autoCloseEnabled() ? Str.get($r('app.string.keys_panel_close_a11y')) : Str.get($r('app.string.keys_panel_keep_a11y')))
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => this.onAutoCloseChanged(!this.autoCloseEnabled()))
         Stack() {
@@ -78,7 +79,7 @@ export struct CustomKeyMenuPanel {
           .backgroundColor(OV_BG_TRACK)
           .border({ width: 1, color: '#20FFFFFF' })
           .alignContent(Alignment.Center)
-          .accessibilityText('收起快捷菜单')
+          .accessibilityText(Str.get($r('app.string.keys_panel_close')))
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
           .onClick(() => this.onClose())
       }
@@ -89,7 +90,7 @@ export struct CustomKeyMenuPanel {
 
       Scroll() {
         if (this.menu().items.length === 0) {
-          Text('暂无菜单项，请在编辑模式中添加')
+          Text(Str.get($r('app.string.keys_panel_empty')))
             .fontSize(12).fontColor(OV_TEXT_DIM).padding(16)
         } else {
           Flex({ wrap: FlexWrap.Wrap, space: {
@@ -128,7 +129,7 @@ export struct CustomKeyMenuPanel {
         Circle()
           .width(6).height(6)
           .fill(this.autoCloseEnabled() ? OV_ACCENT_BLUE : OV_ACCENT_GOLD)
-        Text(this.autoCloseEnabled() ? '执行后自动收起' : '保持展开 · 点击入口或关闭按钮收起')
+        Text(this.autoCloseEnabled() ? Str.get($r('app.string.keys_panel_auto_hint')) : Str.get($r('app.string.keys_panel_keep_hint')))
           .fontSize(11).fontColor(OV_TEXT_DIM).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }

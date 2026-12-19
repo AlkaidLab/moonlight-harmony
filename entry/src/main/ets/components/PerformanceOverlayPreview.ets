@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { Str } from '../common/Str';
+
 /** Settings-page preview. The numbers are examples, not live stream statistics. */
 @Component
 export struct PerformanceOverlayPreview {
@@ -79,17 +81,17 @@ export struct PerformanceOverlayPreview {
     Column({ space: 10 }) {
       Row() {
         Column({ space: 2 }) {
-          Text('覆盖层预览')
+          Text(Str.get($r('app.string.stream_preview_title')))
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor('#263B4B')
-          Text(this.expanded ? '示例数据，调整时实时更新' : '查看大小和透明度效果')
+          Text(this.expanded ? Str.get($r('app.string.stream_preview_expanded')) : Str.get($r('app.string.stream_preview_collapsed')))
             .fontSize(11)
             .fontColor('#748590')
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
-        Text(this.expanded ? '收起' : '展开')
+        Text(this.expanded ? Str.get($r('app.string.stream_collapse')) : Str.get($r('app.string.stream_expand')))
           .fontSize(12)
           .fontColor('#2C75B5')
         Image($r('app.media.ic_arrow_right'))
@@ -115,13 +117,13 @@ export struct PerformanceOverlayPreview {
       if (this.expanded) {
         Row({ space: 4 }) {
           Blank()
-          Button('深色')
+          Button(Str.get($r('app.string.stream_dark')))
             .fontSize(12)
             .fontColor(this.lightBackground ? '#536B79' : '#FFFFFF')
             .backgroundColor(this.lightBackground ? '#E8EFF4' : '#2C75B5')
             .height(32)
             .onClick(() => { this.lightBackground = false; })
-          Button('浅色')
+          Button(Str.get($r('app.string.stream_light')))
             .fontSize(12)
             .fontColor(this.lightBackground ? '#FFFFFF' : '#536B79')
             .backgroundColor(this.lightBackground ? '#2C75B5' : '#E8EFF4')

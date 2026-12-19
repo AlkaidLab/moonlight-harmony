@@ -37,6 +37,7 @@ import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmen
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
 import { ToastQueue } from '../utils/ToastQueue';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 
 /** 单地址网络测试结果 */
 interface AddressTestResult {
@@ -142,14 +143,14 @@ export class PcListActions {
   /** 快速串流 */
   async handleQuickStream(computer: ObservableComputer): Promise<void> {
     if (!computer.isOnline || !computer.isPaired) {
-      ToastQueue.show({ message: '设备未就绪' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_not_ready')) });
       return;
     }
     try {
-      ToastQueue.show({ message: '正在准备串流...', duration: 1000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_preparing')), duration: 1000 });
       const computerInfo = this.computerManager.getComputer(computer.uuid);
       if (!computerInfo || computerInfo.pairState !== PairState.PAIRED) {
-        ToastQueue.show({ message: '设备未配对' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_device_not_paired')) });
         return;
       }
       const context = UI.get().getHostContext() as common.UIAbilityContext;
@@ -161,14 +162,14 @@ export class PcListActions {
         AppNav.push('StreamPage', {
           computerId: computer.uuid,
           appId: computer.runningGameId,
-          appName: runningApp?.name || '正在运行',
+          appName: runningApp?.name || Str.get($r('app.string.main_running_now')),
           cmdList: serializeCmdList(cmdList),
           resume: true
         } as StreamPageParams);
         return;
       }
       if (apps.length === 0) {
-        ToastQueue.show({ message: '没有可用的应用' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_apps_none')) });
         return;
       }
       const firstApp = apps[0];
@@ -180,14 +181,14 @@ export class PcListActions {
         resume: false
       } as StreamPageParams);
     } catch (err) {
-      ToastQueue.show({ message: `启动失败: ${(err as Error).message}` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_start_failed'), (err as Error).message) });
     }
   }
 
   /** 配对 */
   async pairWithComputer(computer: ObservableComputer): Promise<void> {
     if (!computer.isOnline) {
-      ToastQueue.show({ message: '电脑离线，无法配对' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_offline_no_pair')) });
       return;
     }
     const pin = PairingManager.generatePin();
@@ -209,74 +210,74 @@ export class PcListActions {
           pairName: result.pairName || ''
         });
         this.ui.syncViewModel();
-        ToastQueue.show({ message: '配对成功！' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_ok')) });
         const latest = this.computerManager.getComputer(computer.uuid);
         if (latest) {
           await this.tryEnrollAfterPairing(latest);
         }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: 'PIN 码错误，请重试' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pin_wrong')) });
       } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_busy')) });
       } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}` });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_failed'), result.state) });
       }
     } catch (error) {
       this.ui.hidePinDialog();
-      ToastQueue.show({ message: `配对失败: ${(error as Error).message}` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_pair_failed'), (error as Error).message) });
     }
   }
 
   /** 唤醒 */
   async wakeComputer(computer: ObservableComputer): Promise<void> {
     if (!computer.macAddress || computer.macAddress === '00:00:00:00:00:00') {
-      ToastQueue.show({ message: '缺少有效的 MAC 地址。请先在电脑在线时配对，以获取 MAC 地址。' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_wol_no_mac')) });
       return;
     }
     try {
       await this.computerManager.wakeComputer(computer.uuid);
-      ToastQueue.show({ message: '唤醒包已发送' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_wol_sent')) });
     } catch (err) {
-      ToastQueue.show({ message: `发送失败: ${err instanceof Error ? err.message : String(err)}` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_send_failed'), err instanceof Error ? err.message : String(err)) });
     }
   }
 
   /** 退出游戏 */
   quitGame(computer: ObservableComputer): void {
     if (!computer.isOnline) {
-      ToastQueue.show({ message: '电脑离线，无法退出游戏' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_offline_no_quit')) });
       return;
     }
     if (!computer.isPaired) {
-      ToastQueue.show({ message: '未配对，无法退出游戏' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_unpaired_no_quit')) });
       return;
     }
     if (!computer.runningGameId || computer.runningGameId <= 0) {
-      ToastQueue.show({ message: '没有正在运行的游戏' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_no_game')) });
       return;
     }
     this.ui.showConfirmDialog({
-      title: '退出游戏',
-      message: '确定要退出当前运行的游戏吗？',
+      title: Str.get($r('app.string.main_quit_game')),
+      message: Str.get($r('app.string.main_quit_game_confirm')),
       confirmButton: {
-        text: '退出',
+        text: Str.get($r('app.string.main_quit')),
         color: AppColors.Error,
         onClick: async () => {
           try {
-            ToastQueue.show({ message: '正在退出游戏...' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_quitting_game')) });
             const context = UI.get().getHostContext() as common.UIAbilityContext;
             const nvHttp = NvHttp.fromComputer(computer, context);
             const success = await nvHttp.quitApp();
             if (success) {
-              ToastQueue.show({ message: '游戏已退出' });
+              ToastQueue.show({ message: Str.get($r('app.string.main_game_quit')) });
               await this.computerManager.pollComputer(computer.toComputerInfo());
               this.ui.syncViewModel();
             } else {
-              ToastQueue.show({ message: '退出游戏失败' });
+              ToastQueue.show({ message: Str.get($r('app.string.main_quit_game_failed')) });
             }
           } catch (error) {
-            ToastQueue.show({ message: `退出游戏失败: ${(error as Error).message}` });
+            ToastQueue.show({ message: Str.get($r('app.string.main_quit_game_failed_reason'), (error as Error).message) });
           }
         }
       }
@@ -286,33 +287,33 @@ export class PcListActions {
   /** 休眠 */
   sleepComputer(computer: ObservableComputer): void {
     if (!computer.isOnline) {
-      ToastQueue.show({ message: '电脑离线，无法休眠' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_offline_no_sleep')) });
       return;
     }
     if (!computer.isPaired) {
-      ToastQueue.show({ message: '未配对，无法发送休眠命令' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_unpaired_no_sleep')) });
       return;
     }
     this.ui.showConfirmDialog({
-      title: '休眠电脑',
-      message: `确定要让 "${computer.name}" 进入睡眠模式吗？`,
+      title: Str.get($r('app.string.main_sleep_pc')),
+      message: Str.get($r('app.string.main_sleep_confirm'), computer.name),
       confirmButton: {
-        text: '休眠',
+        text: Str.get($r('app.string.main_sleep')),
         onClick: async () => {
           try {
-            ToastQueue.show({ message: '正在发送休眠命令...' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_sleep_sending')) });
             const context = UI.get().getHostContext() as common.UIAbilityContext;
             const nvHttp = NvHttp.fromComputer(computer, context);
             const success = await nvHttp.pcSleep();
             if (success) {
-              ToastQueue.show({ message: '睡眠命令已发送' });
+              ToastQueue.show({ message: Str.get($r('app.string.main_sleep_sent')) });
               computer.state = ComputerState.OFFLINE;
               this.ui.syncViewModel();
             } else {
-              ToastQueue.show({ message: '发送睡眠命令失败' });
+              ToastQueue.show({ message: Str.get($r('app.string.main_sleep_failed')) });
             }
           } catch (error) {
-            ToastQueue.show({ message: `发送睡眠命令失败: ${(error as Error).message}` });
+            ToastQueue.show({ message: Str.get($r('app.string.main_sleep_failed_reason'), (error as Error).message) });
           }
         }
       }
@@ -348,20 +349,20 @@ export class PcListActions {
   /** 取消配对 */
   unpairComputer(computer: ObservableComputer): void {
     this.ui.showConfirmDialog({
-      title: '取消配对',
-      message: `确定要取消与 ${computer.name} 的配对吗？`,
+      title: Str.get($r('app.string.main_unpair')),
+      message: Str.get($r('app.string.main_unpair_confirm'), computer.name),
       confirmButton: {
-        text: '确定',
+        text: Str.get($r('app.string.main_ok')),
         color: AppColors.Error,
         onClick: async () => {
           try {
             await EasyTierDirectService.getInstance().disconnect(computer.uuid);
             await EasyTierEnrollmentStore.removeByHost(computer.uuid);
             await this.computerManager.unpairComputer(computer.uuid);
-            ToastQueue.show({ message: '已取消配对' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_unpaired')) });
             this.ui.syncViewModel();
           } catch (_e) {
-            ToastQueue.show({ message: '操作失败' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_operation_failed')) });
           }
         }
       }
@@ -371,20 +372,20 @@ export class PcListActions {
   /** 删除电脑 */
   deleteComputer(computer: ObservableComputer): void {
     this.ui.showConfirmDialog({
-      title: '删除电脑',
-      message: `确定要删除 ${computer.name} 吗？`,
+      title: Str.get($r('app.string.main_delete_pc')),
+      message: Str.get($r('app.string.main_delete_confirm'), computer.name),
       confirmButton: {
-        text: '删除',
+        text: Str.get($r('app.string.main_delete')),
         color: AppColors.Error,
         onClick: async () => {
           try {
             await EasyTierDirectService.getInstance().disconnect(computer.uuid);
             await EasyTierEnrollmentStore.removeByHost(computer.uuid);
             await this.computerManager.removeComputer(computer.uuid);
-            ToastQueue.show({ message: '已删除' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_deleted')) });
             this.ui.syncViewModel();
           } catch (_e) {
-            ToastQueue.show({ message: '删除失败' });
+            ToastQueue.show({ message: Str.get($r('app.string.main_delete_failed')) });
           }
         }
       }
@@ -432,7 +433,7 @@ export class PcListActions {
 
   /** 测试网络 */
   async testNetwork(computer: ObservableComputer): Promise<void> {
-    ToastQueue.show({ message: '正在检测网络…' });
+    ToastQueue.show({ message: Str.get($r('app.string.main_net_testing')) });
     const computerInfo = computer.toComputerInfo();
     const context = UI.get().getHostContext() as common.UIAbilityContext;
 
@@ -446,7 +447,7 @@ export class PcListActions {
     const addressSet = new Set<string>(addresses);
 
     if (addresses.length === 0) {
-      this.ui.showInfoDialog({ title: '网络测试', content: '没有可用的连接地址' });
+      this.ui.showInfoDialog({ title: Str.get($r('app.string.main_net_test')), content: Str.get($r('app.string.main_net_no_address')) });
       return;
     }
 
@@ -468,10 +469,10 @@ export class PcListActions {
           const info = await nvHttp.getServerInfo();
           const identity = classifyServerIdentity(computerInfo.uuid, info.uniqueId);
           if (identity === ServerIdentityDisposition.MISSING) {
-            throw new Error('服务器响应缺少主机 UUID');
+            throw new Error(Str.get($r('app.string.main_net_no_uuid')));
           }
           if (identity === ServerIdentityDisposition.MISMATCH) {
-            throw new Error(`主机身份不匹配 (${info.uniqueId})`);
+            throw new Error(Str.get($r('app.string.main_net_identity_mismatch'), info.uniqueId));
           }
           const elapsed = Date.now() - startMs;
           roundLatencies.push(elapsed);
@@ -533,18 +534,18 @@ export class PcListActions {
     }
 
     if (reachableResults.length > 0) {
-      lines.push('[OK] 基础网络可达');
+      lines.push(Str.get($r('app.string.main_net_basic_ok')));
       if (computer.isPaired) {
         if (connectionAddressUntested) {
-          const addressKind = currentPreferred ? '锁定地址' : '当前连接地址';
-          lines.push(`[!] ${addressKind}为本机回环地址，未执行诊断`);
+          const addressKind = currentPreferred ? Str.get($r('app.string.main_net_pinned_address')) : Str.get($r('app.string.main_net_current_address'));
+          lines.push(Str.get($r('app.string.main_net_loopback'), addressKind));
         } else if (connectionAddressUnavailable) {
-          const addressKind = currentPreferred ? '锁定地址' : '当前连接地址';
-          lines.push(`[!] ${addressKind}不可达，备用地址仅用于网络诊断`);
+          const addressKind = currentPreferred ? Str.get($r('app.string.main_net_pinned_address')) : Str.get($r('app.string.main_net_current_address'));
+          lines.push(Str.get($r('app.string.main_net_backup_only'), addressKind));
         } else if (appListReachable) {
-          lines.push('[OK] 应用列表认证可用');
+          lines.push(Str.get($r('app.string.main_net_apps_ok')));
         } else {
-          lines.push('[!] 主机可达，但应用列表认证不可用');
+          lines.push(Str.get($r('app.string.main_net_apps_failed')));
           if (appListError) {
             const shortAppError = appListError.length > 80 ? appListError.substring(0, 80) + '…' : appListError;
             lines.push(`    ${shortAppError}`);
@@ -556,7 +557,7 @@ export class PcListActions {
       // 地址延迟
       for (const r of reachableResults) {
         const label = this.getAddressLabel(r.address, computerInfo);
-        const quality = r.latencyMs < 10 ? '极佳' : r.latencyMs < 30 ? '良好' : r.latencyMs < 80 ? '一般' : '较高';
+        const quality = r.latencyMs < 10 ? Str.get($r('app.string.main_net_excellent')) : r.latencyMs < 30 ? Str.get($r('app.string.main_net_good')) : r.latencyMs < 80 ? Str.get($r('app.string.main_net_fair')) : Str.get($r('app.string.main_net_high'));
         const pin = r.address === computerInfo.preferredAddress ? ' 📌' : '';
         lines.push(`${label}: ${r.latencyMs}ms (${quality})${pin}`);
       }
@@ -564,27 +565,27 @@ export class PcListActions {
       // 服务器信息
       if (serverInfo) {
         lines.push('');
-        lines.push(`主机名: ${serverInfo.hostname}`);
+        lines.push(Str.get($r('app.string.main_net_hostname'), serverInfo.hostname));
         if (serverInfo.gpuType) lines.push(`GPU: ${serverInfo.gpuType}`);
-        let pairText = '未配对';
+        let pairText = Str.get($r('app.string.main_not_paired'));
         if (computer.isPaired) {
           if (appListReachable) {
-            pairText = '已配对（已验证）';
+            pairText = Str.get($r('app.string.main_net_paired_verified'));
           } else if (connectionAddressUntested) {
-            pairText = '本地已配对（连接地址未测试）';
+            pairText = Str.get($r('app.string.main_net_paired_untested'));
           } else if (connectionAddressUnavailable) {
             pairText = currentPreferred
-              ? '本地已配对（锁定地址不可达）'
-              : '本地已配对（当前连接地址不可达）';
+              ? Str.get($r('app.string.main_net_paired_pinned_down'))
+              : Str.get($r('app.string.main_net_paired_current_down'));
           } else {
-            pairText = '本地已配对（认证未通过）';
+            pairText = Str.get($r('app.string.main_net_paired_auth_failed'));
           }
         }
-        lines.push(`配对: ${pairText}`);
-        if (serverInfo.currentGame > 0) lines.push(`运行中游戏 ID: ${serverInfo.currentGame}`);
+        lines.push(Str.get($r('app.string.main_net_pairing'), pairText));
+        if (serverInfo.currentGame > 0) lines.push(Str.get($r('app.string.main_net_game_id'), serverInfo.currentGame));
       }
     } else {
-      lines.push('所有地址均无法连接');
+      lines.push(Str.get($r('app.string.main_net_all_down')));
     }
 
     // 不可达地址
@@ -592,36 +593,36 @@ export class PcListActions {
       lines.push('');
       for (const r of unreachableResults) {
         const label = this.getAddressLabel(r.address, computerInfo);
-        const shortErr = r.error.length > 60 ? r.error.substring(0, 60) + '…' : r.error;
-        lines.push(`[X] ${label}: ${shortErr || '超时'}`);
+        const shortErr = r.error.length > 120 ? r.error.substring(0, 120) + '…' : r.error;
+        lines.push('[X] ' + label + ': ' + (shortErr || Str.get($r('app.string.main_timeout'))));
       }
     }
 
     // 当前锁定的地址
     if (currentPreferred) {
       lines.push('');
-      lines.push(`📌 已锁定: ${currentPreferred}`);
+      lines.push(Str.get($r('app.string.main_net_pinned'), currentPreferred));
     }
 
     // USB 共享网络链路：在线时说明当前走的是有线网段
     const usbLink = this.computerManager.getUsbTetherMonitor().getLinkState();
     if (usbLink.online) {
       lines.push('');
-      lines.push(`USB 共享网络: 在线 (${usbLink.subnet})`);
+      lines.push(Str.get($r('app.string.main_net_usb_online'), usbLink.subnet));
     }
 
     // 显示结果后提供锁定/解锁操作
     if (reachableResults.length > 0) {
       this.ui.showInfoDialog({
-        title: '网络测试 — ' + computer.name,
+        title: Str.get($r('app.string.main_net_test_title'), computer.name),
         content: lines.join('\n'),
-        closeButtonText: '关闭',
+        closeButtonText: Str.get($r('app.string.main_close')),
         onClose: () => {
           this.showAddressPinMenu(computer, reachableResults, currentPreferred);
         }
       });
     } else {
-      this.ui.showInfoDialog({ title: '网络测试 — ' + computer.name, content: lines.join('\n') });
+      this.ui.showInfoDialog({ title: Str.get($r('app.string.main_net_test_title'), computer.name), content: lines.join('\n') });
     }
   }
 
@@ -644,7 +645,7 @@ export class PcListActions {
 
     // 如果已锁定，提供解锁选项
     if (currentPreferred) {
-      dialogButtons.push({ text: '解除锁定', color: '#E57373' });
+      dialogButtons.push({ text: Str.get($r('app.string.main_unpin')), color: '#E57373' });
       actions.push('unlock');
     }
 
@@ -660,8 +661,8 @@ export class PcListActions {
     if (dialogButtons.length === 0) return;
 
     UI.get().getPromptAction().showDialog({
-      title: '锁定优先连接地址',
-      message: currentPreferred ? `当前锁定: ${currentPreferred}` : '选择要锁定的地址',
+      title: Str.get($r('app.string.main_pin_address_title')),
+      message: currentPreferred ? Str.get($r('app.string.main_pin_address_current'), currentPreferred) : Str.get($r('app.string.main_pin_address_choose')),
       buttons: dialogButtons
     }).then(async (result) => {
       const action = actions[result.index];
@@ -671,12 +672,12 @@ export class PcListActions {
         await this.computerManager.updateComputer(computer.uuid, { preferredAddress: nextAddress });
       } catch (err) {
         const message = (err as Error).message || String(err);
-        ToastQueue.show({ message: `保存地址锁定失败: ${message}` });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pin_address_failed'), message) });
         return;
       }
       computer.preferredAddress = nextAddress;
       this.ui.syncViewModel();
-      ToastQueue.show({ message: nextAddress ? `已锁定: ${nextAddress}` : '已解除地址锁定' });
+      ToastQueue.show({ message: nextAddress ? Str.get($r('app.string.main_pinned_toast'), nextAddress) : Str.get($r('app.string.main_unpinned_toast')) });
     }).catch(() => {
       // 用户取消
     });
@@ -690,42 +691,43 @@ export class PcListActions {
     if (address === computerInfo.usbAddress || usbTetherMonitor.isUsbTransport(address)) {
       return `USB (${address})`;
     }
-    if (address === computerInfo.manualAddress) return `手动 (${address})`;
-    if (address === computerInfo.localAddress) return `局域网 (${address})`;
-    if (address === computerInfo.remoteAddress) return `远程 (${address})`;
+    if (address === computerInfo.manualAddress) return Str.get($r('app.string.main_addr_manual'), address);
+    if (address === computerInfo.localAddress) return Str.get($r('app.string.main_addr_lan'), address);
+    if (address === computerInfo.remoteAddress) return Str.get($r('app.string.main_addr_remote'), address);
     if (address === computerInfo.ipv6Address) return `IPv6 (${address})`;
     return address;
   }
 
   /** 显示电脑详情 */
   showComputerDetails(computer: ObservableComputer): void {
-    const stateText = computer.isOnline ? '在线' : '离线';
-    const pairText = computer.isPaired ? '已配对' : '未配对';
-    const gamingText = computer.isGaming ? `正在运行游戏 (ID: ${computer.runningGameId})` : '空闲';
+    const stateText = computer.isOnline ? Str.get($r('app.string.main_online')) : Str.get($r('app.string.main_offline'));
+    const pairText = computer.isPaired ? Str.get($r('app.string.main_paired')) : Str.get($r('app.string.main_not_paired'));
+    const gamingText = computer.isGaming ? Str.get($r('app.string.main_in_game_id'), computer.runningGameId) : Str.get($r('app.string.main_idle'));
 
     const addressLines: string[] = [];
     const info = computer.toComputerInfo();
     const notLoopback = (a: string | undefined) => a && !isLoopbackIPv4(a);
-    if (notLoopback(info.manualAddress)) { addressLines.push(`手动地址: ${info.manualAddress}`); }
-    if (notLoopback(info.localAddress)) { addressLines.push(`本地地址: ${info.localAddress}`); }
-    if (info.usbAddress) { addressLines.push(`USB 地址: ${info.usbAddress}`); }
-    if (notLoopback(info.remoteAddress)) { addressLines.push(`远程地址: ${info.remoteAddress}`); }
+    if (notLoopback(info.manualAddress)) { addressLines.push(Str.get($r('app.string.main_detail_manual_addr'), info.manualAddress)); }
+    if (notLoopback(info.localAddress)) { addressLines.push(Str.get($r('app.string.main_detail_local_addr'), info.localAddress)); }
+    if (info.usbAddress) { addressLines.push(Str.get($r('app.string.main_detail_usb_addr'), info.usbAddress)); }
+    if (notLoopback(info.remoteAddress)) { addressLines.push(Str.get($r('app.string.main_detail_remote_addr'), info.remoteAddress)); }
     if (notLoopback(info.address) && info.address !== info.localAddress && info.address !== info.remoteAddress && info.address !== info.manualAddress) {
-      addressLines.push(`当前地址: ${info.address}`);
+      addressLines.push(Str.get($r('app.string.main_detail_current_addr'), info.address));
     }
-    if (addressLines.length === 0) { addressLines.push(`地址: 未知`); }
+    if (addressLines.length === 0) { addressLines.push(Str.get($r('app.string.main_detail_addr_unknown'))); }
 
+    const macText = computer.macAddress || Str.get($r('app.string.main_unknown'));
     const details = [
-      `名称: ${computer.name}`,
-      `状态: ${stateText}`,
-      `配对: ${pairText}`,
-      `游戏: ${gamingText}`,
+      Str.get($r('app.string.main_detail_name'), computer.name),
+      Str.get($r('app.string.main_detail_state'), stateText),
+      Str.get($r('app.string.main_net_pairing'), pairText),
+      Str.get($r('app.string.main_detail_game'), gamingText),
       ``,
       `UUID: ${computer.uuid}`,
       ...addressLines,
-      `MAC 地址: ${computer.macAddress || '未知'}`,
-      `HTTPS 端口: ${info.httpsPort || NvHttp.DEFAULT_HTTPS_PORT}`,
-      `HTTP 端口: ${info.httpPort || NvHttp.DEFAULT_HTTP_PORT}`,
+      Str.get($r('app.string.main_detail_mac'), macText),
+      Str.get($r('app.string.main_detail_https_port'), info.httpsPort || NvHttp.DEFAULT_HTTPS_PORT),
+      Str.get($r('app.string.main_detail_http_port'), info.httpPort || NvHttp.DEFAULT_HTTP_PORT),
     ].join('\n');
 
     this.ui.showInfoDialog({ title: computer.name, content: details });

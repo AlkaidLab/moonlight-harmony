@@ -57,6 +57,23 @@ function stripTypes(source) {
   throw new Error('Use Node 22.13+ or set TYPESCRIPT_PATH to a TypeScript compiler.');
 }
 
+/** 文案取中文资源，与 common/Str.ets 的取值方式一致，便于测试断言界面文字 */
+let localizedStrings;
+const Str = {
+  get(name, ...args) {
+    if (!localizedStrings) {
+      const dir = path.resolve(__dirname, '../../entry/src/main/resources/zh_CN/element');
+      localizedStrings = new Map(fs.readdirSync(dir).flatMap(file =>
+        JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')).string ?? [])
+        .map(item => [item.name, item.value]));
+    }
+    const text = localizedStrings.get(name);
+    if (text === undefined) throw new Error(`load-arkts: unknown string ${name}`);
+    if (args.length === 0) return text;
+    return text.replace(/%%|%(\d)\$s/g, (match, index) => index ? String(args[index - 1] ?? '') : '%');
+  }
+};
+
 function loadArkTsModule(relativePath, bindings, exportNames) {
   const filename = path.resolve(__dirname, '../..', relativePath);
   const source = enumsToObjects(fs.readFileSync(filename, 'utf8')
@@ -66,6 +83,7 @@ function loadArkTsModule(relativePath, bindings, exportNames) {
     .replace(/^\s*@Observed\s*$/gm, '')
     .replace(/^export\s+(?=(?:class|interface|const|function|type|enum)\s)/gm, ''));
   const context = vm.createContext({
+    Str, $r: name => name.replace('app.string.', ''),
     Error, console, setTimeout, clearTimeout, setInterval, clearInterval,
     ...bindings
   });
@@ -74,4 +92,4 @@ function loadArkTsModule(relativePath, bindings, exportNames) {
   return context.__arktsExports;
 }
 
-module.exports = { loadArkTsModule };
+module.exports = { loadArkTsModule, Str };

@@ -1,0 +1,1192 @@
+{
+  "string": [
+    {
+      "name": "main_wallpaper_info_title",
+      "value": "背景壁纸功能说明"
+    },
+    {
+      "name": "main_wallpaper_turn_off",
+      "value": "关闭壁纸"
+    },
+    {
+      "name": "main_wallpaper_accept",
+      "value": "知悉并继续"
+    },
+    {
+      "name": "main_restore_title",
+      "value": "恢复设置"
+    },
+    {
+      "name": "main_restore_msg",
+      "value": "检测到首次使用，是否从备份文件恢复设置？"
+    },
+    {
+      "name": "main_restore_choose",
+      "value": "选择备份文件"
+    },
+    {
+      "name": "main_skip",
+      "value": "跳过"
+    },
+    {
+      "name": "main_loading",
+      "value": "正在加载..."
+    },
+    {
+      "name": "main_get_started",
+      "value": "开始连接"
+    },
+    {
+      "name": "main_get_started_desc",
+      "value": "自动发现局域网内运行 Foundation Sunshine 的电脑"
+    },
+    {
+      "name": "main_get_started_manual",
+      "value": "或手动输入 IP 地址添加"
+    },
+    {
+      "name": "main_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "main_add_manually",
+      "value": "手动添加"
+    },
+    {
+      "name": "main_wallpaper_refreshing",
+      "value": "正在刷新壁纸..."
+    },
+    {
+      "name": "main_wallpaper_refreshed",
+      "value": "壁纸已刷新"
+    },
+    {
+      "name": "main_refresh_failed",
+      "value": "刷新失败"
+    },
+    {
+      "name": "main_wallpaper_refresh_failed",
+      "value": "刷新壁纸失败"
+    },
+    {
+      "name": "main_save_permission_failed",
+      "value": "保存授权失败"
+    },
+    {
+      "name": "main_scan_unsupported_hint",
+      "value": "%1$s，请使用刷新或手动添加"
+    },
+    {
+      "name": "main_scan_canceled",
+      "value": "扫码取消或失败"
+    },
+    {
+      "name": "main_scan_unknown",
+      "value": "无法识别的二维码内容"
+    },
+    {
+      "name": "main_import_keys_title",
+      "value": "导入配置: %1$s"
+    },
+    {
+      "name": "main_import_keys_count",
+      "value": "包含 %1$s 个按键"
+    },
+    {
+      "name": "main_import_replace",
+      "value": "替换导入"
+    },
+    {
+      "name": "main_import_merge",
+      "value": "合并导入"
+    },
+    {
+      "name": "main_import_replaced",
+      "value": "已导入 \"%1$s\" (%2$s 个按键)"
+    },
+    {
+      "name": "main_import_merged",
+      "value": "已合并 %1$s 个按键"
+    },
+    {
+      "name": "main_scan_incomplete",
+      "value": "二维码缺少必要信息"
+    },
+    {
+      "name": "main_connecting_to",
+      "value": "正在连接 %1$s..."
+    },
+    {
+      "name": "main_already_paired",
+      "value": "%1$s 已配对"
+    },
+    {
+      "name": "main_pairing_with",
+      "value": "正在与 %1$s 配对..."
+    },
+    {
+      "name": "main_paired_with",
+      "value": "已成功配对 %1$s！"
+    },
+    {
+      "name": "main_scan_expired",
+      "value": "二维码已过期，请在 Sunshine 重新生成"
+    },
+    {
+      "name": "main_pair_busy",
+      "value": "另一个设备正在配对中"
+    },
+    {
+      "name": "main_pair_failed",
+      "value": "配对失败: %1$s"
+    },
+    {
+      "name": "main_connect_failed_reason",
+      "value": "连接失败: %1$s"
+    },
+    {
+      "name": "main_refresh_done",
+      "value": "刷新完成"
+    },
+    {
+      "name": "main_refresh_done_usb",
+      "value": "刷新完成，USB 链路上发现 %1$s 台已添加的主机"
+    },
+    {
+      "name": "main_refresh_done_usb_none",
+      "value": "刷新完成。USB 共享网络已开启，但未发现已添加的主机，请确认电脑已连接并运行 Sunshine"
+    },
+    {
+      "name": "main_quote_1",
+      "value": "正在初始化颠佬协议..."
+    },
+    {
+      "name": "main_quote_2",
+      "value": "连接上了就是颠佬 ⚡"
+    },
+    {
+      "name": "main_quote_3",
+      "value": "一键串流，原神启动！"
+    },
+    {
+      "name": "main_quote_4",
+      "value": "今日份の串流开始了"
+    },
+    {
+      "name": "main_quote_5",
+      "value": "显卡在燃烧，颠佬在微笑"
+    },
+    {
+      "name": "main_quote_6",
+      "value": "延迟 < 10ms = 颠佬认证 ✓"
+    },
+    {
+      "name": "main_quote_7",
+      "value": "串流の呼吸・壱ノ型"
+    },
+    {
+      "name": "main_add_host",
+      "value": "添加主机"
+    },
+    {
+      "name": "main_host_address",
+      "value": "主机地址"
+    },
+    {
+      "name": "main_host_address_placeholder",
+      "value": "192.168.1.100 或 hostname"
+    },
+    {
+      "name": "main_host_address_help",
+      "value": "支持 IPv4、IPv6 和自定义端口（如 :47989）"
+    },
+    {
+      "name": "main_added",
+      "value": "已添加"
+    },
+    {
+      "name": "main_connecting",
+      "value": "连接中..."
+    },
+    {
+      "name": "main_connect_tips",
+      "value": "连接提示"
+    },
+    {
+      "name": "main_tip_same_network",
+      "value": "同一网络"
+    },
+    {
+      "name": "main_tip_firewall",
+      "value": "开放防火墙"
+    },
+    {
+      "name": "main_tip_port",
+      "value": "自定义端口"
+    },
+    {
+      "name": "main_host_added",
+      "value": "主机添加成功"
+    },
+    {
+      "name": "main_host_unreachable_check",
+      "value": "无法连接到主机，请检查地址是否正确"
+    },
+    {
+      "name": "main_connect_failed_retry",
+      "value": "连接失败，请重试"
+    },
+    {
+      "name": "main_pc_not_found",
+      "value": "找不到电脑"
+    },
+    {
+      "name": "main_pair_again",
+      "value": "设备未配对，请重新配对"
+    },
+    {
+      "name": "main_unknown_error",
+      "value": "未知错误"
+    },
+    {
+      "name": "main_apps_timeout",
+      "value": "连接超时，主机可能已离线或网络不可达"
+    },
+    {
+      "name": "main_apps_refused",
+      "value": "连接被拒绝，主机可能未运行串流服务"
+    },
+    {
+      "name": "main_apps_unpaired_back",
+      "value": "配对已失效，请返回重新配对"
+    },
+    {
+      "name": "main_apps_dns",
+      "value": "无法解析主机地址，请检查网络连接"
+    },
+    {
+      "name": "main_load_failed",
+      "value": "加载失败: %1$s"
+    },
+    {
+      "name": "main_apps_unpaired",
+      "value": "配对已失效，请重新配对"
+    },
+    {
+      "name": "main_apps",
+      "value": "应用列表"
+    },
+    {
+      "name": "main_apps_count",
+      "value": "%1$s 个应用"
+    },
+    {
+      "name": "main_apps_search",
+      "value": "搜索游戏..."
+    },
+    {
+      "name": "main_foundation_features",
+      "value": "Foundation Sunshine 专属功能"
+    },
+    {
+      "name": "main_stream_display",
+      "value": "串流屏幕"
+    },
+    {
+      "name": "main_default",
+      "value": "默认"
+    },
+    {
+      "name": "main_virtual_display",
+      "value": "虚拟显示器"
+    },
+    {
+      "name": "main_apps_loading",
+      "value": "正在加载应用列表..."
+    },
+    {
+      "name": "main_please_wait",
+      "value": "请稍候"
+    },
+    {
+      "name": "main_apps_no_match",
+      "value": "没有找到匹配的应用"
+    },
+    {
+      "name": "main_apps_none",
+      "value": "没有可用的应用"
+    },
+    {
+      "name": "main_retry_in",
+      "value": "%1$ss 后自动重试..."
+    },
+    {
+      "name": "main_retry",
+      "value": "重试"
+    },
+    {
+      "name": "main_back",
+      "value": "返回"
+    },
+    {
+      "name": "main_confirm",
+      "value": "确认"
+    },
+    {
+      "name": "main_quit_and_start_msg",
+      "value": "%1$s 正在运行。\n启动 %2$s 将会退出当前应用。"
+    },
+    {
+      "name": "main_continue",
+      "value": "继续"
+    },
+    {
+      "name": "main_resume",
+      "value": "恢复"
+    },
+    {
+      "name": "main_resume_desc",
+      "value": "继续当前游戏"
+    },
+    {
+      "name": "main_quit",
+      "value": "退出"
+    },
+    {
+      "name": "main_quit_desc",
+      "value": "关闭当前运行的应用"
+    },
+    {
+      "name": "main_quit_and_start",
+      "value": "退出并启动"
+    },
+    {
+      "name": "main_quit_and_start_desc",
+      "value": "退出 %1$s 并启动此应用"
+    },
+    {
+      "name": "main_start",
+      "value": "启动"
+    },
+    {
+      "name": "main_start_desc",
+      "value": "开始串流"
+    },
+    {
+      "name": "main_details",
+      "value": "查看详情"
+    },
+    {
+      "name": "main_details_app_desc",
+      "value": "显示应用信息"
+    },
+    {
+      "name": "main_running_now",
+      "value": "正在运行"
+    },
+    {
+      "name": "main_hdr_supported",
+      "value": "支持 HDR"
+    },
+    {
+      "name": "main_starting_new_app",
+      "value": "正在启动新应用..."
+    },
+    {
+      "name": "main_quit_failed",
+      "value": "退出失败"
+    },
+    {
+      "name": "main_yes",
+      "value": "是"
+    },
+    {
+      "name": "main_no",
+      "value": "否"
+    },
+    {
+      "name": "main_running_badge",
+      "value": "运行中"
+    },
+    {
+      "name": "main_not_running",
+      "value": "未运行"
+    },
+    {
+      "name": "main_app_name",
+      "value": "应用名称: %1$s"
+    },
+    {
+      "name": "main_app_id",
+      "value": "应用 ID: %1$s"
+    },
+    {
+      "name": "main_app_hdr",
+      "value": "HDR 支持: %1$s"
+    },
+    {
+      "name": "main_app_state",
+      "value": "运行状态: %1$s"
+    },
+    {
+      "name": "main_server_commands",
+      "value": "服务端指令:"
+    },
+    {
+      "name": "main_app_details",
+      "value": "应用详情"
+    },
+    {
+      "name": "main_ok",
+      "value": "确定"
+    },
+    {
+      "name": "main_app_quit",
+      "value": "应用已退出"
+    },
+    {
+      "name": "main_privacy_1_title",
+      "value": "1. 数据收集与存储"
+    },
+    {
+      "name": "main_privacy_1",
+      "value": "本应用不会主动收集、存储或传输任何用户的个人身份信息。所有配置数据（如服务器地址、偏好设置、配对密钥）仅存储在您的设备本地。"
+    },
+    {
+      "name": "main_privacy_2_title",
+      "value": "2. 设备信息"
+    },
+    {
+      "name": "main_privacy_2",
+      "value": "本应用会读取设备型号名称（如 \"HUAWEI Mate 60 Pro\"）用于串流协议握手时标识客户端。此信息仅在局域网内与您的电脑通信时使用，不会上传至任何互联网服务器。\n本应用会在设备本地生成并保存一个随机标识符用于配对协议，该标识符不与任何个人身份信息关联。"
+    },
+    {
+      "name": "main_privacy_3_title",
+      "value": "3. 网络通信"
+    },
+    {
+      "name": "main_privacy_3",
+      "value": "• 应用仅在您的本地网络内与电脑建立连接，传输游戏音视频流和输入指令\n• 使用 mDNS 协议在局域网内自动发现运行 GameStream/Sunshine 的电脑\n• 仅当您主动使用开发者模式的 GitHub Star 验证时，应用会连接 GitHub OAuth 与 GitHub API"
+    },
+    {
+      "name": "main_privacy_4_title",
+      "value": "4. 权限使用"
+    },
+    {
+      "name": "main_privacy_4",
+      "value": "• 网络权限：与电脑建立连接，传输游戏流\n• 网络信息：检测网络连接状态，优化串流质量\n• 麦克风：语音聊天功能（可选，使用时单独请求授权）\n• 振动：手柄震动反馈\n• 加速度/陀螺仪传感器：体感控制（可选）\n• 后台运行：保持串流连接在后台不中断"
+    },
+    {
+      "name": "main_privacy_5_title",
+      "value": "5. 第三方服务"
+    },
+    {
+      "name": "main_privacy_5",
+      "value": "本应用不集成任何第三方分析、广告或数据追踪服务。GitHub OAuth Device Flow 和 GitHub API 仅用于可选的开发者模式 Star 验证。"
+    },
+    {
+      "name": "main_privacy_6_title",
+      "value": "6. 开源合规"
+    },
+    {
+      "name": "main_privacy_6",
+      "value": "本应用基于 Moonlight 项目开发，遵循 GPLv3 开源协议。源代码可在 GitHub 获取。"
+    },
+    {
+      "name": "main_privacy_title",
+      "value": "用户协议与隐私政策"
+    },
+    {
+      "name": "main_privacy_subtitle",
+      "value": "请仔细阅读以下内容"
+    },
+    {
+      "name": "main_privacy_welcome",
+      "value": "欢迎使用「%1$s」！请在使用前仔细阅读我们的隐私政策。"
+    },
+    {
+      "name": "main_privacy_full",
+      "value": "完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md"
+    },
+    {
+      "name": "main_privacy_agree",
+      "value": "同意并继续"
+    },
+    {
+      "name": "main_privacy_disagree",
+      "value": "不同意"
+    },
+    {
+      "name": "main_webui_no_host_info",
+      "value": "缺少主机信息"
+    },
+    {
+      "name": "main_webui_host_missing",
+      "value": "找不到这台主机"
+    },
+    {
+      "name": "main_webui_no_address",
+      "value": "没有可用的主机地址"
+    },
+    {
+      "name": "main_webui_load_failed",
+      "value": "WebUI 加载失败"
+    },
+    {
+      "name": "main_webui_copied",
+      "value": "WebUI 地址已复制"
+    },
+    {
+      "name": "main_copy_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "main_webui_browser_failed",
+      "value": "无法打开外部浏览器"
+    },
+    {
+      "name": "main_webui_login_failed",
+      "value": "WebUI 登录失败"
+    },
+    {
+      "name": "main_webui_needs_login",
+      "value": "需要 Sunshine WebUI 用户名和密码"
+    },
+    {
+      "name": "main_webui_opening",
+      "value": "正在打开 WebUI..."
+    },
+    {
+      "name": "main_webui_open_external",
+      "value": "外部打开"
+    },
+    {
+      "name": "main_webui_open_failed",
+      "value": "无法打开 WebUI"
+    },
+    {
+      "name": "main_webui_login_title",
+      "value": "登录 Sunshine WebUI"
+    },
+    {
+      "name": "main_username",
+      "value": "用户名"
+    },
+    {
+      "name": "main_password",
+      "value": "密码"
+    },
+    {
+      "name": "main_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "main_sign_in",
+      "value": "登录"
+    },
+    {
+      "name": "main_pin_title",
+      "value": "配对 PIN 码"
+    },
+    {
+      "name": "main_pin_msg",
+      "value": "请在 %1$s 上输入以下 PIN 码："
+    },
+    {
+      "name": "main_pin_waiting",
+      "value": "正在等待配对完成..."
+    },
+    {
+      "name": "main_about_desc",
+      "value": "基于 Moonlight 开源项目独立开发的第三方客户端"
+    },
+    {
+      "name": "main_about_support",
+      "value": "支持 NVIDIA GeForce Experience 和 Sunshine"
+    },
+    {
+      "name": "main_copy_qq",
+      "value": "复制QQ群号"
+    },
+    {
+      "name": "main_close",
+      "value": "关闭"
+    },
+    {
+      "name": "main_version",
+      "value": "版本 %1$s (Build %2$s)"
+    },
+    {
+      "name": "main_version_unknown",
+      "value": "版本未知"
+    },
+    {
+      "name": "main_open_link_failed",
+      "value": "无法打开链接"
+    },
+    {
+      "name": "main_qq_copied",
+      "value": "群号 %1$s 已复制，请在 QQ 中搜索加入"
+    },
+    {
+      "name": "main_qq_copy_failed",
+      "value": "复制失败，请手动记录群号 %1$s"
+    },
+    {
+      "name": "main_got_it",
+      "value": "知道了"
+    },
+    {
+      "name": "main_online_count",
+      "value": "%1$s 在线"
+    },
+    {
+      "name": "main_device_count",
+      "value": "%1$s 台设备"
+    },
+    {
+      "name": "main_save_failed",
+      "value": "保存失败: %1$s"
+    },
+    {
+      "name": "main_image_save_title",
+      "value": "保存背景图"
+    },
+    {
+      "name": "main_image_save_confirm",
+      "value": "是否将当前背景图保存到相册？"
+    },
+    {
+      "name": "main_wol",
+      "value": "发送唤醒包 (WOL)"
+    },
+    {
+      "name": "main_wol_desc",
+      "value": "尝试通过网络唤醒电脑"
+    },
+    {
+      "name": "main_pair",
+      "value": "配对"
+    },
+    {
+      "name": "main_pair_desc",
+      "value": "与电脑建立安全连接"
+    },
+    {
+      "name": "main_resume_game",
+      "value": "恢复游戏"
+    },
+    {
+      "name": "main_resume_game_desc",
+      "value": "继续之前的游戏会话"
+    },
+    {
+      "name": "main_quit_game",
+      "value": "退出游戏"
+    },
+    {
+      "name": "main_quit_game_desc",
+      "value": "结束当前运行的游戏"
+    },
+    {
+      "name": "main_apps_desc",
+      "value": "查看可串流的应用"
+    },
+    {
+      "name": "main_webui_desc",
+      "value": "打开 Sunshine 主机管理页面"
+    },
+    {
+      "name": "main_unpair",
+      "value": "取消配对"
+    },
+    {
+      "name": "main_unpair_desc",
+      "value": "断开与电脑的配对"
+    },
+    {
+      "name": "main_sleep_pc",
+      "value": "休眠电脑"
+    },
+    {
+      "name": "main_sleep_pc_desc",
+      "value": "让电脑进入休眠状态"
+    },
+    {
+      "name": "main_net_test",
+      "value": "网络测试"
+    },
+    {
+      "name": "main_net_test_desc",
+      "value": "测试与电脑的网络连接"
+    },
+    {
+      "name": "main_details_pc_desc",
+      "value": "显示电脑的详细信息"
+    },
+    {
+      "name": "main_delete_pc",
+      "value": "删除电脑"
+    },
+    {
+      "name": "main_delete_pc_desc",
+      "value": "从列表中移除此电脑"
+    },
+    {
+      "name": "main_offline",
+      "value": "离线"
+    },
+    {
+      "name": "main_not_paired",
+      "value": "未配对"
+    },
+    {
+      "name": "main_in_game",
+      "value": "正在运行游戏"
+    },
+    {
+      "name": "main_online",
+      "value": "在线"
+    },
+    {
+      "name": "main_refresh_failed_reason",
+      "value": "刷新失败: %1$s"
+    },
+    {
+      "name": "main_host_unreachable",
+      "value": "无法连接到主机"
+    },
+    {
+      "name": "main_not_ready",
+      "value": "设备未就绪"
+    },
+    {
+      "name": "main_preparing",
+      "value": "正在准备串流..."
+    },
+    {
+      "name": "main_device_not_paired",
+      "value": "设备未配对"
+    },
+    {
+      "name": "main_start_failed",
+      "value": "启动失败: %1$s"
+    },
+    {
+      "name": "main_offline_no_pair",
+      "value": "电脑离线，无法配对"
+    },
+    {
+      "name": "main_pair_ok",
+      "value": "配对成功！"
+    },
+    {
+      "name": "main_pin_wrong",
+      "value": "PIN 码错误，请重试"
+    },
+    {
+      "name": "main_wol_no_mac",
+      "value": "缺少有效的 MAC 地址。请先在电脑在线时配对，以获取 MAC 地址。"
+    },
+    {
+      "name": "main_wol_sent",
+      "value": "唤醒包已发送"
+    },
+    {
+      "name": "main_send_failed",
+      "value": "发送失败: %1$s"
+    },
+    {
+      "name": "main_offline_no_quit",
+      "value": "电脑离线，无法退出游戏"
+    },
+    {
+      "name": "main_unpaired_no_quit",
+      "value": "未配对，无法退出游戏"
+    },
+    {
+      "name": "main_no_game",
+      "value": "没有正在运行的游戏"
+    },
+    {
+      "name": "main_quit_game_confirm",
+      "value": "确定要退出当前运行的游戏吗？"
+    },
+    {
+      "name": "main_quitting_game",
+      "value": "正在退出游戏..."
+    },
+    {
+      "name": "main_game_quit",
+      "value": "游戏已退出"
+    },
+    {
+      "name": "main_quit_game_failed",
+      "value": "退出游戏失败"
+    },
+    {
+      "name": "main_quit_game_failed_reason",
+      "value": "退出游戏失败: %1$s"
+    },
+    {
+      "name": "main_offline_no_sleep",
+      "value": "电脑离线，无法休眠"
+    },
+    {
+      "name": "main_unpaired_no_sleep",
+      "value": "未配对，无法发送休眠命令"
+    },
+    {
+      "name": "main_sleep_confirm",
+      "value": "确定要让 \"%1$s\" 进入睡眠模式吗？"
+    },
+    {
+      "name": "main_sleep",
+      "value": "休眠"
+    },
+    {
+      "name": "main_sleep_sending",
+      "value": "正在发送休眠命令..."
+    },
+    {
+      "name": "main_sleep_sent",
+      "value": "睡眠命令已发送"
+    },
+    {
+      "name": "main_sleep_failed",
+      "value": "发送睡眠命令失败"
+    },
+    {
+      "name": "main_sleep_failed_reason",
+      "value": "发送睡眠命令失败: %1$s"
+    },
+    {
+      "name": "main_unpair_confirm",
+      "value": "确定要取消与 %1$s 的配对吗？"
+    },
+    {
+      "name": "main_unpaired",
+      "value": "已取消配对"
+    },
+    {
+      "name": "main_operation_failed",
+      "value": "操作失败"
+    },
+    {
+      "name": "main_delete_confirm",
+      "value": "确定要删除 %1$s 吗？"
+    },
+    {
+      "name": "main_delete",
+      "value": "删除"
+    },
+    {
+      "name": "main_deleted",
+      "value": "已删除"
+    },
+    {
+      "name": "main_delete_failed",
+      "value": "删除失败"
+    },
+    {
+      "name": "main_net_testing",
+      "value": "正在检测网络…"
+    },
+    {
+      "name": "main_net_no_address",
+      "value": "没有可用的连接地址"
+    },
+    {
+      "name": "main_net_no_uuid",
+      "value": "服务器响应缺少主机 UUID"
+    },
+    {
+      "name": "main_net_identity_mismatch",
+      "value": "主机身份不匹配 (%1$s)"
+    },
+    {
+      "name": "main_net_basic_ok",
+      "value": "[OK] 基础网络可达"
+    },
+    {
+      "name": "main_net_pinned_address",
+      "value": "锁定地址"
+    },
+    {
+      "name": "main_net_current_address",
+      "value": "当前连接地址"
+    },
+    {
+      "name": "main_net_loopback",
+      "value": "[!] %1$s为本机回环地址，未执行诊断"
+    },
+    {
+      "name": "main_net_backup_only",
+      "value": "[!] %1$s不可达，备用地址仅用于网络诊断"
+    },
+    {
+      "name": "main_net_apps_ok",
+      "value": "[OK] 应用列表认证可用"
+    },
+    {
+      "name": "main_net_apps_failed",
+      "value": "[!] 主机可达，但应用列表认证不可用"
+    },
+    {
+      "name": "main_net_excellent",
+      "value": "极佳"
+    },
+    {
+      "name": "main_net_good",
+      "value": "良好"
+    },
+    {
+      "name": "main_net_fair",
+      "value": "一般"
+    },
+    {
+      "name": "main_net_high",
+      "value": "较高"
+    },
+    {
+      "name": "main_net_hostname",
+      "value": "主机名: %1$s"
+    },
+    {
+      "name": "main_net_paired_verified",
+      "value": "已配对（已验证）"
+    },
+    {
+      "name": "main_net_paired_untested",
+      "value": "本地已配对（连接地址未测试）"
+    },
+    {
+      "name": "main_net_paired_pinned_down",
+      "value": "本地已配对（锁定地址不可达）"
+    },
+    {
+      "name": "main_net_paired_current_down",
+      "value": "本地已配对（当前连接地址不可达）"
+    },
+    {
+      "name": "main_net_paired_auth_failed",
+      "value": "本地已配对（认证未通过）"
+    },
+    {
+      "name": "main_net_pairing",
+      "value": "配对: %1$s"
+    },
+    {
+      "name": "main_net_game_id",
+      "value": "运行中游戏 ID: %1$s"
+    },
+    {
+      "name": "main_net_all_down",
+      "value": "所有地址均无法连接"
+    },
+    {
+      "name": "main_timeout",
+      "value": "超时"
+    },
+    {
+      "name": "main_net_pinned",
+      "value": "📌 已锁定: %1$s"
+    },
+    {
+      "name": "main_net_usb_online",
+      "value": "USB 共享网络: 在线 (%1$s)"
+    },
+    {
+      "name": "main_net_test_title",
+      "value": "网络测试 — %1$s"
+    },
+    {
+      "name": "main_unpin",
+      "value": "解除锁定"
+    },
+    {
+      "name": "main_pin_address_title",
+      "value": "锁定优先连接地址"
+    },
+    {
+      "name": "main_pin_address_current",
+      "value": "当前锁定: %1$s"
+    },
+    {
+      "name": "main_pin_address_choose",
+      "value": "选择要锁定的地址"
+    },
+    {
+      "name": "main_pin_address_failed",
+      "value": "保存地址锁定失败: %1$s"
+    },
+    {
+      "name": "main_pinned_toast",
+      "value": "已锁定: %1$s"
+    },
+    {
+      "name": "main_unpinned_toast",
+      "value": "已解除地址锁定"
+    },
+    {
+      "name": "main_addr_manual",
+      "value": "手动 (%1$s)"
+    },
+    {
+      "name": "main_addr_lan",
+      "value": "局域网 (%1$s)"
+    },
+    {
+      "name": "main_addr_remote",
+      "value": "远程 (%1$s)"
+    },
+    {
+      "name": "main_paired",
+      "value": "已配对"
+    },
+    {
+      "name": "main_in_game_id",
+      "value": "正在运行游戏 (ID: %1$s)"
+    },
+    {
+      "name": "main_idle",
+      "value": "空闲"
+    },
+    {
+      "name": "main_detail_manual_addr",
+      "value": "手动地址: %1$s"
+    },
+    {
+      "name": "main_detail_local_addr",
+      "value": "本地地址: %1$s"
+    },
+    {
+      "name": "main_detail_usb_addr",
+      "value": "USB 地址: %1$s"
+    },
+    {
+      "name": "main_detail_remote_addr",
+      "value": "远程地址: %1$s"
+    },
+    {
+      "name": "main_detail_current_addr",
+      "value": "当前地址: %1$s"
+    },
+    {
+      "name": "main_detail_addr_unknown",
+      "value": "地址: 未知"
+    },
+    {
+      "name": "main_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "main_detail_name",
+      "value": "名称: %1$s"
+    },
+    {
+      "name": "main_detail_state",
+      "value": "状态: %1$s"
+    },
+    {
+      "name": "main_detail_game",
+      "value": "游戏: %1$s"
+    },
+    {
+      "name": "main_detail_mac",
+      "value": "MAC 地址: %1$s"
+    },
+    {
+      "name": "main_detail_https_port",
+      "value": "HTTPS 端口: %1$s"
+    },
+    {
+      "name": "main_detail_http_port",
+      "value": "HTTP 端口: %1$s"
+    },
+    {
+      "name": "main_wallpaper_disclaimer",
+      "value": "背景壁纸功能说明\n\n本应用的背景壁纸来自互联网公开资源（Pipw API），图片版权归原作者所有。\n\n• 本应用仅提供技术链接，不存储、不拥有这些图片的版权\n• 如有侵权，请联系原图片来源方\n• 您可以在设置中随时关闭壁纸功能或切换为其他来源\n\n继续使用即表示您知悉并同意上述条款。"
+    },
+    {
+      "name": "main_image_not_savable",
+      "value": "当前图片不可保存，请重新加载"
+    },
+    {
+      "name": "main_image_saving",
+      "value": "正在保存图片..."
+    },
+    {
+      "name": "main_image_incomplete",
+      "value": "图片写入不完整"
+    },
+    {
+      "name": "main_image_saved",
+      "value": "图片已保存到相册"
+    },
+    {
+      "name": "main_gh_code_expired",
+      "value": "GitHub 授权码已过期"
+    },
+    {
+      "name": "main_gh_canceled",
+      "value": "GitHub 授权已取消"
+    },
+    {
+      "name": "main_gh_no_device_flow",
+      "value": "当前 OAuth App 未启用 Device Flow"
+    },
+    {
+      "name": "main_gh_failed_code",
+      "value": "GitHub 授权失败 (%1$s)"
+    },
+    {
+      "name": "main_gh_invalid",
+      "value": "GitHub 授权已失效"
+    },
+    {
+      "name": "main_gh_star_refused",
+      "value": "GitHub 拒绝了 Star 检查请求"
+    },
+    {
+      "name": "main_gh_star_failed",
+      "value": "GitHub Star 检查失败 (%1$s)"
+    },
+    {
+      "name": "main_gh_no_client_id",
+      "value": "GitHub OAuth Client ID 未配置"
+    },
+    {
+      "name": "main_gh_failed",
+      "value": "GitHub 授权失败"
+    },
+    {
+      "name": "main_gh_expired",
+      "value": "GitHub 授权已过期，请重新开始"
+    },
+    {
+      "name": "main_gh_no_token",
+      "value": "GitHub 未返回 access token"
+    },
+    {
+      "name": "main_scan_unsupported",
+      "value": "当前设备不支持扫码"
+    },
+    {
+      "name": "main_imported_layout",
+      "value": "导入配置"
+    },
+    {
+      "name": "main_cert_rsa_failed",
+      "value": "生成 RSA 密钥对失败"
+    },
+    {
+      "name": "main_cert_self_signed_failed",
+      "value": "生成自签名证书失败"
+    },
+    {
+      "name": "main_cert_save_failed",
+      "value": "保存客户端证书失败"
+    }
+  ]
+}

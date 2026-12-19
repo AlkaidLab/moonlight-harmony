@@ -33,13 +33,15 @@ import { SettingsKeys } from '../../service/SettingsService';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { DeviceSensorService } from '../../service/input/DeviceSensorService';
 import { ToastQueue } from '../../utils/ToastQueue';
-import { TOUCH_MODE_MENU_OPTIONS } from '../TouchModeMenuOptions';
+import { AudioVibrationSceneIds } from '../../model/SettingValueIds';
+import { getTouchModeMenuOptions } from '../TouchModeMenuOptions';
 import {
   StreamMenuColors,
   OV_FONT_XS, OV_FONT_SM, OV_FONT_MD, OV_FONT_LG,
   OV_CARD_WIDTH, OV_CARD_RADIUS, OV_CARD_BLUR,
 } from '../../common/OverlayConstants';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 /** 菜单回调接口 */
 export interface GameMenuCallbacks {
@@ -75,7 +77,7 @@ export interface GameMenuCallbacks {
 /** 菜单项配置 */
 interface MenuItem {
   icon: string;
-  label: string;
+  label: ResourceStr;
   bgColor: string;
   borderColor: string;
   textColor: string;
@@ -113,12 +115,12 @@ const CARD_USAGE_KEY = 'game_menu_card_usage';
 // 马卡龙色系菜单配置
 const MENU_ITEMS: MenuItem[] = [
   { icon: '✦', label: 'HDR', bgColor: '#F7EBC7', borderColor: '#D0A850', textColor: '#7B632F' },
-  { icon: '◎', label: 'USB驱动', bgColor: '#F7D1D1', borderColor: '#D87070', textColor: '#8A4848' },
-  { icon: '⌨', label: '键盘', bgColor: '#C7F7E0', borderColor: '#50C080', textColor: '#30734D' },
-  { icon: '☝', label: '触控', bgColor: '#E0D4F7', borderColor: '#9080C0', textColor: '#5F547F' },
-  { icon: '🎮', label: '手柄', bgColor: '#D4E8F7', borderColor: '#6098C0', textColor: '#406681' },
-  { icon: '🖱', label: '鼠标', bgColor: '#F7E0C7', borderColor: '#C08050', textColor: '#835736' },
-  { icon: '✕', label: '退出', bgColor: '#F7CFCF', borderColor: '#D06060', textColor: '#904242' }
+  { icon: '◎', label: $r('app.string.stream_usb_driver'), bgColor: '#F7D1D1', borderColor: '#D87070', textColor: '#8A4848' },
+  { icon: '⌨', label: $r('app.string.stream_keyboard'), bgColor: '#C7F7E0', borderColor: '#50C080', textColor: '#30734D' },
+  { icon: '☝', label: $r('app.string.stream_touch'), bgColor: '#E0D4F7', borderColor: '#9080C0', textColor: '#5F547F' },
+  { icon: '🎮', label: $r('app.string.stream_gamepad'), bgColor: '#D4E8F7', borderColor: '#6098C0', textColor: '#406681' },
+  { icon: '🖱', label: $r('app.string.stream_mouse'), bgColor: '#F7E0C7', borderColor: '#C08050', textColor: '#835736' },
+  { icon: '✕', label: $r('app.string.stream_exit'), bgColor: '#F7CFCF', borderColor: '#D06060', textColor: '#904242' }
 ];
 
 const MENU_OFFSETS: number[] = [25, 55, 70, 35, 45, 30, 50];
@@ -189,7 +191,7 @@ export struct GameMenuDialog {
   // 音频振动会话设置
   @State private audioVibrationEnabled: boolean = false;
   @State private audioVibrationStrength: number = 60;
-  @State private audioVibrationSceneMode: string = '游戏/电影';
+  @State private audioVibrationSceneMode: string = AudioVibrationSceneIds.GAME_MOVIE;
 
   // 体感助手状态
   @State private gyroEnabled: boolean = false;
@@ -265,9 +267,9 @@ export struct GameMenuDialog {
         10, Math.min(100, streamConfig.audioVibrationStrength));
       // ABI v1 的 AUTO 当前按 GAME 处理，菜单只展示两个实际不同的场景。
       this.audioVibrationSceneMode =
-        streamConfig.audioVibrationSceneMode === '音乐/节奏'
-          ? '音乐/节奏'
-          : '游戏/电影';
+        streamConfig.audioVibrationSceneMode === AudioVibrationSceneIds.MUSIC_RHYTHM
+          ? AudioVibrationSceneIds.MUSIC_RHYTHM
+          : AudioVibrationSceneIds.GAME_MOVIE;
     }
     this.controllerOpacityLocal = this.controllerOpacity;
     this.controllerScaleLocal = this.controllerScale;
@@ -354,15 +356,15 @@ export struct GameMenuDialog {
       return;
     }
     const buttons: promptAction.Button[] = [
-      { text: '新建快捷键', color: '#10B981' },
-      { text: '恢复预置快捷键', color: '#5BA3D0' },
-      { text: '取消', color: '#6B7280' }
+      { text: Str.get($r('app.string.stream_shortcut_new')), color: '#10B981' },
+      { text: Str.get($r('app.string.stream_shortcut_restore')), color: '#5BA3D0' },
+      { text: Str.get($r('app.string.stream_cancel')), color: '#6B7280' }
     ];
     try {
       // 官方替代 API：UIContext 作用域的 showDialog（全局 promptAction.showDialog 已废弃）
       this.getUIContext().getPromptAction().showDialog({
-        title: '添加快捷键',
-        message: `有 ${deletedBuiltins.length} 个预置快捷键可恢复`,
+        title: Str.get($r('app.string.stream_shortcut_add')),
+        message: Str.get($r('app.string.stream_shortcut_restorable'), deletedBuiltins.length),
         buttons: buttons
       }).then((result) => {
         if (result.index === 0) {
@@ -385,12 +387,12 @@ export struct GameMenuDialog {
       const btn: promptAction.Button = { text: `${s.icon || ''} ${s.name}`, color: s.color || '#5BA3D0' };
       return btn;
     });
-    buttons.push({ text: '全部恢复', color: '#10B981' });
-    buttons.push({ text: '取消', color: '#6B7280' });
+    buttons.push({ text: Str.get($r('app.string.stream_shortcut_restore_all')), color: '#10B981' });
+    buttons.push({ text: Str.get($r('app.string.stream_cancel')), color: '#6B7280' });
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: '恢复预置快捷键',
-        message: '选择要恢复的快捷键',
+        title: Str.get($r('app.string.stream_shortcut_restore')),
+        message: Str.get($r('app.string.stream_shortcut_restore_choose')),
         buttons: buttons
       }).then(async (result) => {
         if (result.index < deletedBuiltins.length) {
@@ -440,14 +442,14 @@ export struct GameMenuDialog {
         const success = await this.viewModel.setBitrate(newBitrate);
         if (success) {
           this.currentBitrate = newBitrate;
-          ToastQueue.show({ message: `码率已调整为 ${this.formatBitrate(newBitrate)}`, duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.stream_bitrate_set'), this.formatBitrate(newBitrate)), duration: 2000 });
         } else {
           this.bitrateSliderValue = this.bitrateToSliderValue(this.currentBitrate);
-          ToastQueue.show({ message: '码率调整失败', duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.stream_bitrate_failed')), duration: 2000 });
         }
       } catch (err) {
         this.bitrateSliderValue = this.bitrateToSliderValue(this.currentBitrate);
-        ToastQueue.show({ message: `码率调整失败: ${(err as Error).message}`, duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_bitrate_failed_reason'), (err as Error).message), duration: 2000 });
       } finally {
         this.isAdjustingBitrate = false;
         this.bitrateDebounceTimer = -1;
@@ -487,12 +489,12 @@ export struct GameMenuDialog {
       // 每次打开都重新查询，以跟随 Sunshine 的实时捕获屏切换。
       const options = await this.loadDisplayScaleOptions();
       if (!this.isDpiMenuVisible || generation !== this.dpiMenuGeneration) return;
-      if (!options) throw new Error('串流连接已不可用');
+      if (!options) throw new Error(Str.get($r('app.string.stream_connection_unavailable')));
       this.showDisplayScalePicker(options);
     } catch (error) {
       if (!this.isDpiMenuVisible || generation !== this.dpiMenuGeneration) return;
       const message = error instanceof Error ? error.message : String(error);
-      ToastQueue.show({ message: '读取主机 DPI 失败: ' + message, duration: 2400 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_dpi_read_failed'), message), duration: 2400 });
     } finally {
       if (generation === this.dpiMenuGeneration) this.isOpeningDpi = false;
     }
@@ -500,7 +502,7 @@ export struct GameMenuDialog {
 
   private showDisplayScalePicker(options: DisplayScaleOptions): void {
     if (!options.scaleSetSupported || options.supportedScalePercents.length === 0) {
-      ToastQueue.show({ message: '当前串流屏幕不支持调整 DPI', duration: 2200 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_dpi_unsupported')), duration: 2200 });
       return;
     }
 
@@ -508,9 +510,9 @@ export struct GameMenuDialog {
     const pickerOptions: OptionItem[] = scales.map((scale: number): OptionItem => {
       let subtitle = '';
       if (scale === options.currentScalePercent) {
-        subtitle = '当前值';
+        subtitle = Str.get($r('app.string.stream_current_value'));
       } else if (scale === options.recommendedScalePercent) {
-        subtitle = '推荐';
+        subtitle = Str.get($r('app.string.stream_recommended'));
       }
       return {
         title: scale.toString() + '%',
@@ -519,8 +521,8 @@ export struct GameMenuDialog {
       };
     });
     const config: OptionPickerDialogConfig = {
-      title: '主机 DPI',
-      subtitle: options.friendlyName || options.displayName || '主机显示器',
+      title: Str.get($r('app.string.stream_dpi_title')),
+      subtitle: options.friendlyName || options.displayName || Str.get($r('app.string.stream_host_display')),
       options: pickerOptions,
       selectedValue: options.currentScalePercent ?? undefined,
       onSelect: (option: OptionItem) => {
@@ -554,7 +556,7 @@ export struct GameMenuDialog {
       const result: DisplayScaleResult | null = await this.viewModel.setDisplayScale(option.value);
       if (!this.isDpiMenuVisible || generation !== this.dpiMenuGeneration) return;
       if (!result || !result.success) {
-        ToastQueue.show({ message: result?.statusMessage || '主机 DPI 调整失败', duration: 2200 });
+        ToastQueue.show({ message: result?.statusMessage || Str.get($r('app.string.stream_dpi_failed')), duration: 2200 });
         return;
       }
       if (this.dpiScaleOptions) {
@@ -573,14 +575,14 @@ export struct GameMenuDialog {
         };
       }
       if (!result.effectiveImmediately) {
-        ToastQueue.show({ message: '已提交 DPI ' + option.value.toString() + '%，尚未确认生效', duration: 2600 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_dpi_submitted'), option.value), duration: 2600 });
       } else {
-        ToastQueue.show({ message: '主机 DPI 已调整为 ' + option.value.toString() + '%', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_dpi_set'), option.value), duration: 2000 });
       }
     } catch (error) {
       if (!this.isDpiMenuVisible || generation !== this.dpiMenuGeneration) return;
       const message = error instanceof Error ? error.message : String(error);
-      ToastQueue.show({ message: '主机 DPI 调整失败: ' + message, duration: 2200 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_dpi_failed_reason'), message), duration: 2200 });
     } finally {
       if (generation === this.dpiMenuGeneration) this.isApplyingDpi = false;
     }
@@ -598,8 +600,8 @@ export struct GameMenuDialog {
     // 窗口/全屏切换 - 仅在 2in1 设备（支持自由窗口模式）上显示
     if (deviceInfo.deviceType === '2in1') {
       actions.push({
-        text: this.isFullscreen ? '窗口模式' : '全屏模式',
-        subtitle: this.isFullscreen ? '切换到悬浮窗口，方便多任务' : '切换到沉浸式全屏',
+        text: this.isFullscreen ? Str.get($r('app.string.stream_windowed')) : Str.get($r('app.string.stream_fullscreen')),
+        subtitle: this.isFullscreen ? Str.get($r('app.string.stream_windowed_desc')) : Str.get($r('app.string.stream_fullscreen_desc')),
         color: '#8B5CF6',
         backgroundColor: '#F5F3FF',
         onClick: () => {
@@ -611,8 +613,8 @@ export struct GameMenuDialog {
 
     actions.push(
       {
-        text: '断开连接',
-        subtitle: '游戏继续在主机上运行',
+        text: Str.get($r('app.string.stream_disconnect')),
+        subtitle: Str.get($r('app.string.stream_disconnect_desc')),
         color: '#3B82F6',
         backgroundColor: '#EFF6FF',
         onClick: () => {
@@ -621,8 +623,8 @@ export struct GameMenuDialog {
         }
       },
       {
-        text: '退出游戏',
-        subtitle: '关闭主机上的游戏',
+        text: Str.get($r('app.string.stream_quit_game')),
+        subtitle: Str.get($r('app.string.stream_quit_game_desc')),
         color: '#EF4444',
         backgroundColor: '#FEF2F2',
         onClick: () => {
@@ -632,9 +634,9 @@ export struct GameMenuDialog {
       }
     );
     const config: ActionDialogConfig = {
-      title: '离开串流',
+      title: Str.get($r('app.string.stream_leave_title')),
       actions: actions,
-      cancelText: '继续游戏',
+      cancelText: Str.get($r('app.string.stream_keep_playing')),
       onCancel: () => {}
     };
 
@@ -650,10 +652,10 @@ export struct GameMenuDialog {
   private showTouchModeDialog(): void {
     const currentMode = this.viewModel.touchMode;
 
-    const actions: ActionItem[] = TOUCH_MODE_MENU_OPTIONS.map((mode): ActionItem => {
+    const actions: ActionItem[] = getTouchModeMenuOptions().map((mode): ActionItem => {
       const item: ActionItem = {
         text: mode.title,
-        subtitle: currentMode === mode.key ? '✓ 当前模式' : mode.subtitle,
+        subtitle: currentMode === mode.key ? Str.get($r('app.string.stream_current_mode')) : mode.subtitle,
         color: currentMode === mode.key ? '#10B981' : undefined,
         backgroundColor: currentMode === mode.key ? '#D1FAE5' : undefined,
         onClick: () => this.callbacks.onTouchModeChanged(mode.key)
@@ -662,9 +664,9 @@ export struct GameMenuDialog {
     });
 
     const config: ActionDialogConfig = {
-      title: '选择触摸模式',
+      title: Str.get($r('app.string.stream_touch_mode_choose')),
       actions: actions,
-      cancelText: '取消',
+      cancelText: Str.get($r('app.string.stream_cancel')),
       onCancel: () => {}
     };
 
@@ -679,11 +681,11 @@ export struct GameMenuDialog {
 
   private showUsbDriverDialog(): void {
     const config: ConfirmDialogConfig = {
-      title: '强制 USB 驱动接管',
-      message: '放弃系统手柄接口 (GCK)，改由 USB 驱动直接处理手柄输入。\n\n仅在手柄输入异常或需要 USB 低延迟时使用。蓝牙手柄不受此选项影响。\n\n当前连接的 USB 手柄会短暂断开并重新连接。',
-      cancelButton: { text: '取消', onClick: () => {} },
+      title: Str.get($r('app.string.stream_usb_takeover_title')),
+      message: Str.get($r('app.string.stream_usb_takeover_msg')),
+      cancelButton: { text: Str.get($r('app.string.stream_cancel')), onClick: () => {} },
       confirmButton: {
-        text: '接管',
+        text: Str.get($r('app.string.stream_usb_takeover')),
         color: '#3B82F6',
         onClick: () => {
           this.callbacks.onForceUsbDriver?.();
@@ -709,7 +711,7 @@ export struct GameMenuDialog {
         break;
       case 1:
         if (this.isUsbDriverMode) {
-          ToastQueue.show({ message: '当前已是 USB 驱动模式', duration: 2000 });
+          ToastQueue.show({ message: Str.get($r('app.string.stream_usb_driver_already')), duration: 2000 });
         } else {
           this.showUsbDriverDialog();
         }
@@ -735,9 +737,9 @@ export struct GameMenuDialog {
     }
   }
 
-  private getMenuLabel(index: number): string {
-    if (index === 1 && this.isUsbDriverMode) return 'USB驱动 ✓';
-    if (index === 5 && this.isMouseEmulationActive) return '鼠标 ✓';
+  private getMenuLabel(index: number): ResourceStr {
+    if (index === 1 && this.isUsbDriverMode) return Str.get($r('app.string.stream_usb_driver_on'));
+    if (index === 5 && this.isMouseEmulationActive) return Str.get($r('app.string.stream_mouse_on'));
     return MENU_ITEMS[index].label;
   }
 
@@ -1010,7 +1012,7 @@ export struct GameMenuDialog {
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Bold)
           .fontColor(StreamMenuColors.TextBright)
-        Text('直通主机')
+        Text(Str.get($r('app.string.stream_usb_passthrough')))
           .fontSize(OV_FONT_MD)
           .fontColor(StreamMenuColors.TextBright)
           .margin({ top: 4 })
@@ -1043,7 +1045,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(StreamMenuColors.TextBright)
-      Text(this.isLoadingDpi ? '读取中' : this.getDpiCardLabel())
+      Text(this.isLoadingDpi ? Str.get($r('app.string.stream_dpi_reading')) : this.getDpiCardLabel())
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(StreamMenuColors.TextBright)
@@ -1065,7 +1067,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(StreamMenuColors.TextBright)
-      Text('解锁')
+      Text(Str.get($r('app.string.stream_unlock')))
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(StreamMenuColors.TextBright)
@@ -1089,7 +1091,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(StreamMenuColors.TextBright)
-      Text('监控')
+      Text(Str.get($r('app.string.stream_monitor')))
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(StreamMenuColors.TextBright)
@@ -1112,7 +1114,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(this.micActive ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
-      Text(this.micActive ? '麦克风' : '已静音')
+      Text(this.micActive ? Str.get($r('app.string.stream_mic')) : Str.get($r('app.string.stream_mic_muted')))
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.micActive ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
@@ -1126,13 +1128,13 @@ export struct GameMenuDialog {
       this.recordCardUsage(CARD_MIC);
       const session = this.viewModel.getSession();
       if (!session?.hasMicrophoneStream()) {
-        ToastQueue.show({ message: '主机未请求麦克风', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.stream_mic_not_requested')), duration: 1500 });
         return;
       }
       session.toggleMicrophone().then((active: boolean) => {
         this.micActive = active;
         ToastQueue.show({
-          message: active ? '麦克风已开启' : '麦克风已关闭',
+          message: active ? Str.get($r('app.string.stream_mic_on')) : Str.get($r('app.string.stream_mic_off')),
           duration: 1500
         });
       });
@@ -1147,7 +1149,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(this.keyInterceptorEnabledLocal ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
-      Text(this.keyInterceptorEnabledLocal ? '反劫持' : '已关闭')
+      Text(this.keyInterceptorEnabledLocal ? Str.get($r('app.string.stream_key_capture')) : Str.get($r('app.string.stream_key_capture_off')))
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.keyInterceptorEnabledLocal ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
@@ -1178,10 +1180,10 @@ export struct GameMenuDialog {
         .fontSize(12)
         .fontColor(StreamMenuColors.TextDim)
         .margin({ right: 6 })
-      Text('更多设置')
+      Text(Str.get($r('app.string.stream_more_settings')))
         .fontSize(OV_FONT_MD)
         .fontColor(StreamMenuColors.TextDim)
-      Text(` · 虚拟手柄${this.hasGyroscope ? '、体感助手' : ''}`)
+      Text(' · ' + (this.hasGyroscope ? Str.get($r('app.string.stream_more_settings_gyro')) : Str.get($r('app.string.stream_virtual_gamepad'))))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
     }
@@ -1203,7 +1205,7 @@ export struct GameMenuDialog {
       Row() {
         Image($r('app.media.ic_crown'))
           .width(14).height(14).fillColor(StreamMenuColors.AccentGold)
-        Text(' 自定义按键')
+        Text(' ' + Str.get($r('app.string.stream_custom_keys')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1224,7 +1226,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text('自由放置的屏幕虚拟按键')
+      Text(Str.get($r('app.string.stream_custom_keys_desc')))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
@@ -1263,7 +1265,7 @@ export struct GameMenuDialog {
       }
 
       Row({ space: 8 }) {
-        Text('编辑布局')
+        Text(Str.get($r('app.string.stream_edit_layout')))
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.AccentPinkText)
@@ -1275,7 +1277,7 @@ export struct GameMenuDialog {
             this.callbacks.onEditCustomKeys?.();
             this.animateOut();
           })
-        Text('导出')
+        Text(Str.get($r('app.string.stream_export')))
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.AccentBlueText)
@@ -1287,7 +1289,7 @@ export struct GameMenuDialog {
             this.callbacks.onExportCustomKeys?.();
             this.animateOut();
           })
-        Text('导入')
+        Text(Str.get($r('app.string.stream_import')))
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.AccentBlueText)
@@ -1309,13 +1311,13 @@ export struct GameMenuDialog {
 
       Row() {
         Image($r('app.media.ic_magnifying_glass')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 画面缩放')
+        Text(' ' + Str.get($r('app.string.stream_zoom')))
           .fontSize(OV_FONT_MD)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextMedium)
         Blank()
         if (this.isPanZoomActive) {
-          Text('重置')
+          Text(Str.get($r('app.string.stream_reset')))
             .fontSize(11)
             .fontColor(StreamMenuColors.AccentBlueText)
             .fontWeight(FontWeight.Medium)
@@ -1344,7 +1346,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 10, bottom: 4 })
 
-      Text('双指缩放操控画面，最大 10x')
+      Text(Str.get($r('app.string.stream_zoom_desc')))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
@@ -1359,7 +1361,7 @@ export struct GameMenuDialog {
     Column() {
       Row() {
         Image($r('app.media.ic_game_controller')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 虚拟手柄')
+        Text(' ' + Str.get($r('app.string.stream_virtual_gamepad')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1378,7 +1380,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text('屏幕虚拟手柄叠加层')
+      Text(Str.get($r('app.string.stream_virtual_gamepad_desc')))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
@@ -1389,7 +1391,7 @@ export struct GameMenuDialog {
 
         // 触摸穿透开关
         Row() {
-          Text('触摸穿透').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
+          Text(Str.get($r('app.string.stream_touch_through'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
           Blank()
           Toggle({ type: ToggleType.Switch, isOn: this.touchPassthroughLocal })
             .selectedColor(StreamMenuColors.AccentBlue)
@@ -1404,7 +1406,7 @@ export struct GameMenuDialog {
         .width('100%')
         .padding({ left: 16, right: 12, top: 10, bottom: 4 })
 
-        Text('允许触摸穿透手柄操控画面')
+        Text(Str.get($r('app.string.stream_touch_through_desc')))
           .fontSize(OV_FONT_XS)
           .fontColor(StreamMenuColors.TextFaint)
           .width('100%')
@@ -1415,7 +1417,7 @@ export struct GameMenuDialog {
         // 透明度
         Column() {
           Row() {
-            Text('透明度').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
+            Text(Str.get($r('app.string.stream_opacity'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
             Blank()
             Text(`${Math.round(this.controllerOpacityLocal * 100)}%`)
               .fontSize(OV_FONT_MD)
@@ -1460,7 +1462,7 @@ export struct GameMenuDialog {
         // 大小调整
         Column() {
           Row() {
-            Text('大小').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
+            Text(Str.get($r('app.string.stream_size'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
             Blank()
             Text(`${Math.round(this.controllerScaleLocal * 100)}%`)
               .fontSize(OV_FONT_MD)
@@ -1513,7 +1515,7 @@ export struct GameMenuDialog {
           .width(OV_FONT_LG)
           .height(OV_FONT_LG)
           .fillColor(StreamMenuColors.TextBright)
-        Text(' 音频振动')
+        Text(' ' + Str.get($r('app.string.stream_audio_vibration')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1536,8 +1538,8 @@ export struct GameMenuDialog {
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
       Text(this.audioVibrationEnabled
-        ? '场景和强度会在当前串流中即时生效'
-        : '跟随游戏或音乐节奏产生触觉反馈')
+        ? Str.get($r('app.string.stream_audio_vibration_live'))
+        : Str.get($r('app.string.stream_audio_vibration_desc')))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
@@ -1551,14 +1553,14 @@ export struct GameMenuDialog {
         Row().width('85%').height(1).backgroundColor(StreamMenuColors.Divider)
 
         Column() {
-          Text('场景')
+          Text(Str.get($r('app.string.stream_scene')))
             .fontSize(OV_FONT_MD)
             .fontColor(StreamMenuColors.TextMedium)
             .width('100%')
             .padding({ bottom: 6 })
           Row({ space: 8 }) {
-            this.AudioVibrationSceneButton('游戏', '游戏/电影')
-            this.AudioVibrationSceneButton('音乐', '音乐/节奏')
+            this.AudioVibrationSceneButton(Str.get($r('app.string.stream_scene_game')), AudioVibrationSceneIds.GAME_MOVIE)
+            this.AudioVibrationSceneButton(Str.get($r('app.string.stream_scene_music')), AudioVibrationSceneIds.MUSIC_RHYTHM)
           }
           .width('100%')
         }
@@ -1567,7 +1569,7 @@ export struct GameMenuDialog {
 
         Column() {
           Row() {
-            Text('强度').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
+            Text(Str.get($r('app.string.stream_strength'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
             Blank()
             Text(`${this.audioVibrationStrength}%`)
               .fontSize(OV_FONT_MD)
@@ -1657,7 +1659,7 @@ export struct GameMenuDialog {
     Column() {
       Row() {
         Image($r('app.media.ic_chart_bar')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 码率调整')
+        Text(' ' + Str.get($r('app.string.stream_bitrate')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1672,10 +1674,10 @@ export struct GameMenuDialog {
 
       // 智能码率开关
       Row() {
-        Text('智能码率')
+        Text(Str.get($r('app.string.stream_abr')))
           .fontSize(OV_FONT_MD)
           .fontColor(StreamMenuColors.TextMedium)
-        Text(this.abrEnabled ? (this.viewModel.getAbrStatusText() || '运行中') : '')
+        Text(this.abrEnabled ? (this.viewModel.getAbrStatusText() || Str.get($r('app.string.stream_abr_running'))) : '')
           .fontSize(OV_FONT_SM)
           .fontColor(StreamMenuColors.TextFaint)
           .margin({ left: 6 })
@@ -1689,10 +1691,10 @@ export struct GameMenuDialog {
             this.abrEnabled = isOn;
             if (isOn) {
               await this.viewModel.startAbr('balanced');
-              ToastQueue.show({ message: '智能码率已启用', duration: 2000 });
+              ToastQueue.show({ message: Str.get($r('app.string.stream_abr_enabled')), duration: 2000 });
             } else {
               await this.viewModel.stopAbr();
-              ToastQueue.show({ message: '智能码率已关闭，恢复手动设置', duration: 2000 });
+              ToastQueue.show({ message: Str.get($r('app.string.stream_abr_disabled')), duration: 2000 });
               this.currentBitrate = this.viewModel.getCurrentBitrate();
               this.bitrateSliderValue = this.bitrateToSliderValue(this.currentBitrate);
             }
@@ -1702,7 +1704,7 @@ export struct GameMenuDialog {
       .padding({ left: 16, right: 12, top: 2, bottom: 4 })
 
       if (!this.abrEnabled) {
-        Text('实时调整串流画质，需 Foundation Sunshine 支持')
+        Text(Str.get($r('app.string.stream_abr_desc')))
           .fontSize(OV_FONT_SM)
           .fontColor(StreamMenuColors.TextFaint)
           .width('100%')
@@ -1733,7 +1735,7 @@ export struct GameMenuDialog {
           Row() {
             Text('0.5').fontSize(OV_FONT_SM).fontColor(StreamMenuColors.TextDim)
             Blank()
-            Text(this.isAdjustingBitrate ? '调整中...' : this.formatBitrate(this.sliderValueToBitrate(this.bitrateSliderValue)))
+            Text(this.isAdjustingBitrate ? Str.get($r('app.string.stream_adjusting')) : this.formatBitrate(this.sliderValueToBitrate(this.bitrateSliderValue)))
               .fontSize(OV_FONT_MD)
               .fontColor(this.isAdjustingBitrate ? StreamMenuColors.TextDim : StreamMenuColors.AccentPinkText)
               .fontWeight(FontWeight.Bold)
@@ -1745,7 +1747,7 @@ export struct GameMenuDialog {
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 12 })
       } else {
-        Text('网络自适应调节中，丢包升高自动降码率')
+        Text(Str.get($r('app.string.stream_abr_active_desc')))
           .fontSize(OV_FONT_SM)
           .fontColor(StreamMenuColors.TextFaint)
           .width('100%')
@@ -1761,7 +1763,7 @@ export struct GameMenuDialog {
     Column() {
       Row() {
         Image($r('app.media.ic_game_controller')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 体感助手')
+        Text(' ' + Str.get($r('app.string.stream_gyro')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1780,7 +1782,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text(this.hasGyroscope ? '陀螺仪 → 右摇杆映射' : '⚠ 设备无陀螺仪')
+      Text(this.hasGyroscope ? Str.get($r('app.string.stream_gyro_desc')) : Str.get($r('app.string.stream_gyro_missing')))
         .fontSize(OV_FONT_SM)
         .fontColor(this.hasGyroscope ? StreamMenuColors.TextFaint : StreamMenuColors.AccentPinkText)
         .width('100%')
@@ -1791,7 +1793,7 @@ export struct GameMenuDialog {
 
         Column() {
           Row() {
-            Text('灵敏度').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
+            Text(Str.get($r('app.string.stream_sensitivity'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium)
             Blank()
             Text(`${this.gyroSensitivity.toFixed(1)}x`)
               .fontSize(OV_FONT_MD)
@@ -1833,13 +1835,13 @@ export struct GameMenuDialog {
         .width('100%')
         .padding({ left: 14, right: 14, top: 10, bottom: 4 })
 
-        this.GyroToggleRow('X轴反转', this.gyroInvertX, (isOn: boolean) => {
+        this.GyroToggleRow(Str.get($r('app.string.stream_invert_x')), this.gyroInvertX, (isOn: boolean) => {
           this.gyroInvertX = isOn;
           GyroAssistService.getInstance().setInvertX(isOn);
           this.saveGyroSetting(SettingsKeys.GYRO_INVERT_X, isOn);
         })
 
-        this.GyroToggleRow('Y轴反转', this.gyroInvertY, (isOn: boolean) => {
+        this.GyroToggleRow(Str.get($r('app.string.stream_invert_y')), this.gyroInvertY, (isOn: boolean) => {
           this.gyroInvertY = isOn;
           GyroAssistService.getInstance().setInvertY(isOn);
           this.saveGyroSetting(SettingsKeys.GYRO_INVERT_Y, isOn);
@@ -1848,9 +1850,9 @@ export struct GameMenuDialog {
         Row().width('85%').height(1).backgroundColor(StreamMenuColors.Divider)
 
         Column() {
-          Text('激活方式').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium).width('100%').padding({ bottom: 6 })
+          Text(Str.get($r('app.string.stream_activation'))).fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium).width('100%').padding({ bottom: 6 })
           Row({ space: 8 }) {
-            this.ActivationButton('始终', GYRO_ACTIVATION_ALWAYS)
+            this.ActivationButton(Str.get($r('app.string.stream_activation_always')), GYRO_ACTIVATION_ALWAYS)
             this.ActivationButton('LT', GYRO_ACTIVATION_LT)
             this.ActivationButton('RT', GYRO_ACTIVATION_RT)
           }
@@ -1903,7 +1905,7 @@ export struct GameMenuDialog {
     Column() {
       Row() {
         Image($r('app.media.ic_crosshair')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 服务端指令')
+        Text(' ' + Str.get($r('app.string.stream_server_commands')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)
@@ -1911,7 +1913,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text('执行 Sunshine 预设脚本')
+      Text(Str.get($r('app.string.stream_server_commands_desc')))
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
@@ -1939,7 +1941,7 @@ export struct GameMenuDialog {
     Column() {
       Row() {
         Image($r('app.media.ic_lightning')).width(OV_FONT_LG).height(OV_FONT_LG).fillColor(StreamMenuColors.TextBright)
-        Text(' 快捷键')
+        Text(' ' + Str.get($r('app.string.stream_shortcuts')))
           .fontSize(OV_FONT_LG)
           .fontWeight(FontWeight.Medium)
           .fontColor(StreamMenuColors.TextBright)

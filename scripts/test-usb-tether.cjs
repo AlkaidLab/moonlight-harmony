@@ -597,6 +597,7 @@ test('a backup import lets a save that is still writing land first, then writes 
     preferences: { getPreferences: async () => { throw new Error('no shortcut preferences expected'); } },
     ComputerManager: { getInstance: () => f.manager },
     SettingsKeys: { USB_TETHER_SUBNETS: KEY },
+    SettingsMigration: { runAfterImport: async () => {} },
     Logger: QUIET
   }, ['SettingsBackupService']);
 
@@ -625,6 +626,7 @@ function loadBackupService(f) {
     preferences: { getPreferences: async () => { throw new Error('no shortcut preferences expected'); } },
     ComputerManager: { getInstance: () => f.manager },
     SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
+    SettingsMigration: { runAfterImport: async () => {} },
     Logger: QUIET
   }, ['SettingsBackupService']).SettingsBackupService;
 }

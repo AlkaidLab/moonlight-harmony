@@ -149,7 +149,7 @@ napi_value StartServer(napi_env env, napi_callback_info info) {
         g_ddk = LoadDdk();
         if (g_ddk == nullptr) {
             setFieldInt(env, result, "code", -1);
-            setFieldStr(env, result, "error", "USB DDK 不可用");
+            setFieldStr(env, result, "error", "USB DDK unavailable");
             return result;
         }
     }

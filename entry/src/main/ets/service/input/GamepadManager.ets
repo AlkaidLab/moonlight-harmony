@@ -38,6 +38,7 @@ import {
   hasStrongNonGamepadKeyword
 } from './GamepadTypes';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 // 重新导出公共类型，保持向后兼容
 export {
@@ -594,11 +595,11 @@ export class GamepadManager implements UsbDriverListener {
    */
   getInputModeDescription(): string {
     if (this.useGameControllerKit && this.useUsbDriverMode) {
-      return 'Game Controller Kit + USB 驱动 (混合模式)';
+      return Str.get($r('app.string.stream_input_gck_usb'));
     } else if (this.useGameControllerKit) {
-      return 'Game Controller Kit (系统统一输入)';
+      return Str.get($r('app.string.stream_input_gck'));
     } else {
-      return 'USB 驱动 (直接设备控制)';
+      return Str.get($r('app.string.stream_input_usb'));
     }
   }
 
@@ -1085,7 +1086,7 @@ export class GamepadManager implements UsbDriverListener {
     
     const name = this.connectedDevices.get(deviceId) || 'Unknown';
     const info = this.deviceInfoMap.get(deviceId);
-    const connectionType = info?.isBluetooth ? '蓝牙' : (info?.isUsb ? 'USB' : '未知');
+    const connectionType = info?.isBluetooth ? '蓝牙' : (info?.isUsb ? 'USB' : Str.get($r('app.string.stream_unknown')));
     
     // 获取槽位（在清理之前）
     const slot = this.getControllerSlot(deviceId);

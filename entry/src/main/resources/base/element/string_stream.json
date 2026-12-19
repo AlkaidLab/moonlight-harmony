@@ -1,0 +1,2200 @@
+{
+  "string": [
+    {
+      "name": "stream_usb_driver",
+      "value": "USB driver"
+    },
+    {
+      "name": "stream_keyboard",
+      "value": "Keyboard"
+    },
+    {
+      "name": "stream_touch",
+      "value": "Touch"
+    },
+    {
+      "name": "stream_gamepad",
+      "value": "Controller"
+    },
+    {
+      "name": "stream_mouse",
+      "value": "Mouse"
+    },
+    {
+      "name": "stream_exit",
+      "value": "Exit"
+    },
+    {
+      "name": "stream_shortcut_new",
+      "value": "New shortcut"
+    },
+    {
+      "name": "stream_shortcut_restore",
+      "value": "Restore built-in shortcuts"
+    },
+    {
+      "name": "stream_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "stream_shortcut_add",
+      "value": "Add shortcut"
+    },
+    {
+      "name": "stream_shortcut_restorable",
+      "value": "Built-in shortcuts you can restore: %1$s"
+    },
+    {
+      "name": "stream_shortcut_restore_all",
+      "value": "Restore all"
+    },
+    {
+      "name": "stream_shortcut_restore_choose",
+      "value": "Choose the shortcuts to restore"
+    },
+    {
+      "name": "stream_bitrate_set",
+      "value": "Bitrate set to %1$s"
+    },
+    {
+      "name": "stream_bitrate_failed",
+      "value": "Couldn't adjust bitrate"
+    },
+    {
+      "name": "stream_bitrate_failed_reason",
+      "value": "Couldn't adjust bitrate: %1$s"
+    },
+    {
+      "name": "stream_connection_unavailable",
+      "value": "The stream is no longer connected"
+    },
+    {
+      "name": "stream_dpi_read_failed",
+      "value": "Couldn't read host DPI: %1$s"
+    },
+    {
+      "name": "stream_dpi_unsupported",
+      "value": "The streamed display doesn't support changing DPI"
+    },
+    {
+      "name": "stream_current_value",
+      "value": "Current"
+    },
+    {
+      "name": "stream_recommended",
+      "value": "Recommended"
+    },
+    {
+      "name": "stream_dpi_title",
+      "value": "Host DPI"
+    },
+    {
+      "name": "stream_host_display",
+      "value": "Host display"
+    },
+    {
+      "name": "stream_dpi_failed",
+      "value": "Couldn't change host DPI"
+    },
+    {
+      "name": "stream_dpi_submitted",
+      "value": "DPI %1$s%% sent. Not confirmed yet"
+    },
+    {
+      "name": "stream_dpi_set",
+      "value": "Host DPI set to %1$s%%"
+    },
+    {
+      "name": "stream_dpi_failed_reason",
+      "value": "Couldn't change host DPI: %1$s"
+    },
+    {
+      "name": "stream_windowed",
+      "value": "Windowed"
+    },
+    {
+      "name": "stream_fullscreen",
+      "value": "Full screen"
+    },
+    {
+      "name": "stream_windowed_desc",
+      "value": "Switch to a floating window for multitasking"
+    },
+    {
+      "name": "stream_fullscreen_desc",
+      "value": "Switch to immersive full screen"
+    },
+    {
+      "name": "stream_disconnect",
+      "value": "Disconnect"
+    },
+    {
+      "name": "stream_disconnect_desc",
+      "value": "The game keeps running on the host"
+    },
+    {
+      "name": "stream_quit_game",
+      "value": "Quit game"
+    },
+    {
+      "name": "stream_quit_game_desc",
+      "value": "Close the game on the host"
+    },
+    {
+      "name": "stream_leave_title",
+      "value": "Leave stream"
+    },
+    {
+      "name": "stream_keep_playing",
+      "value": "Keep playing"
+    },
+    {
+      "name": "stream_current_mode",
+      "value": "✓ Current mode"
+    },
+    {
+      "name": "stream_touch_mode_choose",
+      "value": "Choose touch mode"
+    },
+    {
+      "name": "stream_usb_takeover_title",
+      "value": "Force USB driver"
+    },
+    {
+      "name": "stream_usb_takeover_msg",
+      "value": "Stop using the system controller interface (GCK) and let the USB driver handle controller input directly.\n\nUse this only if input is not working properly or you need low USB latency. Bluetooth controllers are not affected.\n\nConnected USB controllers will briefly disconnect and reconnect."
+    },
+    {
+      "name": "stream_usb_takeover",
+      "value": "Take over"
+    },
+    {
+      "name": "stream_usb_driver_already",
+      "value": "Already using the USB driver"
+    },
+    {
+      "name": "stream_usb_driver_on",
+      "value": "USB driver ✓"
+    },
+    {
+      "name": "stream_mouse_on",
+      "value": "Mouse ✓"
+    },
+    {
+      "name": "stream_usb_passthrough",
+      "value": "USB to host"
+    },
+    {
+      "name": "stream_dpi_reading",
+      "value": "Reading…"
+    },
+    {
+      "name": "stream_unlock",
+      "value": "Unlock"
+    },
+    {
+      "name": "stream_monitor",
+      "value": "Stats"
+    },
+    {
+      "name": "stream_mic",
+      "value": "Mic"
+    },
+    {
+      "name": "stream_mic_muted",
+      "value": "Muted"
+    },
+    {
+      "name": "stream_mic_not_requested",
+      "value": "The host didn't request a microphone"
+    },
+    {
+      "name": "stream_mic_on",
+      "value": "Mic on"
+    },
+    {
+      "name": "stream_mic_off",
+      "value": "Mic off"
+    },
+    {
+      "name": "stream_key_capture",
+      "value": "Key capture"
+    },
+    {
+      "name": "stream_key_capture_off",
+      "value": "Off"
+    },
+    {
+      "name": "stream_more_settings",
+      "value": "More settings"
+    },
+    {
+      "name": "stream_more_settings_gyro",
+      "value": "Virtual controller, gyro"
+    },
+    {
+      "name": "stream_virtual_gamepad",
+      "value": "Virtual controller"
+    },
+    {
+      "name": "stream_custom_keys",
+      "value": "Custom keys"
+    },
+    {
+      "name": "stream_custom_keys_desc",
+      "value": "On-screen keys you can place anywhere"
+    },
+    {
+      "name": "stream_edit_layout",
+      "value": "Edit layout"
+    },
+    {
+      "name": "stream_export",
+      "value": "Export"
+    },
+    {
+      "name": "stream_import",
+      "value": "Import"
+    },
+    {
+      "name": "stream_zoom",
+      "value": "Zoom"
+    },
+    {
+      "name": "stream_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "stream_zoom_desc",
+      "value": "Pinch to zoom the picture, up to 10x"
+    },
+    {
+      "name": "stream_virtual_gamepad_desc",
+      "value": "On-screen controller overlay"
+    },
+    {
+      "name": "stream_touch_through",
+      "value": "Touch-through"
+    },
+    {
+      "name": "stream_touch_through_desc",
+      "value": "Let touches pass through the controller to the picture"
+    },
+    {
+      "name": "stream_opacity",
+      "value": "Opacity"
+    },
+    {
+      "name": "stream_size",
+      "value": "Size"
+    },
+    {
+      "name": "stream_audio_vibration",
+      "value": "Audio haptics"
+    },
+    {
+      "name": "stream_audio_vibration_live",
+      "value": "Scene and strength apply immediately to this stream"
+    },
+    {
+      "name": "stream_audio_vibration_desc",
+      "value": "Haptic feedback that follows the game or music"
+    },
+    {
+      "name": "stream_scene",
+      "value": "Scene"
+    },
+    {
+      "name": "stream_scene_game",
+      "value": "Game"
+    },
+    {
+      "name": "stream_scene_music",
+      "value": "Music"
+    },
+    {
+      "name": "stream_strength",
+      "value": "Strength"
+    },
+    {
+      "name": "stream_bitrate",
+      "value": "Bitrate adjustment"
+    },
+    {
+      "name": "stream_abr",
+      "value": "Adaptive bitrate"
+    },
+    {
+      "name": "stream_abr_running",
+      "value": "Running"
+    },
+    {
+      "name": "stream_abr_enabled",
+      "value": "Adaptive bitrate on"
+    },
+    {
+      "name": "stream_abr_disabled",
+      "value": "Adaptive bitrate off. Manual setting restored"
+    },
+    {
+      "name": "stream_abr_desc",
+      "value": "Adjusts quality while streaming. Requires Foundation Sunshine"
+    },
+    {
+      "name": "stream_adjusting",
+      "value": "Adjusting…"
+    },
+    {
+      "name": "stream_abr_active_desc",
+      "value": "Adapting to the network. Bitrate drops when packet loss rises"
+    },
+    {
+      "name": "stream_gyro",
+      "value": "Gyro"
+    },
+    {
+      "name": "stream_gyro_desc",
+      "value": "Gyroscope → right stick"
+    },
+    {
+      "name": "stream_gyro_missing",
+      "value": "⚠ This device has no gyroscope"
+    },
+    {
+      "name": "stream_sensitivity",
+      "value": "Sensitivity"
+    },
+    {
+      "name": "stream_invert_x",
+      "value": "Invert X"
+    },
+    {
+      "name": "stream_invert_y",
+      "value": "Invert Y"
+    },
+    {
+      "name": "stream_activation",
+      "value": "Activation"
+    },
+    {
+      "name": "stream_activation_always",
+      "value": "Always"
+    },
+    {
+      "name": "stream_server_commands",
+      "value": "Super commands"
+    },
+    {
+      "name": "stream_server_commands_desc",
+      "value": "Run commands preset in Sunshine"
+    },
+    {
+      "name": "stream_shortcuts",
+      "value": "Shortcuts"
+    },
+    {
+      "name": "stream_overlay_off",
+      "value": "Current: off"
+    },
+    {
+      "name": "stream_overlay_pinned",
+      "value": "Current: pinned"
+    },
+    {
+      "name": "stream_overlay_floating",
+      "value": "Current: floating"
+    },
+    {
+      "name": "stream_usb_auto_off",
+      "value": "Automatic controller passthrough is off. Choose a device manually"
+    },
+    {
+      "name": "stream_usb_choose",
+      "value": "Choose a USB device"
+    },
+    {
+      "name": "stream_usb_connecting",
+      "value": "Connecting: %1$s"
+    },
+    {
+      "name": "stream_usb_ready",
+      "value": "Passed through: %1$s"
+    },
+    {
+      "name": "stream_usb_error",
+      "value": "Failed: %1$s"
+    },
+    {
+      "name": "stream_usb_stop",
+      "value": "Stop passthrough"
+    },
+    {
+      "name": "stream_usb_stop_desc",
+      "value": "Safely eject USB drives on the host first"
+    },
+    {
+      "name": "stream_usb_none",
+      "value": "No USB devices available. Connect one and reopen this menu"
+    },
+    {
+      "name": "stream_usb_title",
+      "value": "USB passthrough to host"
+    },
+    {
+      "name": "stream_usb_stopped",
+      "value": "USB passthrough stopped"
+    },
+    {
+      "name": "stream_usb_failed",
+      "value": "USB passthrough failed: %1$s"
+    },
+    {
+      "name": "stream_menu_continue",
+      "value": "🎮 Keep playing"
+    },
+    {
+      "name": "stream_menu_continue_desc",
+      "value": "Close this menu and return to the stream"
+    },
+    {
+      "name": "stream_menu_esc",
+      "value": "⎋ Send Esc"
+    },
+    {
+      "name": "stream_menu_esc_desc",
+      "value": "Send the Esc key to the host"
+    },
+    {
+      "name": "stream_menu_win",
+      "value": "⊞ Send Win"
+    },
+    {
+      "name": "stream_menu_win_desc",
+      "value": "Open or close the Windows Start menu"
+    },
+    {
+      "name": "stream_menu_hdr",
+      "value": "🌈 Toggle HDR"
+    },
+    {
+      "name": "stream_menu_hdr_desc",
+      "value": "Send Win+Alt+B to toggle HDR"
+    },
+    {
+      "name": "stream_menu_osk",
+      "value": "⌨️ Open host keyboard"
+    },
+    {
+      "name": "stream_menu_osk_desc",
+      "value": "Send Win+Ctrl+O to open the on-screen keyboard"
+    },
+    {
+      "name": "stream_menu_touch",
+      "value": "👆 Change touch mode"
+    },
+    {
+      "name": "stream_now",
+      "value": "Current: %1$s"
+    },
+    {
+      "name": "stream_menu_overlay_hide",
+      "value": "📊 Hide performance overlay"
+    },
+    {
+      "name": "stream_menu_overlay_show",
+      "value": "📊 Show performance overlay"
+    },
+    {
+      "name": "stream_menu_controller_hide",
+      "value": "🎮 Hide on-screen controls"
+    },
+    {
+      "name": "stream_menu_controller_show",
+      "value": "🎮 Show on-screen controls"
+    },
+    {
+      "name": "stream_menu_controller_desc",
+      "value": "Toggle the on-screen controller"
+    },
+    {
+      "name": "stream_menu_usb",
+      "value": "🔌 USB passthrough to host"
+    },
+    {
+      "name": "stream_menu_disconnect",
+      "value": "🔌 Disconnect"
+    },
+    {
+      "name": "stream_menu_disconnect_desc",
+      "value": "End the stream and leave the game running"
+    },
+    {
+      "name": "stream_menu_quit",
+      "value": "🚪 Quit game"
+    },
+    {
+      "name": "stream_menu_quit_desc",
+      "value": "Close the remote game and go back"
+    },
+    {
+      "name": "stream_menu_title",
+      "value": "🍥 Stream menu"
+    },
+    {
+      "name": "stream_menu_desc",
+      "value": "Press Back to open this menu again"
+    },
+    {
+      "name": "stream_sent_esc",
+      "value": "Esc sent"
+    },
+    {
+      "name": "stream_sent_win",
+      "value": "Win sent"
+    },
+    {
+      "name": "stream_sent_hdr",
+      "value": "Win+Alt+B sent"
+    },
+    {
+      "name": "stream_sent_osk",
+      "value": "Win+Ctrl+O sent"
+    },
+    {
+      "name": "stream_menu_cursor",
+      "value": "🖱️ Toggle remote cursor"
+    },
+    {
+      "name": "stream_menu_cursor_desc",
+      "value": "Send Ctrl+Alt+Shift+N to toggle the cursor"
+    },
+    {
+      "name": "stream_menu_touch_choose",
+      "value": "👆 Choose touch mode"
+    },
+    {
+      "name": "stream_sent_cursor",
+      "value": "Remote cursor toggle sent"
+    },
+    {
+      "name": "stream_switched_to_mode",
+      "value": "Switched to %1$s"
+    },
+    {
+      "name": "stream_clipboard_error",
+      "value": "Clipboard sync error: %1$s"
+    },
+    {
+      "name": "stream_gamepad_connected",
+      "value": "Controller connected: %1$s"
+    },
+    {
+      "name": "stream_gamepad_disconnected",
+      "value": "Controller disconnected"
+    },
+    {
+      "name": "stream_ai_connected",
+      "value": "✨ AI connected. AIV+ features are available"
+    },
+    {
+      "name": "stream_net_weak_soon",
+      "value": "📶 Weak signal expected in about %1$ss. Lower the quality or stay where the signal is good"
+    },
+    {
+      "name": "stream_net_congested",
+      "value": "📡 The network is congested and may stutter. Try a lower resolution or bitrate"
+    },
+    {
+      "name": "stream_net_switching",
+      "value": "🔄 The network keeps switching, which may make the stream unstable"
+    },
+    {
+      "name": "stream_name_and_count",
+      "value": "%1$s (%2$s total)"
+    },
+    {
+      "name": "stream_usb_unknown_title",
+      "value": "Unrecognized USB controller"
+    },
+    {
+      "name": "stream_usb_unknown_msg",
+      "value": "Detected as %1$s, but the system didn't register it as a controller, so its buttons may not respond.\n\nSwitch to the USB driver?"
+    },
+    {
+      "name": "stream_usb_unknown_skip",
+      "value": "Not now"
+    },
+    {
+      "name": "stream_usb_unknown_enable",
+      "value": "Use USB driver"
+    },
+    {
+      "name": "stream_key_capture_unsupported",
+      "value": "This device doesn't support key capture (requires API 13 or later)"
+    },
+    {
+      "name": "stream_key_capture_enabled",
+      "value": "Key capture on. Physical keys are sent to the host"
+    },
+    {
+      "name": "stream_key_capture_stop_failed",
+      "value": "Couldn't turn off key capture. Tap again to retry"
+    },
+    {
+      "name": "stream_key_capture_disabled",
+      "value": "Key capture off. The system handles the controller Home button again"
+    },
+    {
+      "name": "stream_setting_save_failed",
+      "value": "Couldn't save the setting. The next stream may use the old value"
+    },
+    {
+      "name": "stream_shortcut_deleted",
+      "value": "Shortcut \"%1$s\" deleted"
+    },
+    {
+      "name": "stream_mouse_emu_on",
+      "value": "Controller mouse on"
+    },
+    {
+      "name": "stream_mouse_emu_off",
+      "value": "Controller mouse off"
+    },
+    {
+      "name": "stream_overlay_unlocked",
+      "value": "Overlay unlocked"
+    },
+    {
+      "name": "stream_zoom_on",
+      "value": "Zoom on. Pinch to zoom the picture"
+    },
+    {
+      "name": "stream_zoom_off",
+      "value": "Zoom off"
+    },
+    {
+      "name": "stream_zoom_reset",
+      "value": "Zoom reset"
+    },
+    {
+      "name": "stream_key_capture_help_failed",
+      "value": "Couldn't stop key capture, so shortcut help can't be opened"
+    },
+    {
+      "name": "stream_hotkeys_title",
+      "value": "⌨️ Stream shortcuts"
+    },
+    {
+      "name": "stream_hotkeys_msg",
+      "value": "Double-press the menu key (Esc by default): open the stream menu\nCtrl+Alt+Shift+Q: disconnect\nCtrl+Alt+Shift+S: toggle the performance overlay\nCtrl+Alt+Shift+X: show this help"
+    },
+    {
+      "name": "stream_got_it",
+      "value": "Got it"
+    },
+    {
+      "name": "stream_shortcut_updated",
+      "value": "Shortcut \"%1$s\" updated"
+    },
+    {
+      "name": "stream_shortcut_added",
+      "value": "Shortcut \"%1$s\" added"
+    },
+    {
+      "name": "stream_switched_to",
+      "value": "Switched to: %1$s"
+    },
+    {
+      "name": "stream_only_one_profile",
+      "value": "There is only one profile"
+    },
+    {
+      "name": "stream_upscale_on",
+      "value": "%1$s upscaling on: %2$s×%3$s → %4$s×%5$s"
+    },
+    {
+      "name": "stream_upscale_unneeded",
+      "value": "Upscaling not used: stream %1$s×%2$s ≥ screen %3$s×%4$s"
+    },
+    {
+      "name": "stream_upscale_failed",
+      "value": "Upscaling couldn't start and was turned off (%1$s×%2$s → %3$s×%4$s)"
+    },
+    {
+      "name": "stream_ds5_fallback",
+      "value": "The host hasn't enabled the DS5 touchpad protocol. Using the regular trackpad"
+    },
+    {
+      "name": "stream_remote_game",
+      "value": "Remote game"
+    },
+    {
+      "name": "stream_clipboard_denied",
+      "value": "Clipboard permission denied. Clipboard sync can't be turned on"
+    },
+    {
+      "name": "stream_please_wait",
+      "value": "%1$s. Please wait…"
+    },
+    {
+      "name": "stream_ending",
+      "value": "Ending the stream…"
+    },
+    {
+      "name": "stream_disconnecting",
+      "value": "Disconnecting from the stream"
+    },
+    {
+      "name": "stream_quitting",
+      "value": "Quitting the game"
+    },
+    {
+      "name": "stream_reconnected",
+      "value": "Reconnected"
+    },
+    {
+      "name": "stream_reconnect_failed",
+      "value": "Couldn't reconnect. Try again manually"
+    },
+    {
+      "name": "stream_command_sent",
+      "value": "Command sent"
+    },
+    {
+      "name": "stream_command_failed",
+      "value": "Couldn't send the command"
+    },
+    {
+      "name": "stream_command_failed_reason",
+      "value": "Couldn't send the command: %1$s"
+    },
+    {
+      "name": "stream_ds5_unavailable",
+      "value": "The host hasn't enabled the DS5 touchpad protocol"
+    },
+    {
+      "name": "stream_switch_failed",
+      "value": "Couldn't switch. Try again"
+    },
+    {
+      "name": "stream_switch_failed_reason",
+      "value": "Couldn't switch: %1$s"
+    },
+    {
+      "name": "stream_ai_unavailable",
+      "value": "AI is unavailable (no Sunshine session)"
+    },
+    {
+      "name": "stream_host_keyboard",
+      "value": "Host keyboard"
+    },
+    {
+      "name": "stream_virtual_keyboard",
+      "value": "Virtual keyboard"
+    },
+    {
+      "name": "stream_net_slow",
+      "value": "Slow connection. Try a lower bitrate or a wired connection"
+    },
+    {
+      "name": "stream_net_unstable",
+      "value": "Unstable network connection"
+    },
+    {
+      "name": "stream_connecting",
+      "value": "Connecting…"
+    },
+    {
+      "name": "stream_back",
+      "value": "Back"
+    },
+    {
+      "name": "stream_touch_trackpad",
+      "value": "Trackpad"
+    },
+    {
+      "name": "stream_touch_trackpad_desc",
+      "value": "Works like a laptop trackpad"
+    },
+    {
+      "name": "stream_touch_direct",
+      "value": "Multi-touch"
+    },
+    {
+      "name": "stream_touch_direct_desc",
+      "value": "Tap directly on the screen"
+    },
+    {
+      "name": "stream_touch_mouse",
+      "value": "Touch mouse"
+    },
+    {
+      "name": "stream_touch_mouse_desc",
+      "value": "Simulates mouse movement and clicks"
+    },
+    {
+      "name": "stream_touch_ds5",
+      "value": "DS5 zone touchpad"
+    },
+    {
+      "name": "stream_touch_ds5_desc",
+      "value": "Uses only the bottom of the screen. The rest stays multi-touch"
+    },
+    {
+      "name": "stream_tip_esc",
+      "value": "🐚 Double-press Esc to open the game menu. You can change the key to F1, F12 or ~ in Settings"
+    },
+    {
+      "name": "stream_tip_start",
+      "value": "🐚 Hold Start to open the game menu without reaching for the screen"
+    },
+    {
+      "name": "stream_tip_overlay",
+      "value": "🐚 Double-tap the performance overlay to switch its layout. Hold to lock it and let touches pass through"
+    },
+    {
+      "name": "stream_tip_double_bind",
+      "value": "🐚 Custom keys can have a separate double-tap action. That's how L3/R3 work on the sticks"
+    },
+    {
+      "name": "stream_tip_zoom",
+      "value": "🐚 Pinch to zoom the picture up to 10x, then pan with one finger"
+    },
+    {
+      "name": "stream_tip_trackpad",
+      "value": "🐚 Trackpad mode supports two-finger scrolling, hold-to-drag and double-tap drag"
+    },
+    {
+      "name": "stream_tip_vibration",
+      "value": "🐚 No controller? Turn on audio haptics and your phone will rumble with the bass and drums"
+    },
+    {
+      "name": "stream_tip_music",
+      "value": "🐚 Audio haptics has a music mode that makes your phone pulse to the beat"
+    },
+    {
+      "name": "stream_tip_stereo",
+      "value": "🐚 USB controllers support stereo rumble: sounds on the left drive the low-frequency motor, sounds on the right the high-frequency one"
+    },
+    {
+      "name": "stream_tip_haptic",
+      "value": "🐚 Custom keys support several HD Haptic levels, so you can tune how each press feels"
+    },
+    {
+      "name": "stream_tip_hdr_vivid",
+      "value": "🐚 HDR Vivid on HarmonyOS goes beyond HDR10, with better color, brightness mapping and shadow detail"
+    },
+    {
+      "name": "stream_tip_xengine",
+      "value": "🐚 XEngine is Huawei's GPU-accelerated upscaling: a sharper picture without dropping frames"
+    },
+    {
+      "name": "stream_tip_upscale_auto",
+      "value": "🐚 Automatic upscaling prefers XEngine and falls back to FSR 1 when it isn't supported"
+    },
+    {
+      "name": "stream_tip_sdr_hdr",
+      "value": "🐚 SDR→HDR enhancement gives ordinary SDR games an HDR look"
+    },
+    {
+      "name": "stream_tip_oled",
+      "value": "🐚 OLED shadow correction removes flicker when switching low-brightness modes (tuned for MatePad Pro 12.2)"
+    },
+    {
+      "name": "stream_tip_position",
+      "value": "🐚 Use the 9 picture positions and percentage offsets to keep the notch out of the way"
+    },
+    {
+      "name": "stream_tip_stick_mouse",
+      "value": "🐚 No mouse? A stick can act as one, so desktops and strategy games still work"
+    },
+    {
+      "name": "stream_tip_gyro",
+      "value": "🐚 Gyro aiming really works. It's far more precise than a stick for fine aim in shooters"
+    },
+    {
+      "name": "stream_tip_ds_touchpad",
+      "value": "🐚 The touchpad on a USB-connected DualSense or DualShock 4 can be used as a mouse"
+    },
+    {
+      "name": "stream_tip_usb_polling",
+      "value": "🐚 Xbox and PlayStation controllers use USB high-speed mode automatically, up to 1000 Hz polling in theory"
+    },
+    {
+      "name": "stream_tip_switch",
+      "value": "🐚 Joy-Con and Pro Controller work too, with button mappings built in"
+    },
+    {
+      "name": "stream_tip_home",
+      "value": "🐚 The Home button on Bluetooth controllers is guarded, so it won't throw you out of the stream"
+    },
+    {
+      "name": "stream_tip_background",
+      "value": "🐚 The app list background follows the app you select by holding it, using that app's cover"
+    },
+    {
+      "name": "stream_tip_small_icons",
+      "value": "🐚 Use the icon at the top right of the app list to switch to small icons and fit more on screen"
+    },
+    {
+      "name": "stream_tip_theme",
+      "value": "🐚 There are two themes: dark chocolate and light Gura shark blue. Try them in Settings"
+    },
+    {
+      "name": "stream_tip_ime_lock",
+      "value": "🐚 Tap 🔒/🔓 at the top right of the input panel to lock the shortcut bar so it doesn't close by accident"
+    },
+    {
+      "name": "stream_tip_profiles",
+      "value": "🐚 Custom keys support multiple profiles. Each game loads the one you used last"
+    },
+    {
+      "name": "stream_tip_colors",
+      "value": "🐚 Custom keys can pick their own colors: 12 presets, or match your wallpaper with one tap"
+    },
+    {
+      "name": "stream_tip_honeycomb",
+      "value": "🐚 The honeycomb group creates 7 hexagonal custom keys at once"
+    },
+    {
+      "name": "stream_tip_snap",
+      "value": "🐚 The custom key editor has snap lines like a slide editor, so keys line up as you drag"
+    },
+    {
+      "name": "stream_tip_qr",
+      "value": "🐚 QR sharing compresses custom keys so that up to 30 fit in a single code"
+    },
+    {
+      "name": "stream_tip_super_cmd",
+      "value": "🐚 Each app can have its own super commands that run in order at launch"
+    },
+    {
+      "name": "stream_tip_pin_address",
+      "value": "🐚 After a network test you can pin a preferred address for more reliable connections across networks"
+    },
+    {
+      "name": "stream_tip_abr",
+      "value": "🐚 Adaptive bitrate (ABR) watches packet loss and latency, and requests keyframes to recover faster on weak networks"
+    },
+    {
+      "name": "stream_tip_live_bitrate",
+      "value": "🐚 You can change the bitrate while streaming to find the best value without reconnecting"
+    },
+    {
+      "name": "stream_tip_foundation",
+      "value": "🐚 Foundation Sunshine on the host unlocks more: HDR Vivid, vibration, clipboard sync and AI features"
+    },
+    {
+      "name": "stream_tip_backup",
+      "value": "🐚 Automatic backups are stored locally with encryption (HUKS + AES-256-GCM), so settings are easy to restore on a new device"
+    },
+    {
+      "name": "stream_tip_report",
+      "value": "🐚 When a stream ends you get a report card, and you can share it as an image"
+    },
+    {
+      "name": "stream_perf_resolution",
+      "value": "Resolution"
+    },
+    {
+      "name": "stream_perf_decoder",
+      "value": "Decoder"
+    },
+    {
+      "name": "stream_perf_fps",
+      "value": "Frame rate"
+    },
+    {
+      "name": "stream_perf_loss",
+      "value": "Packet loss"
+    },
+    {
+      "name": "stream_perf_bandwidth",
+      "value": "Bandwidth"
+    },
+    {
+      "name": "stream_perf_network",
+      "value": "Network status"
+    },
+    {
+      "name": "stream_perf_decode",
+      "value": "Decode latency"
+    },
+    {
+      "name": "stream_perf_host",
+      "value": "Host latency"
+    },
+    {
+      "name": "stream_perf_battery",
+      "value": "Battery"
+    },
+    {
+      "name": "stream_perf_resolution_desc",
+      "value": "Resolution and frame rate of the current stream. This is the video resolution received from the server, which may differ from the resolution set on the host."
+    },
+    {
+      "name": "stream_perf_decoder_desc",
+      "value": "The video codec in use. HEVC compresses better than AVC and looks better at the same bitrate. HDR means high dynamic range is active, with richer color and contrast."
+    },
+    {
+      "name": "stream_perf_fps_desc",
+      "value": "Rx is the frame rate received from the server. Rd is the frame rate actually drawn on screen. If Rd is lower than Rx, decoding or display may be the bottleneck."
+    },
+    {
+      "name": "stream_perf_loss_desc",
+      "value": "Percentage of packets lost on the network. Below 1% is excellent, 1–5% is acceptable, and above 5% may cause stutter or a corrupted picture."
+    },
+    {
+      "name": "stream_perf_bitrate",
+      "value": "Bitrate"
+    },
+    {
+      "name": "stream_perf_bitrate_desc",
+      "value": "Download bandwidth used by the video stream. More bandwidth means better quality but needs a faster connection. Set the bitrate to suit your network."
+    },
+    {
+      "name": "stream_perf_latency",
+      "value": "Network latency"
+    },
+    {
+      "name": "stream_perf_latency_desc",
+      "value": "Round-trip time (RTT): how long a packet takes to reach the server and come back. Below 20 ms is excellent, 20–50 ms is good, and above 100 ms may feel noticeably delayed."
+    },
+    {
+      "name": "stream_perf_decode_desc",
+      "value": "Time needed to decode a video frame. Below 10 ms is excellent and 10–20 ms is normal. Above 20 ms, try a lower resolution or a hardware decoder."
+    },
+    {
+      "name": "stream_perf_host_desc",
+      "value": "Time the server needs to render and encode the picture. It depends on the host's hardware and the game. Newer graphics cards usually have lower encoding latency."
+    },
+    {
+      "name": "stream_perf_battery_desc",
+      "value": "Battery level of this device. Streaming uses a lot of power, so charge the device or keep it plugged in for long sessions."
+    },
+    {
+      "name": "stream_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "stream_negative_latency",
+      "value": "🔮 Negative-latency streaming™ activated\nFrames now arrive before you act"
+    },
+    {
+      "name": "stream_overlay_locked",
+      "value": "Locked. Touches now go to the game"
+    },
+    {
+      "name": "stream_overlay_tips",
+      "value": "Tips"
+    },
+    {
+      "name": "stream_overlay_tip_tap",
+      "value": "👆 Tap → choose items"
+    },
+    {
+      "name": "stream_overlay_tip_double",
+      "value": "👆👆 Double-tap → change layout"
+    },
+    {
+      "name": "stream_overlay_tip_drag",
+      "value": "✋ Drag → move"
+    },
+    {
+      "name": "stream_overlay_tip_hold",
+      "value": "👇 Hold → lock (touch-through)"
+    },
+    {
+      "name": "stream_overlay_vertical",
+      "value": "Switched to vertical layout"
+    },
+    {
+      "name": "stream_overlay_horizontal",
+      "value": "Switched to horizontal layout"
+    },
+    {
+      "name": "stream_overlay_hide",
+      "value": "Hide overlay"
+    },
+    {
+      "name": "stream_overlay_hide_desc",
+      "value": "You can show it again from the game menu"
+    },
+    {
+      "name": "stream_overlay_bars",
+      "value": "Vertical padding"
+    },
+    {
+      "name": "stream_overlay_font",
+      "value": "Font size"
+    },
+    {
+      "name": "stream_overlay_bg",
+      "value": "Background transparency"
+    },
+    {
+      "name": "stream_overlay_title",
+      "value": "Performance overlay"
+    },
+    {
+      "name": "stream_overlay_desc",
+      "value": "Change size and transparency, or tap to choose items. Drag to move, double-tap to change layout, hold to lock"
+    },
+    {
+      "name": "stream_overlay_save_failed",
+      "value": "Couldn't save the overlay settings. Try again"
+    },
+    {
+      "name": "stream_preview_title",
+      "value": "Overlay preview"
+    },
+    {
+      "name": "stream_preview_expanded",
+      "value": "Sample data, updated as you adjust"
+    },
+    {
+      "name": "stream_preview_collapsed",
+      "value": "See how size and transparency look"
+    },
+    {
+      "name": "stream_collapse",
+      "value": "Collapse"
+    },
+    {
+      "name": "stream_expand",
+      "value": "Expand"
+    },
+    {
+      "name": "stream_dark",
+      "value": "Dark"
+    },
+    {
+      "name": "stream_light",
+      "value": "Light"
+    },
+    {
+      "name": "stream_report",
+      "value": "Stream report"
+    },
+    {
+      "name": "stream_report_preparing",
+      "value": "Crunching the numbers…"
+    },
+    {
+      "name": "stream_report_default_conclusion",
+      "value": "A steady, smooth session. The frame rate held up well."
+    },
+    {
+      "name": "stream_report_default_tease",
+      "value": "Still working out your playtime. Patience, rookie ♡"
+    },
+    {
+      "name": "stream_report_default_tip",
+      "value": "Keep your current settings and enjoy."
+    },
+    {
+      "name": "stream_report_ai_loading",
+      "value": "Mita is reviewing"
+    },
+    {
+      "name": "stream_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "stream_duration_hm",
+      "value": "%1$s hr %2$s min"
+    },
+    {
+      "name": "stream_duration_ms",
+      "value": "%1$s min %2$s sec"
+    },
+    {
+      "name": "stream_duration_s",
+      "value": "%1$s sec"
+    },
+    {
+      "name": "stream_tease_unknown",
+      "value": "No playtime recorded. Sneaking off, rookie? ♡"
+    },
+    {
+      "name": "stream_tease_under_1m",
+      "value": "Gone after %1$s? That's some stamina, rookie ♡"
+    },
+    {
+      "name": "stream_tease_under_5m",
+      "value": "Only %1$s? You left before the warm-up was over ♡"
+    },
+    {
+      "name": "stream_tease_under_30m",
+      "value": "%1$s of real play. Not a quitter after all ♡"
+    },
+    {
+      "name": "stream_tease_under_2h",
+      "value": "%1$s in. Somebody's getting hooked, rookie ♡"
+    },
+    {
+      "name": "stream_tease_under_4h",
+      "value": "%1$s without a break? The obsession alarm is ringing, rookie ♡"
+    },
+    {
+      "name": "stream_tease_long",
+      "value": "%1$s! Go drink some water and stretch before you wilt, rookie ♡"
+    },
+    {
+      "name": "stream_tip_loss",
+      "value": "Your network is dropping packets ♡ Cut the bitrate by 15–25%, then try 5 GHz, a cable or a closer VPN node."
+    },
+    {
+      "name": "stream_tip_rtt",
+      "value": "Smooth play with an RTT like that? Over a VPN or long distance, pick a node that connects directly instead of through a relay."
+    },
+    {
+      "name": "stream_tip_decode",
+      "value": "The decoder is exhausted, graphics fan ♡ Try H.264, a lower resolution, or turning off HDR and post-processing."
+    },
+    {
+      "name": "stream_tip_host",
+      "value": "Is the host slacking off? Check its GPU load. A lower resolution or frame rate on the server will be steadier."
+    },
+    {
+      "name": "stream_tip_fps",
+      "value": "The frame rate can't reach its target ♡ Lower the FPS a little or choose a more modest quality preset."
+    },
+    {
+      "name": "stream_tip_good",
+      "value": "Hmph, you actually know how to tune this ♡ Save this setup as your high-quality profile."
+    },
+    {
+      "name": "stream_tip_push",
+      "value": "Feeling brave? Raise the bitrate a little, but drop it back as soon as packets go missing."
+    },
+    {
+      "name": "stream_tip_ok",
+      "value": "Stable enough, I suppose ♡ Keep this network and only fine-tune the bitrate if you need to."
+    },
+    {
+      "name": "stream_grade_s_title",
+      "value": "N-not bad at all"
+    },
+    {
+      "name": "stream_grade_s_subtitle",
+      "value": "Hmph, surprisingly smooth"
+    },
+    {
+      "name": "stream_grade_s_conclusion",
+      "value": "A lovely session, with latency and frame rate on their best behavior. Fine, I'll praise you just this once ♡"
+    },
+    {
+      "name": "stream_grade_c_title",
+      "value": "Rookie stream"
+    },
+    {
+      "name": "stream_grade_c_subtitle",
+      "value": "The stutter says it all"
+    },
+    {
+      "name": "stream_grade_c_conclusion",
+      "value": "There's a clear bottleneck: the network or the decoder was overwhelmed. Off you go and tune it, rookie ♡"
+    },
+    {
+      "name": "stream_grade_b_title",
+      "value": "Just about playable"
+    },
+    {
+      "name": "stream_grade_b_subtitle",
+      "value": "Those settings need work"
+    },
+    {
+      "name": "stream_grade_b_conclusion",
+      "value": "Playable overall, but stutter and latency can still be improved. Follow the tips, and no slacking ♡"
+    },
+    {
+      "name": "stream_grade_a_title",
+      "value": "Steady for a rookie"
+    },
+    {
+      "name": "stream_grade_a_subtitle",
+      "value": "Your frame rate held up"
+    },
+    {
+      "name": "stream_grade_a_conclusion",
+      "value": "A stable session, with the odd wobble that hardly matters. You could even push the quality or bitrate a bit ♡"
+    },
+    {
+      "name": "stream_metric_avg_fps",
+      "value": "Average FPS"
+    },
+    {
+      "name": "stream_metric_target",
+      "value": "Target %1$sfps"
+    },
+    {
+      "name": "stream_metric_rendered",
+      "value": "Average rendered"
+    },
+    {
+      "name": "stream_metric_rtt",
+      "value": "Network RTT"
+    },
+    {
+      "name": "stream_metric_fast",
+      "value": "Very responsive"
+    },
+    {
+      "name": "stream_metric_acceptable",
+      "value": "Acceptable"
+    },
+    {
+      "name": "stream_metric_high",
+      "value": "High"
+    },
+    {
+      "name": "stream_metric_easy",
+      "value": "Effortless"
+    },
+    {
+      "name": "stream_metric_normal",
+      "value": "Normal"
+    },
+    {
+      "name": "stream_metric_decode_high",
+      "value": "Under pressure"
+    },
+    {
+      "name": "stream_metric_encode_smooth",
+      "value": "Smooth encoding"
+    },
+    {
+      "name": "stream_metric_host_busy",
+      "value": "Host is busy"
+    },
+    {
+      "name": "stream_metric_clean",
+      "value": "Very clean"
+    },
+    {
+      "name": "stream_metric_wobble",
+      "value": "Slight wobble"
+    },
+    {
+      "name": "stream_metric_attention",
+      "value": "Needs attention"
+    },
+    {
+      "name": "stream_metric_bitrate",
+      "value": "Video bitrate"
+    },
+    {
+      "name": "stream_metric_configured",
+      "value": "Set to %1$s"
+    },
+    {
+      "name": "stream_metric_estimate",
+      "value": "Live estimate"
+    },
+    {
+      "name": "stream_share_generating",
+      "value": "Creating the image…"
+    },
+    {
+      "name": "stream_share_title",
+      "value": "%1$s · Stream report · %2$s"
+    },
+    {
+      "name": "stream_share_desc",
+      "value": "Grade %1$s · %2$s points · %3$s"
+    },
+    {
+      "name": "stream_share_failed",
+      "value": "Couldn't create the image"
+    },
+    {
+      "name": "stream_diag_none",
+      "value": "No diagnostics yet"
+    },
+    {
+      "name": "stream_diag_copied",
+      "value": "Diagnostics copied"
+    },
+    {
+      "name": "stream_diag_copy_failed",
+      "value": "Couldn't copy the diagnostics"
+    },
+    {
+      "name": "stream_report_header",
+      "value": "%1$s · Stream report"
+    },
+    {
+      "name": "stream_report_stamp",
+      "value": "Rookie ♡"
+    },
+    {
+      "name": "stream_report_score",
+      "value": "Overall score"
+    },
+    {
+      "name": "stream_report_hdr",
+      "value": "HDR brightness"
+    },
+    {
+      "name": "stream_report_phone_nits",
+      "value": "Phone SDR white %1$s nits · peak %2$s nits"
+    },
+    {
+      "name": "stream_report_host_nits",
+      "value": "Peak reported by host: %1$s nits"
+    },
+    {
+      "name": "stream_report_tips",
+      "value": "Tuning tips"
+    },
+    {
+      "name": "stream_report_share",
+      "value": "Share report ♡"
+    },
+    {
+      "name": "stream_report_copy",
+      "value": "Copy details"
+    },
+    {
+      "name": "stream_report_close",
+      "value": "Got it, go back"
+    },
+    {
+      "name": "stream_ai_system_prompt",
+      "value": "You are Mita, the assistant in %1$s, and you review each streaming session when it ends. You are sly and a little tsundere, and you like to tease the user gently as a \"rookie\", but you sincerely want to help them tune their stream. Using the data from this session, write a livelier report in English, as if you had gone through the numbers yourself. Be cute, playful and slightly mischievous; phrases such as \"Hmph\", \"it's not like...\" and \"rookie ♡\" are welcome. Do not insult, be vulgar or threaten, and do not make the user sound genuinely bad. Output JSON only, with no markdown and no explanation. Structure: {\"title\":\"title, at most 18 characters\",\"subtitle\":\"subtitle, at most 32 characters\",\"conclusion\":\"summary, at most 95 characters\",\"durationTease\":\"teasing remark about the playtime, at most 95 characters\",\"suggestions\":[\"2 or 3 suggestions, at most 95 characters each\"]}. Suggestions must be based on the data. Do not invent hardware, network or game details, and never let the persona get in the way of useful tuning advice."
+    },
+    {
+      "name": "stream_ai_report_prompt",
+      "value": "Improve this stream report:\ngame=%1$s\nlocal score=%2$s\nlocal conclusion=%3$s\nlocal suggestions=%4$s\nduration ms=%5$s\nconfig=%6$s target fps=%7$s\nmetrics=%8$s\nraw stats=%9$s\nMake the wording more natural than the template and keep the tuning advice actionable."
+    },
+    {
+      "name": "stream_report_ai_ready",
+      "value": "Reviewed by Mita"
+    },
+    {
+      "name": "stream_usbfwd_version_unsupported",
+      "value": "Unsupported USB forwarding capability version"
+    },
+    {
+      "name": "stream_usbfwd_invalid_response",
+      "value": "Invalid USB forwarding capability response"
+    },
+    {
+      "name": "stream_dpi_display_not_found",
+      "value": "Can't find the streamed display. Try again later"
+    },
+    {
+      "name": "stream_dpi_no_session",
+      "value": "No active stream session. Reconnect and try again"
+    },
+    {
+      "name": "stream_dpi_display_unavailable",
+      "value": "The streamed display is unavailable. Try again later"
+    },
+    {
+      "name": "stream_dpi_scale_unsupported",
+      "value": "The display doesn't support this DPI scale. Reload the available options"
+    },
+    {
+      "name": "stream_dpi_no_permission",
+      "value": "Sunshine doesn't have permission to change host DPI"
+    },
+    {
+      "name": "stream_dpi_failed_retry",
+      "value": "Couldn't change host DPI. Try again later"
+    },
+    {
+      "name": "stream_dpi_invalid_request",
+      "value": "Invalid DPI request. Update this app and try again"
+    },
+    {
+      "name": "stream_dpi_os_unsupported",
+      "value": "The host's operating system doesn't support changing DPI"
+    },
+    {
+      "name": "stream_dpi_pair_first",
+      "value": "Pair with Sunshine before changing host DPI"
+    },
+    {
+      "name": "stream_dpi_invalid_response",
+      "value": "Sunshine returned an invalid DPI response"
+    },
+    {
+      "name": "stream_dpi_pairing_expired",
+      "value": "Pairing with Sunshine is no longer valid. Pair again"
+    },
+    {
+      "name": "stream_dpi_refused",
+      "value": "Sunshine didn't allow changing host DPI. Check permissions on the host"
+    },
+    {
+      "name": "stream_dpi_sunshine_unsupported",
+      "value": "This version of Sunshine can't change host DPI. Update Sunshine"
+    },
+    {
+      "name": "stream_dpi_request_failed",
+      "value": "Host DPI request failed"
+    },
+    {
+      "name": "stream_canceled_reason",
+      "value": "Operation stopped: %1$s"
+    },
+    {
+      "name": "stream_canceled",
+      "value": "Operation stopped"
+    },
+    {
+      "name": "stream_blob_cert_download",
+      "value": "Client certificate missing. Can't download clipboard data"
+    },
+    {
+      "name": "stream_probe_cert",
+      "value": "Client certificate missing. Can't run the bandwidth test"
+    },
+    {
+      "name": "stream_probe_endpoint",
+      "value": "Invalid Sunshine bandwidth test endpoint"
+    },
+    {
+      "name": "stream_blob_cert_upload",
+      "value": "Client certificate missing. Can't upload clipboard data"
+    },
+    {
+      "name": "stream_blob_failed",
+      "value": "Clipboard data request failed: %1$s"
+    },
+    {
+      "name": "stream_blob_empty",
+      "value": "Empty response when uploading clipboard data"
+    },
+    {
+      "name": "stream_blob_not_json",
+      "value": "The clipboard upload response isn't JSON: %1$s"
+    },
+    {
+      "name": "stream_blob_no_id",
+      "value": "The clipboard upload response has no id"
+    },
+    {
+      "name": "stream_serverinfo_https_failed",
+      "value": "HTTPS serverinfo failed: %1$s"
+    },
+    {
+      "name": "stream_serverinfo_failed_reason",
+      "value": "Couldn't get server information: %1$s"
+    },
+    {
+      "name": "stream_serverinfo_failed",
+      "value": "Couldn't get server information"
+    },
+    {
+      "name": "stream_launch_failed",
+      "value": "Couldn't start the app"
+    },
+    {
+      "name": "stream_resume_failed",
+      "value": "Couldn't resume the session"
+    },
+    {
+      "name": "stream_unknown_error",
+      "value": "Unknown error"
+    },
+    {
+      "name": "stream_displays_failed",
+      "value": "Couldn't get the display list: %1$s"
+    },
+    {
+      "name": "stream_display_n",
+      "value": "Display %1$s"
+    },
+    {
+      "name": "stream_current_display",
+      "value": "Streamed display"
+    },
+    {
+      "name": "stream_dpi_invalid_scale",
+      "value": "Invalid DPI scale"
+    },
+    {
+      "name": "stream_ai_cert",
+      "value": "Client certificate unavailable. Can't reach the AI endpoint"
+    },
+    {
+      "name": "stream_ai_proxy_off",
+      "value": "The AI proxy is off. Set up the LLM API in Sunshine"
+    },
+    {
+      "name": "stream_ai_unsupported",
+      "value": "This version of Sunshine doesn't support AI. Update to the latest Foundation Sunshine"
+    },
+    {
+      "name": "stream_ai_http_error",
+      "value": "AI service error (HTTP %1$s). Check the LLM settings in Sunshine"
+    },
+    {
+      "name": "stream_ai_error",
+      "value": "AI error: %1$s"
+    },
+    {
+      "name": "stream_stage_platform",
+      "value": "Initializing the platform…"
+    },
+    {
+      "name": "stream_stage_resolve",
+      "value": "Resolving the server address…"
+    },
+    {
+      "name": "stream_stage_rtsp",
+      "value": "Opening the RTSP connection…"
+    },
+    {
+      "name": "stream_stage_control_init",
+      "value": "Initializing the control channel…"
+    },
+    {
+      "name": "stream_stage_video_init",
+      "value": "Initializing the video channel…"
+    },
+    {
+      "name": "stream_stage_audio_init",
+      "value": "Initializing the audio channel…"
+    },
+    {
+      "name": "stream_stage_input_init",
+      "value": "Initializing the input channel…"
+    },
+    {
+      "name": "stream_stage_control_start",
+      "value": "Starting the control stream…"
+    },
+    {
+      "name": "stream_stage_video_start",
+      "value": "Starting the video stream…"
+    },
+    {
+      "name": "stream_stage_audio_start",
+      "value": "Starting the audio stream…"
+    },
+    {
+      "name": "stream_stage_input_start",
+      "value": "Starting the input stream…"
+    },
+    {
+      "name": "stream_stage_n",
+      "value": "Stage %1$s"
+    },
+    {
+      "name": "stream_stage_launch",
+      "value": "Starting the app…"
+    },
+    {
+      "name": "stream_session_failed",
+      "value": "Couldn't start the stream: %1$s"
+    },
+    {
+      "name": "stream_computer_not_found",
+      "value": "PC not found: %1$s"
+    },
+    {
+      "name": "stream_no_address",
+      "value": "No address available for %1$s"
+    },
+    {
+      "name": "stream_nvhttp_uninitialized",
+      "value": "nvHttp is not initialized"
+    },
+    {
+      "name": "stream_stage_init",
+      "value": "Initializing…"
+    },
+    {
+      "name": "stream_stage_retry",
+      "value": "Retrying (%1$s/%2$s)…"
+    },
+    {
+      "name": "stream_surface_failed",
+      "value": "Couldn't set the video surface"
+    },
+    {
+      "name": "stream_launch_not_ready",
+      "value": "Not ready to start the app"
+    },
+    {
+      "name": "stream_quit_running_failed",
+      "value": "Couldn't quit the running app. Close it on the PC"
+    },
+    {
+      "name": "stream_launch_failed_reason",
+      "value": "Couldn't start the app: %1$s"
+    },
+    {
+      "name": "stream_config_missing",
+      "value": "The stream isn't configured"
+    },
+    {
+      "name": "stream_connect_failed_code",
+      "value": "Connection failed. Error code: %1$s"
+    },
+    {
+      "name": "stream_stat_network",
+      "value": "Network: %1$sms"
+    },
+    {
+      "name": "stream_stat_decode",
+      "value": "Decode: %1$sms"
+    },
+    {
+      "name": "stream_stat_host",
+      "value": "Host: %1$sms"
+    },
+    {
+      "name": "stream_stat_fps",
+      "value": "FPS: %1$s"
+    },
+    {
+      "name": "stream_stat_dropped",
+      "value": "Dropped frames: %1$s%2$s"
+    },
+    {
+      "name": "stream_ended",
+      "value": "Stream ended"
+    },
+    {
+      "name": "stream_term_ports",
+      "value": "Blocked ports detected. Check your firewall or port forwarding rules."
+    },
+    {
+      "name": "stream_term_no_video",
+      "value": "No video received. Check your firewall or port forwarding rules (UDP 47998)."
+    },
+    {
+      "name": "stream_term_no_frame",
+      "value": "No complete video frame received. The network may be unstable or the bitrate too high."
+    },
+    {
+      "name": "stream_term_unexpected",
+      "value": "The stream ended unexpectedly. The content may be protected, or the encoder couldn't capture the picture."
+    },
+    {
+      "name": "stream_term_frame_conversion",
+      "value": "Frame conversion error. Try another resolution or turn off HDR."
+    },
+    {
+      "name": "stream_term_control_timeout",
+      "value": "The control connection timed out. Check your network and reconnect."
+    },
+    {
+      "name": "stream_term_recovery_failed",
+      "value": "Audio and video were interrupted and couldn't be recovered. Check your network and reconnect."
+    },
+    {
+      "name": "stream_term_code",
+      "value": "Disconnected (error code: %1$s)"
+    },
+    {
+      "name": "stream_term_open_ports",
+      "value": "Make sure these ports are open:\n%1$s"
+    },
+    {
+      "name": "stream_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "stream_ok",
+      "value": "OK"
+    },
+    {
+      "name": "stream_notification_default",
+      "value": "Moonlight stream"
+    },
+    {
+      "name": "stream_notification_artist",
+      "value": "Moonlight game streaming"
+    },
+    {
+      "name": "stream_avsession_failed",
+      "value": "Couldn't create the AVSession: %1$s"
+    },
+    {
+      "name": "stream_background_failed",
+      "value": "Couldn't start the background task: %1$s"
+    },
+    {
+      "name": "stream_notification_title",
+      "value": "%1$s · Streaming"
+    },
+    {
+      "name": "stream_key_capture_failed",
+      "value": "Couldn't start key capture. The Home button on a Bluetooth controller may close the app (requires system-level signing)"
+    },
+    {
+      "name": "stream_press_again",
+      "value": "Press %1$s again to open stream menu"
+    },
+    {
+      "name": "stream_volume",
+      "value": "Volume %1$s%%"
+    },
+    {
+      "name": "stream_waiting_frame",
+      "value": "Waiting for the first frame…"
+    },
+    {
+      "name": "stream_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "stream_getting_serverinfo",
+      "value": "Getting server information…"
+    },
+    {
+      "name": "stream_connect_failed",
+      "value": "Couldn't connect: %1$s"
+    },
+    {
+      "name": "stream_cb_listen_failed",
+      "value": "Can't monitor the clipboard: %1$s"
+    },
+    {
+      "name": "stream_cb_read_failed",
+      "value": "Couldn't read the local clipboard: %1$s"
+    },
+    {
+      "name": "stream_cb_text",
+      "value": "text"
+    },
+    {
+      "name": "stream_cb_image",
+      "value": "image"
+    },
+    {
+      "name": "stream_cb_read_image_failed",
+      "value": "Couldn't read the image from the local clipboard: %1$s"
+    },
+    {
+      "name": "stream_cb_too_large",
+      "value": "The clipboard %1$s is too large. Sync skipped"
+    },
+    {
+      "name": "stream_cb_ref_too_large",
+      "value": "The clipboard %1$s reference is too large. Sync skipped"
+    },
+    {
+      "name": "stream_cb_upload_failed",
+      "value": "Couldn't upload the clipboard %1$s: %2$s"
+    },
+    {
+      "name": "stream_cb_write_image_failed",
+      "value": "Couldn't write the image to the local clipboard: %1$s"
+    },
+    {
+      "name": "stream_cb_send_failed",
+      "value": "Couldn't send the clipboard: %1$s"
+    },
+    {
+      "name": "stream_cb_no_blob",
+      "value": "Large clipboard transfers aren't set up for this session"
+    },
+    {
+      "name": "stream_cb_remote_too_large",
+      "value": "The remote clipboard content is too large (%1$s bytes, limit %2$s)"
+    },
+    {
+      "name": "stream_cb_remote_over_limit",
+      "value": "The remote clipboard content exceeds the size limit (%1$s bytes)"
+    },
+    {
+      "name": "stream_cb_remote_mismatch",
+      "value": "The remote clipboard content has the wrong size (expected %1$s, got %2$s)"
+    },
+    {
+      "name": "stream_cb_download_failed",
+      "value": "Couldn't download the remote clipboard content: %1$s"
+    },
+    {
+      "name": "stream_cb_write_failed",
+      "value": "Couldn't write to the local clipboard: %1$s"
+    },
+    {
+      "name": "stream_usb_kind_storage",
+      "value": "USB storage"
+    },
+    {
+      "name": "stream_usb_kind_other",
+      "value": "USB device"
+    },
+    {
+      "name": "stream_usbfwd_no_native",
+      "value": "The native UsbIp module is unavailable"
+    },
+    {
+      "name": "stream_usbfwd_device_gone",
+      "value": "The selected USB device was unplugged or is in use. Choose again"
+    },
+    {
+      "name": "stream_usbfwd_service_failed",
+      "value": "Couldn't start the USB/IP service: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_denied",
+      "value": "USB device permission denied"
+    },
+    {
+      "name": "stream_usbfwd_connect_failed",
+      "value": "Couldn't connect to the USB device: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_register_failed",
+      "value": "Couldn't register the device with the USB/IP service: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_host_off",
+      "value": "USB forwarding is off on the host, or its driver isn't installed"
+    },
+    {
+      "name": "stream_usbfwd_host_unavailable",
+      "value": "USB forwarding is unavailable on the host: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_cert",
+      "value": "Pairing certificate missing. Pair with the host first"
+    },
+    {
+      "name": "stream_usbfwd_tunnel_failed",
+      "value": "Couldn't start the reverse tunnel: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_failed",
+      "value": "USB forwarding failed: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_no_session",
+      "value": "Not enough session information to forward the device"
+    },
+    {
+      "name": "stream_usbfwd_stop_first",
+      "value": "Stop the current passthrough first"
+    },
+    {
+      "name": "stream_usbfwd_ready",
+      "value": "%1$s is now passed through to the host"
+    },
+    {
+      "name": "stream_usbfwd_tunnel_lost",
+      "value": "The USB tunnel was interrupted"
+    },
+    {
+      "name": "stream_http_closed",
+      "value": "The HTTP session is closed"
+    },
+    {
+      "name": "stream_http_failed",
+      "value": "HTTP request failed: %1$s"
+    },
+    {
+      "name": "stream_http_empty",
+      "value": "Empty response"
+    },
+    {
+      "name": "stream_http_post_failed",
+      "value": "HTTP POST request failed: %1$s"
+    },
+    {
+      "name": "stream_mic_low_latency_failed",
+      "value": "Couldn't start low-latency microphone capture"
+    },
+    {
+      "name": "stream_mic_capture_failed",
+      "value": "Couldn't start microphone capture: %1$s"
+    },
+    {
+      "name": "stream_mic_init_failed",
+      "value": "Initialization failed: %1$s"
+    },
+    {
+      "name": "stream_probe_length",
+      "value": "The bandwidth test response has the wrong length"
+    },
+    {
+      "name": "stream_toggle_cursor",
+      "value": "Toggle remote cursor"
+    },
+    {
+      "name": "stream_sleep",
+      "value": "Sleep"
+    },
+    {
+      "name": "stream_shortcut_edit",
+      "value": "Edit shortcut"
+    },
+    {
+      "name": "stream_shortcut_name",
+      "value": "Name"
+    },
+    {
+      "name": "stream_shortcut_name_hint",
+      "value": "Shortcut name"
+    },
+    {
+      "name": "stream_shortcut_icon",
+      "value": "Icon"
+    },
+    {
+      "name": "stream_shortcut_color",
+      "value": "Color"
+    },
+    {
+      "name": "stream_shortcut_mode",
+      "value": "Mode"
+    },
+    {
+      "name": "stream_shortcut_combo",
+      "value": "Combo"
+    },
+    {
+      "name": "stream_shortcut_sequence",
+      "value": "Key sequence"
+    },
+    {
+      "name": "stream_shortcut_steps",
+      "value": "Steps"
+    },
+    {
+      "name": "stream_shortcut_step_count",
+      "value": "Steps: %1$s"
+    },
+    {
+      "name": "stream_shortcut_clear",
+      "value": "Clear"
+    },
+    {
+      "name": "stream_shortcut_step_keys",
+      "value": "Keys for this step"
+    },
+    {
+      "name": "stream_shortcut_keys",
+      "value": "Keys"
+    },
+    {
+      "name": "stream_shortcut_add_step",
+      "value": "Add step"
+    },
+    {
+      "name": "stream_shortcut_step_hint",
+      "value": "Choose keys, then tap Add step"
+    },
+    {
+      "name": "stream_shortcut_keys_hint",
+      "value": "Choose keys below"
+    },
+    {
+      "name": "stream_shortcut_sequence_short",
+      "value": "Sequence"
+    },
+    {
+      "name": "stream_shortcut_preview",
+      "value": "Preview"
+    },
+    {
+      "name": "stream_save",
+      "value": "Save"
+    },
+    {
+      "name": "stream_keys_modifier",
+      "value": "Modifiers"
+    },
+    {
+      "name": "stream_keys_function",
+      "value": "Function keys"
+    },
+    {
+      "name": "stream_keys_arrow",
+      "value": "Arrow keys"
+    },
+    {
+      "name": "stream_keys_letter",
+      "value": "Letters"
+    },
+    {
+      "name": "stream_keys_number",
+      "value": "Numbers"
+    },
+    {
+      "name": "stream_keys_symbol",
+      "value": "Symbols"
+    },
+    {
+      "name": "stream_keys_numpad",
+      "value": "Numpad"
+    },
+    {
+      "name": "stream_keys_media",
+      "value": "Media"
+    },
+    {
+      "name": "stream_input_gck_usb",
+      "value": "Game Controller Kit + USB driver (hybrid)"
+    },
+    {
+      "name": "stream_input_gck",
+      "value": "Game Controller Kit (system input)"
+    },
+    {
+      "name": "stream_input_usb",
+      "value": "USB driver (direct control)"
+    },
+    {
+      "name": "stream_wol_failed",
+      "value": "Couldn't send WOL: no port at %1$s is reachable"
+    },
+    {
+      "name": "stream_dns_empty",
+      "value": "DNS lookup for %1$s returned nothing"
+    },
+    {
+      "name": "stream_wol_bad_mac",
+      "value": "Invalid MAC address. Can't send a WOL packet"
+    },
+    {
+      "name": "stream_mdns_identity",
+      "value": "mDNS verification returned an invalid host identity"
+    },
+    {
+      "name": "stream_usb_subnet_not_ready",
+      "value": "USB subnet settings haven't loaded yet, so IPv4 addresses can't be identified. Try again later"
+    },
+    {
+      "name": "stream_no_uuid",
+      "value": "The server response has no host UUID"
+    },
+    {
+      "name": "stream_cannot_connect",
+      "value": "Couldn't connect to %1$s: %2$s"
+    },
+    {
+      "name": "stream_computer_missing",
+      "value": "The PC doesn't exist"
+    },
+    {
+      "name": "stream_pin_wrong",
+      "value": "Incorrect PIN"
+    },
+    {
+      "name": "stream_pairing_busy",
+      "value": "Another device is pairing"
+    },
+    {
+      "name": "stream_pair_failed",
+      "value": "Pairing failed: %1$s"
+    },
+    {
+      "name": "stream_wake_no_mac",
+      "value": "Can't wake the PC: MAC address missing"
+    },
+    {
+      "name": "stream_pc_keyboard",
+      "value": "PC keyboard"
+    }
+  ]
+}

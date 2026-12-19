@@ -23,6 +23,7 @@ import { UsbDriverService, AbstractController } from '../usbdriver/index';
 import { AudioHapticFrameFlag } from '../AudioHapticFrame';
 import { RUMBLE_MAX } from './GamepadTypes';
 import { DeviceVibrationCoordinator } from './DeviceVibrationCoordinator';
+import { VibrationModeIds } from '../../model/SettingValueIds';
 import {
   Ds5HapticsIrV2Frame,
   Ds5HapticsIrLaneV2,
@@ -101,7 +102,7 @@ export class GamepadVibrationService {
   // 设置
   private vibrationFeedbackEnabled = true;
   private gameVibrationStrength = GAME_VIBRATION_STRENGTH_DEFAULT;
-  private vibrationMode = '自动';
+  private vibrationMode: string = VibrationModeIds.AUTO;
   
   // 槽位→设备键的查找函数（由 GamepadManager 提供）
   private deviceKeyToSlotLookup: Map<string, number>;
@@ -824,12 +825,12 @@ export class GamepadVibrationService {
   private shouldRenderUsbOutput(): boolean {
     if (this.usbDriverService.getControllerCount() === 0) return false;
     switch (this.vibrationMode) {
-      case '仅设备':
+      case VibrationModeIds.DEVICE_ONLY:
         return false;
-      case '仅手柄':
-      case '协同':
+      case VibrationModeIds.GAMEPAD_ONLY:
+      case VibrationModeIds.COOP:
         return true;
-      case '自动':
+      case VibrationModeIds.AUTO:
       default:
         return true;
     }
@@ -837,12 +838,12 @@ export class GamepadVibrationService {
 
   private shouldRenderDeviceOutput(): boolean {
     switch (this.vibrationMode) {
-      case '仅手柄':
+      case VibrationModeIds.GAMEPAD_ONLY:
         return false;
-      case '仅设备':
-      case '协同':
+      case VibrationModeIds.DEVICE_ONLY:
+      case VibrationModeIds.COOP:
         return true;
-      case '自动':
+      case VibrationModeIds.AUTO:
       default:
         // Bluetooth/GCK gamepads expose no rumble backend, so the body is the
         // only usable actuator whenever no USB-driven controller exists —
@@ -1136,7 +1137,7 @@ export class GamepadVibrationService {
 
   /** 互补衰减只在「协同」且确实有 USB 手柄承载细节时生效。 */
   private isComplementaryBodyShapingActive(): boolean {
-    return this.vibrationMode === '协同' && this.hasUsbControllers();
+    return this.vibrationMode === VibrationModeIds.COOP && this.hasUsbControllers();
   }
 
   /**

@@ -43,6 +43,7 @@ import { Logger } from '../../common/Logger';
 import { UI } from '../../common/UI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { RawMouseMotion } from '../../utils/RawMouseMotion';
+import { Str } from '../../common/Str';
 
 /**
  * 三修饰键本地热键动作（Ctrl+Alt+Shift+{Q,S,X}，对齐 Android 原版 Game.java）
@@ -1139,7 +1140,7 @@ export class StreamInputHandler {
     if (result !== 0) {
       Logger.warn('StreamInputHandler', `StreamPage: 按键拦截器启动失败 (${result})，手柄 Home 键可能被系统劫持`);
       ToastQueue.show({
-        message: '按键反劫持启动失败：蓝牙手柄 Home 键可能导致退出（需系统级签名）',
+        message: Str.get($r('app.string.stream_key_capture_failed')),
         duration: 3500
       });
       return false;
@@ -1262,7 +1263,7 @@ export class StreamInputHandler {
     this.lastEscUpTime = now;
     this.hasShownEscHint = true;
     const keyLabel = this.getMenuKeyLabel();
-    ToastQueue.show({ message: `再次按 ${keyLabel} 打开串流菜单`, duration: 1500 });
+    ToastQueue.show({ message: Str.get($r('app.string.stream_press_again'), keyLabel), duration: 1500 });
     return false;
   }
 
@@ -1308,7 +1309,7 @@ export class StreamInputHandler {
 
     const percent = Math.round(this.appVolume * 100);
     ToastQueue.show({
-      message: `音量 ${percent}%`,
+      message: Str.get($r('app.string.stream_volume'), percent),
       duration: 1000
     });
   }

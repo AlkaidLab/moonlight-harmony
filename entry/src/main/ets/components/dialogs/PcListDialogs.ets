@@ -21,6 +21,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
+import { Str } from '../../common/Str';
 
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
@@ -45,13 +46,13 @@ export struct PinDialogView {
 
       // 对话框
       Column() {
-        Text('配对 PIN 码')
+        Text(Str.get($r('app.string.main_pin_title')))
           .fontSize(AppSizes.FontHeadline)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
           .margin({ bottom: AppSpacing.Medium })
 
-        Text(`请在 ${this.computerName} 上输入以下 PIN 码：`)
+        Text(Str.get($r('app.string.main_pin_msg'), this.computerName))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
@@ -75,11 +76,11 @@ export struct PinDialogView {
         .width('100%')
         .margin({ bottom: AppSpacing.XLarge })
 
-        Text('正在等待配对完成...')
+        Text(Str.get($r('app.string.main_pin_waiting')))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextSecondary)
 
-        Button('取消')
+        Button(Str.get($r('app.string.main_cancel')))
           .width('100%')
           .height(44)
           .fontSize(AppSizes.FontBody)
@@ -136,13 +137,13 @@ export struct AboutDialogView {
           .fontColor(AppColors.TextSecondary)
           .margin({ bottom: AppSpacing.Large })
 
-        Text('基于 Moonlight 开源项目独立开发的第三方客户端')
+        Text(Str.get($r('app.string.main_about_desc')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
           .margin({ bottom: AppSpacing.Small })
 
-        Text('支持 NVIDIA GeForce Experience 和 Sunshine')
+        Text(Str.get($r('app.string.main_about_support')))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextTertiary)
           .textAlign(TextAlign.Center)
@@ -159,7 +160,7 @@ export struct AboutDialogView {
             .layoutWeight(1)
             .onClick(() => { AboutDialogView.openUrl(GITHUB_URL); })
 
-          Button('复制QQ群号')
+          Button(Str.get($r('app.string.main_copy_qq')))
             .height(40)
             .fontSize(AppSizes.FontBody)
             .fontColor(Color.White)
@@ -172,7 +173,7 @@ export struct AboutDialogView {
         .width('100%')
         .margin({ bottom: AppSpacing.Medium })
 
-        Button('关闭')
+        Button(Str.get($r('app.string.main_close')))
           .width('100%')
           .height(44)
           .fontSize(AppSizes.FontBody)
@@ -195,9 +196,9 @@ export struct AboutDialogView {
   static getVersionInfo(): string {
     try {
       const bundleInfo = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
-      return `版本 ${bundleInfo.versionName} (Build ${bundleInfo.versionCode})`;
+      return Str.get($r('app.string.main_version'), bundleInfo.versionName, bundleInfo.versionCode);
     } catch (_e) {
-      return '版本未知';
+      return Str.get($r('app.string.main_version_unknown'));
     }
   }
 
@@ -208,7 +209,7 @@ export struct AboutDialogView {
       const want: Want = { action: 'ohos.want.action.viewData', uri: url };
       context.startAbility(want);
     } catch (_e) {
-      ToastQueue.show({ message: '无法打开链接' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_open_link_failed')) });
     }
   }
 
@@ -216,10 +217,10 @@ export struct AboutDialogView {
     try {
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, QQ_GROUP_NUMBER);
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
-      ToastQueue.show({ message: `群号 ${QQ_GROUP_NUMBER} 已复制，请在 QQ 中搜索加入` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_qq_copied'), QQ_GROUP_NUMBER) });
     } catch (_e) {
       // 复制失败降级提示，便于用户手动记录群号
-      ToastQueue.show({ message: `复制失败，请手动记录群号 ${QQ_GROUP_NUMBER}` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_qq_copy_failed'), QQ_GROUP_NUMBER) });
     }
   }
 }

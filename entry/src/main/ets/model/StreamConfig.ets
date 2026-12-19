@@ -13,6 +13,8 @@
  *
  * 参考 Android 版本 StreamConfiguration.java
  */
+import { AudioVibrationSceneIds, VibrationModeIds } from './SettingValueIds';
+
 export const GAME_VIBRATION_STRENGTH_MIN = 0;
 export const GAME_VIBRATION_STRENGTH_MAX = 200;
 export const GAME_VIBRATION_STRENGTH_ORIGINAL = 100;
@@ -258,11 +260,11 @@ export function getDefaultStreamConfig(): StreamConfig {
     multiController: true,
     attachedGamepadMask: 0,
     enableVibration: true,
-    vibrationMode: '自动',
+    vibrationMode: VibrationModeIds.AUTO,
     gameVibrationStrength: GAME_VIBRATION_STRENGTH_DEFAULT,
     enableAudioVibration: false,
     audioVibrationStrength: 60,
-    audioVibrationSceneMode: '游戏/电影',
+    audioVibrationSceneMode: AudioVibrationSceneIds.GAME_MOVIE,
     deadzone: 7,
     flipFaceButtons: false,
 

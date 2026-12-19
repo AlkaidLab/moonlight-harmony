@@ -1,0 +1,2200 @@
+{
+  "string": [
+    {
+      "name": "stream_usb_driver",
+      "value": "USB驱动"
+    },
+    {
+      "name": "stream_keyboard",
+      "value": "键盘"
+    },
+    {
+      "name": "stream_touch",
+      "value": "触控"
+    },
+    {
+      "name": "stream_gamepad",
+      "value": "手柄"
+    },
+    {
+      "name": "stream_mouse",
+      "value": "鼠标"
+    },
+    {
+      "name": "stream_exit",
+      "value": "退出"
+    },
+    {
+      "name": "stream_shortcut_new",
+      "value": "新建快捷键"
+    },
+    {
+      "name": "stream_shortcut_restore",
+      "value": "恢复预置快捷键"
+    },
+    {
+      "name": "stream_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "stream_shortcut_add",
+      "value": "添加快捷键"
+    },
+    {
+      "name": "stream_shortcut_restorable",
+      "value": "有 %1$s 个预置快捷键可恢复"
+    },
+    {
+      "name": "stream_shortcut_restore_all",
+      "value": "全部恢复"
+    },
+    {
+      "name": "stream_shortcut_restore_choose",
+      "value": "选择要恢复的快捷键"
+    },
+    {
+      "name": "stream_bitrate_set",
+      "value": "码率已调整为 %1$s"
+    },
+    {
+      "name": "stream_bitrate_failed",
+      "value": "码率调整失败"
+    },
+    {
+      "name": "stream_bitrate_failed_reason",
+      "value": "码率调整失败: %1$s"
+    },
+    {
+      "name": "stream_connection_unavailable",
+      "value": "串流连接已不可用"
+    },
+    {
+      "name": "stream_dpi_read_failed",
+      "value": "读取主机 DPI 失败: %1$s"
+    },
+    {
+      "name": "stream_dpi_unsupported",
+      "value": "当前串流屏幕不支持调整 DPI"
+    },
+    {
+      "name": "stream_current_value",
+      "value": "当前值"
+    },
+    {
+      "name": "stream_recommended",
+      "value": "推荐"
+    },
+    {
+      "name": "stream_dpi_title",
+      "value": "主机 DPI"
+    },
+    {
+      "name": "stream_host_display",
+      "value": "主机显示器"
+    },
+    {
+      "name": "stream_dpi_failed",
+      "value": "主机 DPI 调整失败"
+    },
+    {
+      "name": "stream_dpi_submitted",
+      "value": "已提交 DPI %1$s%%，尚未确认生效"
+    },
+    {
+      "name": "stream_dpi_set",
+      "value": "主机 DPI 已调整为 %1$s%%"
+    },
+    {
+      "name": "stream_dpi_failed_reason",
+      "value": "主机 DPI 调整失败: %1$s"
+    },
+    {
+      "name": "stream_windowed",
+      "value": "窗口模式"
+    },
+    {
+      "name": "stream_fullscreen",
+      "value": "全屏模式"
+    },
+    {
+      "name": "stream_windowed_desc",
+      "value": "切换到悬浮窗口，方便多任务"
+    },
+    {
+      "name": "stream_fullscreen_desc",
+      "value": "切换到沉浸式全屏"
+    },
+    {
+      "name": "stream_disconnect",
+      "value": "断开连接"
+    },
+    {
+      "name": "stream_disconnect_desc",
+      "value": "游戏继续在主机上运行"
+    },
+    {
+      "name": "stream_quit_game",
+      "value": "退出游戏"
+    },
+    {
+      "name": "stream_quit_game_desc",
+      "value": "关闭主机上的游戏"
+    },
+    {
+      "name": "stream_leave_title",
+      "value": "离开串流"
+    },
+    {
+      "name": "stream_keep_playing",
+      "value": "继续游戏"
+    },
+    {
+      "name": "stream_current_mode",
+      "value": "✓ 当前模式"
+    },
+    {
+      "name": "stream_touch_mode_choose",
+      "value": "选择触摸模式"
+    },
+    {
+      "name": "stream_usb_takeover_title",
+      "value": "强制 USB 驱动接管"
+    },
+    {
+      "name": "stream_usb_takeover_msg",
+      "value": "放弃系统手柄接口 (GCK)，改由 USB 驱动直接处理手柄输入。\n\n仅在手柄输入异常或需要 USB 低延迟时使用。蓝牙手柄不受此选项影响。\n\n当前连接的 USB 手柄会短暂断开并重新连接。"
+    },
+    {
+      "name": "stream_usb_takeover",
+      "value": "接管"
+    },
+    {
+      "name": "stream_usb_driver_already",
+      "value": "当前已是 USB 驱动模式"
+    },
+    {
+      "name": "stream_usb_driver_on",
+      "value": "USB驱动 ✓"
+    },
+    {
+      "name": "stream_mouse_on",
+      "value": "鼠标 ✓"
+    },
+    {
+      "name": "stream_usb_passthrough",
+      "value": "直通主机"
+    },
+    {
+      "name": "stream_dpi_reading",
+      "value": "读取中"
+    },
+    {
+      "name": "stream_unlock",
+      "value": "解锁"
+    },
+    {
+      "name": "stream_monitor",
+      "value": "监控"
+    },
+    {
+      "name": "stream_mic",
+      "value": "麦克风"
+    },
+    {
+      "name": "stream_mic_muted",
+      "value": "已静音"
+    },
+    {
+      "name": "stream_mic_not_requested",
+      "value": "主机未请求麦克风"
+    },
+    {
+      "name": "stream_mic_on",
+      "value": "麦克风已开启"
+    },
+    {
+      "name": "stream_mic_off",
+      "value": "麦克风已关闭"
+    },
+    {
+      "name": "stream_key_capture",
+      "value": "反劫持"
+    },
+    {
+      "name": "stream_key_capture_off",
+      "value": "已关闭"
+    },
+    {
+      "name": "stream_more_settings",
+      "value": "更多设置"
+    },
+    {
+      "name": "stream_more_settings_gyro",
+      "value": "虚拟手柄、体感助手"
+    },
+    {
+      "name": "stream_virtual_gamepad",
+      "value": "虚拟手柄"
+    },
+    {
+      "name": "stream_custom_keys",
+      "value": "自定义按键"
+    },
+    {
+      "name": "stream_custom_keys_desc",
+      "value": "自由放置的屏幕虚拟按键"
+    },
+    {
+      "name": "stream_edit_layout",
+      "value": "编辑布局"
+    },
+    {
+      "name": "stream_export",
+      "value": "导出"
+    },
+    {
+      "name": "stream_import",
+      "value": "导入"
+    },
+    {
+      "name": "stream_zoom",
+      "value": "画面缩放"
+    },
+    {
+      "name": "stream_reset",
+      "value": "重置"
+    },
+    {
+      "name": "stream_zoom_desc",
+      "value": "双指缩放操控画面，最大 10x"
+    },
+    {
+      "name": "stream_virtual_gamepad_desc",
+      "value": "屏幕虚拟手柄叠加层"
+    },
+    {
+      "name": "stream_touch_through",
+      "value": "触摸穿透"
+    },
+    {
+      "name": "stream_touch_through_desc",
+      "value": "允许触摸穿透手柄操控画面"
+    },
+    {
+      "name": "stream_opacity",
+      "value": "透明度"
+    },
+    {
+      "name": "stream_size",
+      "value": "大小"
+    },
+    {
+      "name": "stream_audio_vibration",
+      "value": "音频振动"
+    },
+    {
+      "name": "stream_audio_vibration_live",
+      "value": "场景和强度会在当前串流中即时生效"
+    },
+    {
+      "name": "stream_audio_vibration_desc",
+      "value": "跟随游戏或音乐节奏产生触觉反馈"
+    },
+    {
+      "name": "stream_scene",
+      "value": "场景"
+    },
+    {
+      "name": "stream_scene_game",
+      "value": "游戏"
+    },
+    {
+      "name": "stream_scene_music",
+      "value": "音乐"
+    },
+    {
+      "name": "stream_strength",
+      "value": "强度"
+    },
+    {
+      "name": "stream_bitrate",
+      "value": "码率调整"
+    },
+    {
+      "name": "stream_abr",
+      "value": "智能码率"
+    },
+    {
+      "name": "stream_abr_running",
+      "value": "运行中"
+    },
+    {
+      "name": "stream_abr_enabled",
+      "value": "智能码率已启用"
+    },
+    {
+      "name": "stream_abr_disabled",
+      "value": "智能码率已关闭，恢复手动设置"
+    },
+    {
+      "name": "stream_abr_desc",
+      "value": "实时调整串流画质，需 Foundation Sunshine 支持"
+    },
+    {
+      "name": "stream_adjusting",
+      "value": "调整中..."
+    },
+    {
+      "name": "stream_abr_active_desc",
+      "value": "网络自适应调节中，丢包升高自动降码率"
+    },
+    {
+      "name": "stream_gyro",
+      "value": "体感助手"
+    },
+    {
+      "name": "stream_gyro_desc",
+      "value": "陀螺仪 → 右摇杆映射"
+    },
+    {
+      "name": "stream_gyro_missing",
+      "value": "⚠ 设备无陀螺仪"
+    },
+    {
+      "name": "stream_sensitivity",
+      "value": "灵敏度"
+    },
+    {
+      "name": "stream_invert_x",
+      "value": "X轴反转"
+    },
+    {
+      "name": "stream_invert_y",
+      "value": "Y轴反转"
+    },
+    {
+      "name": "stream_activation",
+      "value": "激活方式"
+    },
+    {
+      "name": "stream_activation_always",
+      "value": "始终"
+    },
+    {
+      "name": "stream_server_commands",
+      "value": "服务端指令"
+    },
+    {
+      "name": "stream_server_commands_desc",
+      "value": "执行 Sunshine 预设脚本"
+    },
+    {
+      "name": "stream_shortcuts",
+      "value": "快捷键"
+    },
+    {
+      "name": "stream_overlay_off",
+      "value": "当前: 关闭"
+    },
+    {
+      "name": "stream_overlay_pinned",
+      "value": "当前: 固定显示"
+    },
+    {
+      "name": "stream_overlay_floating",
+      "value": "当前: 悬浮显示"
+    },
+    {
+      "name": "stream_usb_auto_off",
+      "value": "手柄自动直通已关闭，可手动选择设备"
+    },
+    {
+      "name": "stream_usb_choose",
+      "value": "请选择 USB 设备"
+    },
+    {
+      "name": "stream_usb_connecting",
+      "value": "连接中: %1$s"
+    },
+    {
+      "name": "stream_usb_ready",
+      "value": "已直通: %1$s"
+    },
+    {
+      "name": "stream_usb_error",
+      "value": "失败: %1$s"
+    },
+    {
+      "name": "stream_usb_stop",
+      "value": "停止直通"
+    },
+    {
+      "name": "stream_usb_stop_desc",
+      "value": "使用 U 盘时，请先在主机上安全弹出"
+    },
+    {
+      "name": "stream_usb_none",
+      "value": "没有可用的 USB 设备，连接后请重新打开"
+    },
+    {
+      "name": "stream_usb_title",
+      "value": "USB 直通主机"
+    },
+    {
+      "name": "stream_usb_stopped",
+      "value": "已停止 USB 直通"
+    },
+    {
+      "name": "stream_usb_failed",
+      "value": "USB 直通失败：%1$s"
+    },
+    {
+      "name": "stream_menu_continue",
+      "value": "🎮 继续游戏"
+    },
+    {
+      "name": "stream_menu_continue_desc",
+      "value": "关闭此菜单，继续串流"
+    },
+    {
+      "name": "stream_menu_esc",
+      "value": "⎋ 发送 ESC"
+    },
+    {
+      "name": "stream_menu_esc_desc",
+      "value": "向远程发送 ESC 键"
+    },
+    {
+      "name": "stream_menu_win",
+      "value": "⊞ 发送 Win"
+    },
+    {
+      "name": "stream_menu_win_desc",
+      "value": "打开/关闭 Windows 开始菜单"
+    },
+    {
+      "name": "stream_menu_hdr",
+      "value": "🌈 切换 HDR"
+    },
+    {
+      "name": "stream_menu_hdr_desc",
+      "value": "发送 Win+Alt+B 切换 HDR"
+    },
+    {
+      "name": "stream_menu_osk",
+      "value": "⌨️ 打开主机键盘"
+    },
+    {
+      "name": "stream_menu_osk_desc",
+      "value": "发送 Win+Ctrl+O 呼出系统键盘"
+    },
+    {
+      "name": "stream_menu_touch",
+      "value": "👆 切换触摸模式"
+    },
+    {
+      "name": "stream_now",
+      "value": "当前: %1$s"
+    },
+    {
+      "name": "stream_menu_overlay_hide",
+      "value": "📊 隐藏性能监控"
+    },
+    {
+      "name": "stream_menu_overlay_show",
+      "value": "📊 显示性能监控"
+    },
+    {
+      "name": "stream_menu_controller_hide",
+      "value": "🎮 隐藏虚拟按键"
+    },
+    {
+      "name": "stream_menu_controller_show",
+      "value": "🎮 显示虚拟按键"
+    },
+    {
+      "name": "stream_menu_controller_desc",
+      "value": "切换屏幕虚拟控制器"
+    },
+    {
+      "name": "stream_menu_usb",
+      "value": "🔌 USB 直通主机"
+    },
+    {
+      "name": "stream_menu_disconnect",
+      "value": "🔌 断开连接"
+    },
+    {
+      "name": "stream_menu_disconnect_desc",
+      "value": "结束串流但保持游戏运行"
+    },
+    {
+      "name": "stream_menu_quit",
+      "value": "🚪 退出游戏"
+    },
+    {
+      "name": "stream_menu_quit_desc",
+      "value": "关闭远程游戏并返回"
+    },
+    {
+      "name": "stream_menu_title",
+      "value": "🍥 串流菜单"
+    },
+    {
+      "name": "stream_menu_desc",
+      "value": "按返回键可再次打开此菜单"
+    },
+    {
+      "name": "stream_sent_esc",
+      "value": "已发送 ESC"
+    },
+    {
+      "name": "stream_sent_win",
+      "value": "已发送 Win"
+    },
+    {
+      "name": "stream_sent_hdr",
+      "value": "已发送 Win+Alt+B"
+    },
+    {
+      "name": "stream_sent_osk",
+      "value": "已发送 Win+Ctrl+O"
+    },
+    {
+      "name": "stream_menu_cursor",
+      "value": "🖱️ 切换远程鼠标指针"
+    },
+    {
+      "name": "stream_menu_cursor_desc",
+      "value": "发送 Ctrl+Alt+Shift+N 切换鼠标"
+    },
+    {
+      "name": "stream_menu_touch_choose",
+      "value": "👆 选择触摸模式"
+    },
+    {
+      "name": "stream_sent_cursor",
+      "value": "已发送切换远程鼠标指针"
+    },
+    {
+      "name": "stream_switched_to_mode",
+      "value": "已切换到%1$s"
+    },
+    {
+      "name": "stream_clipboard_error",
+      "value": "剪贴板同步错误: %1$s"
+    },
+    {
+      "name": "stream_gamepad_connected",
+      "value": "手柄已连接: %1$s"
+    },
+    {
+      "name": "stream_gamepad_disconnected",
+      "value": "手柄已断开"
+    },
+    {
+      "name": "stream_ai_connected",
+      "value": "✨ AI LLM 已连接，可使用 AIV+ 功能"
+    },
+    {
+      "name": "stream_net_weak_soon",
+      "value": "📶 系统预测约 %1$ss 后进入弱信号区，建议降低画质或保留信号良好位置"
+    },
+    {
+      "name": "stream_net_congested",
+      "value": "📡 网络拥塞，可能出现卡顿，建议降低分辨率/码率"
+    },
+    {
+      "name": "stream_net_switching",
+      "value": "🔄 网络频繁切换中，可能影响串流稳定性"
+    },
+    {
+      "name": "stream_name_and_count",
+      "value": "%1$s（共 %2$s 个）"
+    },
+    {
+      "name": "stream_usb_unknown_title",
+      "value": "检测到未识别的 USB 手柄"
+    },
+    {
+      "name": "stream_usb_unknown_msg",
+      "value": "已识别为 %1$s，但系统未将其注册为手柄，可能导致按键无响应。\n\n是否切换到 USB 驱动模式？"
+    },
+    {
+      "name": "stream_usb_unknown_skip",
+      "value": "本次跳过"
+    },
+    {
+      "name": "stream_usb_unknown_enable",
+      "value": "启用 USB 驱动"
+    },
+    {
+      "name": "stream_key_capture_unsupported",
+      "value": "当前设备不支持按键反劫持（需 API 13+）"
+    },
+    {
+      "name": "stream_key_capture_enabled",
+      "value": "按键反劫持已开启，物理按键将转发主机"
+    },
+    {
+      "name": "stream_key_capture_stop_failed",
+      "value": "按键反劫持关闭失败，可再次点击重试"
+    },
+    {
+      "name": "stream_key_capture_disabled",
+      "value": "按键反劫持已关闭，手柄 Home 键恢复系统处理"
+    },
+    {
+      "name": "stream_setting_save_failed",
+      "value": "设置保存失败，下次串流可能沿用旧值"
+    },
+    {
+      "name": "stream_shortcut_deleted",
+      "value": "快捷键 \"%1$s\" 已删除"
+    },
+    {
+      "name": "stream_mouse_emu_on",
+      "value": "手柄鼠标模拟已开启"
+    },
+    {
+      "name": "stream_mouse_emu_off",
+      "value": "手柄鼠标模拟已关闭"
+    },
+    {
+      "name": "stream_overlay_unlocked",
+      "value": "已解锁覆盖层"
+    },
+    {
+      "name": "stream_zoom_on",
+      "value": "画面缩放已开启，双指捏合缩放画面"
+    },
+    {
+      "name": "stream_zoom_off",
+      "value": "画面缩放已关闭"
+    },
+    {
+      "name": "stream_zoom_reset",
+      "value": "缩放已重置"
+    },
+    {
+      "name": "stream_key_capture_help_failed",
+      "value": "反劫持停止失败，暂无法打开快捷键帮助"
+    },
+    {
+      "name": "stream_hotkeys_title",
+      "value": "⌨️ 串流快捷键"
+    },
+    {
+      "name": "stream_hotkeys_msg",
+      "value": "双击菜单键（默认 ESC）：打开串流菜单\nCtrl+Alt+Shift+Q：断开连接\nCtrl+Alt+Shift+S：切换性能监控\nCtrl+Alt+Shift+X：显示本帮助"
+    },
+    {
+      "name": "stream_got_it",
+      "value": "知道了"
+    },
+    {
+      "name": "stream_shortcut_updated",
+      "value": "快捷键 \"%1$s\" 已更新"
+    },
+    {
+      "name": "stream_shortcut_added",
+      "value": "快捷键 \"%1$s\" 已添加"
+    },
+    {
+      "name": "stream_switched_to",
+      "value": "已切换到: %1$s"
+    },
+    {
+      "name": "stream_only_one_profile",
+      "value": "仅有一个配置"
+    },
+    {
+      "name": "stream_upscale_on",
+      "value": "%1$s 超分已启用: %2$s×%3$s → %4$s×%5$s"
+    },
+    {
+      "name": "stream_upscale_unneeded",
+      "value": "超分辨率未生效: 串流 %1$s×%2$s ≥ 屏幕 %3$s×%4$s"
+    },
+    {
+      "name": "stream_upscale_failed",
+      "value": "超分辨率初始化失败，已自动关闭 (%1$s×%2$s → %3$s×%4$s)"
+    },
+    {
+      "name": "stream_ds5_fallback",
+      "value": "主机未启用 DS5 触控板协议，已回退为普通触控板"
+    },
+    {
+      "name": "stream_remote_game",
+      "value": "远程游戏"
+    },
+    {
+      "name": "stream_clipboard_denied",
+      "value": "未授予剪贴板权限，无法启用剪贴板同步"
+    },
+    {
+      "name": "stream_please_wait",
+      "value": "%1$s，请稍候…"
+    },
+    {
+      "name": "stream_ending",
+      "value": "正在结束串流…"
+    },
+    {
+      "name": "stream_disconnecting",
+      "value": "正在断开串流"
+    },
+    {
+      "name": "stream_quitting",
+      "value": "正在退出游戏"
+    },
+    {
+      "name": "stream_reconnected",
+      "value": "已重新连接"
+    },
+    {
+      "name": "stream_reconnect_failed",
+      "value": "重连失败，请手动重试"
+    },
+    {
+      "name": "stream_command_sent",
+      "value": "指令已发送"
+    },
+    {
+      "name": "stream_command_failed",
+      "value": "指令发送失败"
+    },
+    {
+      "name": "stream_command_failed_reason",
+      "value": "指令发送失败: %1$s"
+    },
+    {
+      "name": "stream_ds5_unavailable",
+      "value": "主机未启用 DS5 触控板协议"
+    },
+    {
+      "name": "stream_switch_failed",
+      "value": "切换失败，请重试"
+    },
+    {
+      "name": "stream_switch_failed_reason",
+      "value": "切换失败: %1$s"
+    },
+    {
+      "name": "stream_ai_unavailable",
+      "value": "AI 服务不可用（未连接到 Sunshine）"
+    },
+    {
+      "name": "stream_host_keyboard",
+      "value": "主机键盘"
+    },
+    {
+      "name": "stream_virtual_keyboard",
+      "value": "虚拟键盘"
+    },
+    {
+      "name": "stream_net_slow",
+      "value": "网速慢，请尝试降低码率或使用有线连接"
+    },
+    {
+      "name": "stream_net_unstable",
+      "value": "网络连接不稳定"
+    },
+    {
+      "name": "stream_connecting",
+      "value": "正在连接..."
+    },
+    {
+      "name": "stream_back",
+      "value": "返回"
+    },
+    {
+      "name": "stream_touch_trackpad",
+      "value": "触控板"
+    },
+    {
+      "name": "stream_touch_trackpad_desc",
+      "value": "像笔记本触控板一样操作"
+    },
+    {
+      "name": "stream_touch_direct",
+      "value": "多点触控"
+    },
+    {
+      "name": "stream_touch_direct_desc",
+      "value": "直接点击屏幕位置"
+    },
+    {
+      "name": "stream_touch_mouse",
+      "value": "触摸鼠标"
+    },
+    {
+      "name": "stream_touch_mouse_desc",
+      "value": "模拟鼠标移动和点击"
+    },
+    {
+      "name": "stream_touch_ds5",
+      "value": "DS5 区域触控板"
+    },
+    {
+      "name": "stream_touch_ds5_desc",
+      "value": "仅使用屏幕底部区域，区域外保留普通多点触控"
+    },
+    {
+      "name": "stream_tip_esc",
+      "value": "🐚 双击 ESC 可以呼出游戏菜单，不想用可以在设置里换成 F1/F12/~ 哦～"
+    },
+    {
+      "name": "stream_tip_start",
+      "value": "🐚 长按 Start 键也能呼出游戏菜单，不用伸手摸屏幕～"
+    },
+    {
+      "name": "stream_tip_overlay",
+      "value": "🐚 性能覆盖层双击切换横/竖布局，长按锁定后画面事件可以穿透过去～"
+    },
+    {
+      "name": "stream_tip_double_bind",
+      "value": "🐚 自定义按键的双击绑定可以单独设置一个动作，摇杆的 L3/R3 就是这么做的～"
+    },
+    {
+      "name": "stream_tip_zoom",
+      "value": "🐚 双指捏合可以缩放画面最高 10x，单指还能继续平移～"
+    },
+    {
+      "name": "stream_tip_trackpad",
+      "value": "🐚 触控板模式支持双指滚动、长按拖拽、双击拖拽全套手势～"
+    },
+    {
+      "name": "stream_tip_vibration",
+      "value": "🐚 没有手柄也能感受振动反馈：开启音频振动，手机马达跟着低频/鼓点震起来～"
+    },
+    {
+      "name": "stream_tip_music",
+      "value": "🐚 音频振动有\"音乐/节奏\"模式，听歌时手机会跟节拍跳～"
+    },
+    {
+      "name": "stream_tip_stereo",
+      "value": "🐚 USB 手柄支持立体声空间感振动：声源偏左低频马达增强，偏右高频马达增强～"
+    },
+    {
+      "name": "stream_tip_haptic",
+      "value": "🐚 自定义按键支持 HD Haptic 触感分级，按下去的回馈也能定制～"
+    },
+    {
+      "name": "stream_tip_hdr_vivid",
+      "value": "🐚 鸿蒙的 HDR Vivid 比 HDR10 强：色准、亮度映射、暗部细节都不在一个量级～"
+    },
+    {
+      "name": "stream_tip_xengine",
+      "value": "🐚 XEngine 是华为 GPU 加速的硬件超分，开了不掉帧还更清晰～"
+    },
+    {
+      "name": "stream_tip_upscale_auto",
+      "value": "🐚 超分辨率\"自动\"模式会优先 XEngine，不支持时回退 FSR 1～"
+    },
+    {
+      "name": "stream_tip_sdr_hdr",
+      "value": "🐚 SDR→HDR 映像增强可以让普通 SDR 画面焕发 HDR 光彩～"
+    },
+    {
+      "name": "stream_tip_oled",
+      "value": "🐚 OLED 暗部校正可以消除低亮度模式切换的闪烁（MatePad Pro 12.2 适配）～"
+    },
+    {
+      "name": "stream_tip_position",
+      "value": "🐚 画面位置支持 9 宫格 + 水平/垂直百分比偏移，刘海挡画面终结～"
+    },
+    {
+      "name": "stream_tip_stick_mouse",
+      "value": "🐚 没接鼠标？摇杆可以模拟鼠标，桌面和策略游戏照样操作～"
+    },
+    {
+      "name": "stream_tip_gyro",
+      "value": "🐚 陀螺仪体感瞄准是真的能用，FPS 微调比纯摇杆精准多了～"
+    },
+    {
+      "name": "stream_tip_ds_touchpad",
+      "value": "🐚 DualSense / DualShock4 USB 连接时可以把触摸板当鼠标用～"
+    },
+    {
+      "name": "stream_tip_usb_polling",
+      "value": "🐚 Xbox / PS 手柄自动启用 USB 高速模式，理论可达 1000Hz 轮询～"
+    },
+    {
+      "name": "stream_tip_switch",
+      "value": "🐚 Joy-Con / Pro Controller 也能用，按键映射已经内置好～"
+    },
+    {
+      "name": "stream_tip_home",
+      "value": "🐚 蓝牙手柄的 Home 键已防误触，再也不会被弹出去了～"
+    },
+    {
+      "name": "stream_tip_background",
+      "value": "🐚 应用列表的背景图会跟着你长按选中的应用自动切换，是当前应用的封面哦～"
+    },
+    {
+      "name": "stream_tip_small_icons",
+      "value": "🐚 应用列表右上角图标可以切换小图标列表模式，长列表更省空间～"
+    },
+    {
+      "name": "stream_tip_theme",
+      "value": "🐚 主题有巧克力深色和 Gura 鲨鱼蓝浅色两套，设置里切换试试～"
+    },
+    {
+      "name": "stream_tip_ime_lock",
+      "value": "🐚 IME 输入面板右上角 🔒/🔓 可以锁定快捷条，避免误触收起～"
+    },
+    {
+      "name": "stream_tip_profiles",
+      "value": "🐚 自定义按键支持多档配置档案，不同游戏自动加载上次用的那套～"
+    },
+    {
+      "name": "stream_tip_colors",
+      "value": "🐚 自定义按键支持智能配色：12 套预设 + 屏幕取色一键匹配壁纸～"
+    },
+    {
+      "name": "stream_tip_honeycomb",
+      "value": "🐚 自定义按键的蜂窝六边形群组可以一键生成 7 枚六边形按键～"
+    },
+    {
+      "name": "stream_tip_snap",
+      "value": "🐚 自定义按键编辑模式有 PPT 风格的对齐吸附线，拖拽就能对齐～"
+    },
+    {
+      "name": "stream_tip_qr",
+      "value": "🐚 自定义按键二维码分享用 v3 压缩算法，最多 30 个按键也能塞进一张码～"
+    },
+    {
+      "name": "stream_tip_super_cmd",
+      "value": "🐚 每个应用可以配置专属的\"超级指令\"，启动时自动按顺序执行～"
+    },
+    {
+      "name": "stream_tip_pin_address",
+      "value": "🐚 网络测试后可以锁定首选地址，跨网络场景下连接更可靠～"
+    },
+    {
+      "name": "stream_tip_abr",
+      "value": "🐚 智能码率（ABR）会实时监控丢包延迟自动调节，弱网时主动请求关键帧加速恢复～"
+    },
+    {
+      "name": "stream_tip_live_bitrate",
+      "value": "🐚 串流中可以动态调节码率，不用退出重连就能找到网络最佳值～"
+    },
+    {
+      "name": "stream_tip_foundation",
+      "value": "🐚 Foundation Sunshine 服务端能解锁更多增强：HDR Vivid、振动反馈、剪贴板同步、LLM 决策中心～"
+    },
+    {
+      "name": "stream_tip_backup",
+      "value": "🐚 设置自动备份会加密保存到本地（HUKS + AES-256-GCM），换设备也能秒恢复～"
+    },
+    {
+      "name": "stream_tip_report",
+      "value": "🐚 串流结束有「杂鱼串流战报」可以看，还能生成 PNG 分享图～"
+    },
+    {
+      "name": "stream_perf_resolution",
+      "value": "分辨率"
+    },
+    {
+      "name": "stream_perf_decoder",
+      "value": "解码器"
+    },
+    {
+      "name": "stream_perf_fps",
+      "value": "帧率"
+    },
+    {
+      "name": "stream_perf_loss",
+      "value": "丢包率"
+    },
+    {
+      "name": "stream_perf_bandwidth",
+      "value": "带宽"
+    },
+    {
+      "name": "stream_perf_network",
+      "value": "网络状态"
+    },
+    {
+      "name": "stream_perf_decode",
+      "value": "解码延迟"
+    },
+    {
+      "name": "stream_perf_host",
+      "value": "主机延迟"
+    },
+    {
+      "name": "stream_perf_battery",
+      "value": "电池"
+    },
+    {
+      "name": "stream_perf_resolution_desc",
+      "value": "显示当前串流的分辨率和帧率。客户端分辨率是从服务器接收的视频分辨率，这可能与主机端设置的分辨率不同。"
+    },
+    {
+      "name": "stream_perf_decoder_desc",
+      "value": "显示当前使用的视频编解码器。HEVC比AVC提供更好的压缩效率，在相同码率下能获得更好的画质。HDR表示正在使用高动态范围，能显示更丰富的色彩和对比度。"
+    },
+    {
+      "name": "stream_perf_fps_desc",
+      "value": "Rx为从服务器接收的帧率，Rd为实际渲染到屏幕的帧率。如果渲染帧率低于接收帧率，可能是解码或显示瓶颈。"
+    },
+    {
+      "name": "stream_perf_loss_desc",
+      "value": "显示网络传输过程中丢失的数据包百分比。低于1%是优秀，1-5%是可接受，高于5%可能导致画面卡顿或花屏。"
+    },
+    {
+      "name": "stream_perf_bitrate",
+      "value": "码率"
+    },
+    {
+      "name": "stream_perf_bitrate_desc",
+      "value": "当前视频流的下载带宽。带宽越高，画质越好，但也需要更快的网络连接。建议根据网络带宽调整码率设置。"
+    },
+    {
+      "name": "stream_perf_latency",
+      "value": "网络延迟"
+    },
+    {
+      "name": "stream_perf_latency_desc",
+      "value": "网络往返延迟(RTT)，即数据包从客户端到服务器再返回的时间。低于20ms是优秀，20-50ms是良好，高于100ms可能感受到明显延迟。"
+    },
+    {
+      "name": "stream_perf_decode_desc",
+      "value": "视频帧解码所需的时间。低于10ms是优秀，10-20ms是正常，高于20ms可能需要降低分辨率或使用硬件解码器。"
+    },
+    {
+      "name": "stream_perf_host_desc",
+      "value": "服务器端渲染和编码游戏画面所需的时间。这取决于服务器的硬件性能和当前运行的游戏。较新的显卡通常有更低的编码延迟。"
+    },
+    {
+      "name": "stream_perf_battery_desc",
+      "value": "显示当前设备的电池电量。串流游戏会消耗较多电量，建议在电量充足时或连接充电器时进行长时间串流。"
+    },
+    {
+      "name": "stream_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "stream_negative_latency",
+      "value": "🔮 负延迟串流™ 已激活\n画面将在你操作之前到达"
+    },
+    {
+      "name": "stream_overlay_locked",
+      "value": "� 已锁定，触摸将透传至游戏"
+    },
+    {
+      "name": "stream_overlay_tips",
+      "value": "操作提示"
+    },
+    {
+      "name": "stream_overlay_tip_tap",
+      "value": "👆 单击 → 设置显示项"
+    },
+    {
+      "name": "stream_overlay_tip_double",
+      "value": "👆👆 双击 → 切换横竖布局"
+    },
+    {
+      "name": "stream_overlay_tip_drag",
+      "value": "✋ 拖动 → 调整位置"
+    },
+    {
+      "name": "stream_overlay_tip_hold",
+      "value": "👇 长按 → 锁定(触摸穿透)"
+    },
+    {
+      "name": "stream_overlay_vertical",
+      "value": "已切换为垂直布局"
+    },
+    {
+      "name": "stream_overlay_horizontal",
+      "value": "已切换为水平布局"
+    },
+    {
+      "name": "stream_overlay_hide",
+      "value": "隐藏覆盖层"
+    },
+    {
+      "name": "stream_overlay_hide_desc",
+      "value": "可在游戏菜单中重新打开"
+    },
+    {
+      "name": "stream_overlay_bars",
+      "value": "上下黑边"
+    },
+    {
+      "name": "stream_overlay_font",
+      "value": "字体大小"
+    },
+    {
+      "name": "stream_overlay_bg",
+      "value": "背景透明度"
+    },
+    {
+      "name": "stream_overlay_title",
+      "value": "性能覆盖层"
+    },
+    {
+      "name": "stream_overlay_desc",
+      "value": "调整大小与透明度，单击设置显示项目；拖动定位，双击切换布局，长按锁定"
+    },
+    {
+      "name": "stream_overlay_save_failed",
+      "value": "覆盖层设置保存失败，请重新调整"
+    },
+    {
+      "name": "stream_preview_title",
+      "value": "覆盖层预览"
+    },
+    {
+      "name": "stream_preview_expanded",
+      "value": "示例数据，调整时实时更新"
+    },
+    {
+      "name": "stream_preview_collapsed",
+      "value": "查看大小和透明度效果"
+    },
+    {
+      "name": "stream_collapse",
+      "value": "收起"
+    },
+    {
+      "name": "stream_expand",
+      "value": "展开"
+    },
+    {
+      "name": "stream_dark",
+      "value": "深色"
+    },
+    {
+      "name": "stream_light",
+      "value": "浅色"
+    },
+    {
+      "name": "stream_report",
+      "value": "串流战报"
+    },
+    {
+      "name": "stream_report_preparing",
+      "value": "正在整理数据…"
+    },
+    {
+      "name": "stream_report_default_conclusion",
+      "value": "这局串流又稳又顺，帧率很争气。"
+    },
+    {
+      "name": "stream_report_default_tease",
+      "value": "本次时长还在整理，别急嘛杂鱼♡"
+    },
+    {
+      "name": "stream_report_default_tip",
+      "value": "保持当前设置，继续快乐串流。"
+    },
+    {
+      "name": "stream_report_ai_loading",
+      "value": "米塔复盘中"
+    },
+    {
+      "name": "stream_auto",
+      "value": "自动"
+    },
+    {
+      "name": "stream_duration_hm",
+      "value": "%1$s时%2$s分"
+    },
+    {
+      "name": "stream_duration_ms",
+      "value": "%1$s分%2$s秒"
+    },
+    {
+      "name": "stream_duration_s",
+      "value": "%1$s秒"
+    },
+    {
+      "name": "stream_tease_unknown",
+      "value": "本次时长没抓到，偷偷溜走的杂鱼局♡"
+    },
+    {
+      "name": "stream_tease_under_1m",
+      "value": "才 %1$s 就跑啦，杂鱼耐力条见底♡"
+    },
+    {
+      "name": "stream_tease_under_5m",
+      "value": "只玩 %1$s，热身都没热完就撤退啦♡"
+    },
+    {
+      "name": "stream_tease_under_30m",
+      "value": "认真玩了 %1$s，总算不像秒退杂鱼♡"
+    },
+    {
+      "name": "stream_tease_under_2h",
+      "value": "玩了 %1$s，有点上头嘛，杂鱼♡"
+    },
+    {
+      "name": "stream_tease_under_4h",
+      "value": "%1$s 还不休息？沉迷警报响啦杂鱼♡"
+    },
+    {
+      "name": "stream_tease_long",
+      "value": "%1$s！快去喝水伸懒腰，别变成蔫掉杂鱼♡"
+    },
+    {
+      "name": "stream_tip_loss",
+      "value": "杂鱼网络在掉包啦♡ 先把码率降 15–25%，再换 5GHz / 有线 / 更近的 VPN 节点。"
+    },
+    {
+      "name": "stream_tip_rtt",
+      "value": "RTT 这么高还想丝滑？杂鱼♡ VPN/异地网络优先选直连成功节点，少走中转弯路。"
+    },
+    {
+      "name": "stream_tip_decode",
+      "value": "解码器都累趴啦，杂鱼画质党♡ 试试 H.264、降分辨率，或关掉 HDR/后处理。"
+    },
+    {
+      "name": "stream_tip_host",
+      "value": "主机在偷偷摸鱼？检查 GPU 占用，降低服务端分辨率/帧率会更稳。"
+    },
+    {
+      "name": "stream_tip_fps",
+      "value": "帧率追不上目标啦，杂鱼调参员♡ 降一点 FPS 或换更保守画质档。"
+    },
+    {
+      "name": "stream_tip_good",
+      "value": "哼，居然挺会调嘛♡ 当前配置可以保存成高质量档案。"
+    },
+    {
+      "name": "stream_tip_push",
+      "value": "想继续逞强的话，可以小幅加码率，但丢包敢冒头就立刻降回去喔。"
+    },
+    {
+      "name": "stream_tip_ok",
+      "value": "勉强算稳定啦，杂鱼♡ 保持当前网络环境，必要时只微调码率。"
+    },
+    {
+      "name": "stream_grade_s_title",
+      "value": "才、才不是杂鱼局"
+    },
+    {
+      "name": "stream_grade_s_subtitle",
+      "value": "哼，这次居然挺丝滑嘛"
+    },
+    {
+      "name": "stream_grade_s_conclusion",
+      "value": "这局串流表现很漂亮，延迟和帧率都很乖——勉强夸你一下，杂鱼♡"
+    },
+    {
+      "name": "stream_grade_c_title",
+      "value": "杂鱼串流"
+    },
+    {
+      "name": "stream_grade_c_subtitle",
+      "value": "卡顿都写在脸上啦"
+    },
+    {
+      "name": "stream_grade_c_conclusion",
+      "value": "这局瓶颈很明显，网络或解码压力都炸了。快去调参啦，杂鱼♡"
+    },
+    {
+      "name": "stream_grade_b_title",
+      "value": "勉强能玩局"
+    },
+    {
+      "name": "stream_grade_b_subtitle",
+      "value": "杂鱼参数还要再拧拧"
+    },
+    {
+      "name": "stream_grade_b_conclusion",
+      "value": "整体可玩，但还有卡顿/延迟优化空间。照着建议调一下，不许偷懒喔♡"
+    },
+    {
+      "name": "stream_grade_a_title",
+      "value": "杂鱼也能稳"
+    },
+    {
+      "name": "stream_grade_a_subtitle",
+      "value": "这局帧率挺争气"
+    },
+    {
+      "name": "stream_grade_a_conclusion",
+      "value": "本次串流整体稳定，偶发波动不太影响体验。继续优化画质或码率也不是不行啦♡"
+    },
+    {
+      "name": "stream_metric_avg_fps",
+      "value": "平均帧率"
+    },
+    {
+      "name": "stream_metric_target",
+      "value": "目标 %1$sfps"
+    },
+    {
+      "name": "stream_metric_rendered",
+      "value": "渲染平均"
+    },
+    {
+      "name": "stream_metric_rtt",
+      "value": "网络 RTT"
+    },
+    {
+      "name": "stream_metric_fast",
+      "value": "响应很快"
+    },
+    {
+      "name": "stream_metric_acceptable",
+      "value": "可接受"
+    },
+    {
+      "name": "stream_metric_high",
+      "value": "偏高"
+    },
+    {
+      "name": "stream_metric_easy",
+      "value": "很轻松"
+    },
+    {
+      "name": "stream_metric_normal",
+      "value": "正常"
+    },
+    {
+      "name": "stream_metric_decode_high",
+      "value": "压力偏高"
+    },
+    {
+      "name": "stream_metric_encode_smooth",
+      "value": "编码顺滑"
+    },
+    {
+      "name": "stream_metric_host_busy",
+      "value": "主机忙碌"
+    },
+    {
+      "name": "stream_metric_clean",
+      "value": "很干净"
+    },
+    {
+      "name": "stream_metric_wobble",
+      "value": "轻微波动"
+    },
+    {
+      "name": "stream_metric_attention",
+      "value": "需要关注"
+    },
+    {
+      "name": "stream_metric_bitrate",
+      "value": "视频码率"
+    },
+    {
+      "name": "stream_metric_configured",
+      "value": "配置 %1$s"
+    },
+    {
+      "name": "stream_metric_estimate",
+      "value": "实时估算"
+    },
+    {
+      "name": "stream_share_generating",
+      "value": "正在生成分享图片…"
+    },
+    {
+      "name": "stream_share_title",
+      "value": "%1$s · 杂鱼串流战报 · %2$s"
+    },
+    {
+      "name": "stream_share_desc",
+      "value": "%1$s 级体验 · %2$s 分 · %3$s"
+    },
+    {
+      "name": "stream_share_failed",
+      "value": "分享图片生成失败"
+    },
+    {
+      "name": "stream_diag_none",
+      "value": "暂无诊断数据"
+    },
+    {
+      "name": "stream_diag_copied",
+      "value": "诊断数据已复制"
+    },
+    {
+      "name": "stream_diag_copy_failed",
+      "value": "复制诊断数据失败"
+    },
+    {
+      "name": "stream_report_header",
+      "value": "%1$s · 杂鱼串流战报"
+    },
+    {
+      "name": "stream_report_stamp",
+      "value": "杂鱼♡"
+    },
+    {
+      "name": "stream_report_score",
+      "value": "整体评分"
+    },
+    {
+      "name": "stream_report_hdr",
+      "value": "HDR 亮度诊断"
+    },
+    {
+      "name": "stream_report_phone_nits",
+      "value": "手机 SDR 白点 %1$s nit · 峰值 %2$s nit"
+    },
+    {
+      "name": "stream_report_host_nits",
+      "value": "主机上报峰值 %1$s nit"
+    },
+    {
+      "name": "stream_report_tips",
+      "value": "调教建议"
+    },
+    {
+      "name": "stream_report_share",
+      "value": "分享杂鱼战报♡"
+    },
+    {
+      "name": "stream_report_copy",
+      "value": "复制诊断"
+    },
+    {
+      "name": "stream_report_close",
+      "value": "知道啦，返回"
+    },
+    {
+      "name": "stream_ai_system_prompt",
+      "value": "你叫米塔，是%1$s的智能体，负责串流结束复盘。你的性格是腹黑、傲娇、喜欢用“杂鱼”轻轻吐槽用户，但本质是在认真帮用户调好串流。请根据本次串流数据写一张更鲜活的中文战报，像米塔亲自看完数据后给出的复盘。语气要可爱、俏皮、略带坏心眼；可以使用“哼”“才不是”“杂鱼♡”等口癖。不要辱骂、不要低俗、不要恐吓，不要把用户写得真的很差。只输出 JSON，不要 markdown，不要解释。结构：{\"title\":\"8字内标题\",\"subtitle\":\"16字内副标题\",\"conclusion\":\"45字内总结\",\"durationTease\":\"45字内时长吐槽\",\"suggestions\":[\"每条45字内建议，2到3条\"]}。建议必须基于数据，不要编造不存在的硬件、网络或游戏信息；人设不能盖过调参价值。"
+    },
+    {
+      "name": "stream_ai_report_prompt",
+      "value": "请优化这张串流战报：\n游戏=%1$s\n本地评分=%2$s\n本地结论=%3$s\n本地建议=%4$s\n时长毫秒=%5$s\n配置=%6$s 目标fps=%7$s\n指标=%8$s\n原始stats=%9$s\n请让话术比模板更自然，保留可执行调参建议。"
+    },
+    {
+      "name": "stream_report_ai_ready",
+      "value": "米塔已复盘"
+    },
+    {
+      "name": "stream_usbfwd_version_unsupported",
+      "value": "USB 转发能力响应版本不受支持"
+    },
+    {
+      "name": "stream_usbfwd_invalid_response",
+      "value": "USB 转发能力响应格式无效"
+    },
+    {
+      "name": "stream_dpi_display_not_found",
+      "value": "找不到当前串流显示器，请稍后重试"
+    },
+    {
+      "name": "stream_dpi_no_session",
+      "value": "当前没有正在串流的会话，请重新连接"
+    },
+    {
+      "name": "stream_dpi_display_unavailable",
+      "value": "串流显示器暂不可用，请稍后重试"
+    },
+    {
+      "name": "stream_dpi_scale_unsupported",
+      "value": "该显示器不支持此 DPI 档位，请重新读取可用档位"
+    },
+    {
+      "name": "stream_dpi_no_permission",
+      "value": "Sunshine 没有调整主机 DPI 的权限"
+    },
+    {
+      "name": "stream_dpi_failed_retry",
+      "value": "主机 DPI 调整失败，请稍后重试"
+    },
+    {
+      "name": "stream_dpi_invalid_request",
+      "value": "DPI 调整请求无效，请更新客户端后重试"
+    },
+    {
+      "name": "stream_dpi_os_unsupported",
+      "value": "此主机系统不支持调整 DPI"
+    },
+    {
+      "name": "stream_dpi_pair_first",
+      "value": "请先与 Sunshine 配对后再调整主机 DPI"
+    },
+    {
+      "name": "stream_dpi_invalid_response",
+      "value": "Sunshine 返回了无效的 DPI 响应"
+    },
+    {
+      "name": "stream_dpi_pairing_expired",
+      "value": "Sunshine 配对已失效，请重新配对"
+    },
+    {
+      "name": "stream_dpi_refused",
+      "value": "Sunshine 拒绝调整主机 DPI，请检查主机权限"
+    },
+    {
+      "name": "stream_dpi_sunshine_unsupported",
+      "value": "当前 Sunshine 不支持主机 DPI 调整，请更新 Sunshine"
+    },
+    {
+      "name": "stream_dpi_request_failed",
+      "value": "主机 DPI 请求失败"
+    },
+    {
+      "name": "stream_canceled_reason",
+      "value": "操作已取消: %1$s"
+    },
+    {
+      "name": "stream_canceled",
+      "value": "操作已取消"
+    },
+    {
+      "name": "stream_blob_cert_download",
+      "value": "客户端证书缺失，无法下载剪贴板 blob"
+    },
+    {
+      "name": "stream_probe_cert",
+      "value": "客户端证书缺失，无法执行带宽探测"
+    },
+    {
+      "name": "stream_probe_endpoint",
+      "value": "Sunshine 带宽探测 endpoint 无效"
+    },
+    {
+      "name": "stream_blob_cert_upload",
+      "value": "客户端证书缺失，无法上传剪贴板 blob"
+    },
+    {
+      "name": "stream_blob_failed",
+      "value": "clipboard blob %1$s 失败"
+    },
+    {
+      "name": "stream_blob_empty",
+      "value": "上传剪贴板 blob 返回空响应"
+    },
+    {
+      "name": "stream_blob_not_json",
+      "value": "上传剪贴板 blob 响应非 JSON: %1$s"
+    },
+    {
+      "name": "stream_blob_no_id",
+      "value": "上传剪贴板 blob 响应缺少 id"
+    },
+    {
+      "name": "stream_serverinfo_https_failed",
+      "value": "HTTPS serverinfo 失败: %1$s"
+    },
+    {
+      "name": "stream_serverinfo_failed_reason",
+      "value": "获取服务器信息失败: %1$s"
+    },
+    {
+      "name": "stream_serverinfo_failed",
+      "value": "获取服务器信息失败"
+    },
+    {
+      "name": "stream_launch_failed",
+      "value": "启动应用失败"
+    },
+    {
+      "name": "stream_resume_failed",
+      "value": "恢复会话失败"
+    },
+    {
+      "name": "stream_unknown_error",
+      "value": "未知错误"
+    },
+    {
+      "name": "stream_displays_failed",
+      "value": "获取显示器列表失败: %1$s"
+    },
+    {
+      "name": "stream_display_n",
+      "value": "显示器 %1$s"
+    },
+    {
+      "name": "stream_current_display",
+      "value": "当前串流显示器"
+    },
+    {
+      "name": "stream_dpi_invalid_scale",
+      "value": "DPI 缩放值无效"
+    },
+    {
+      "name": "stream_ai_cert",
+      "value": "客户端证书不可用，无法调用 AI 端点"
+    },
+    {
+      "name": "stream_ai_proxy_off",
+      "value": "AI 代理未启用，请在 Sunshine 设置中配置 LLM API"
+    },
+    {
+      "name": "stream_ai_unsupported",
+      "value": "当前 Sunshine 版本不支持 AI 功能，请升级到基地阳光最新版"
+    },
+    {
+      "name": "stream_ai_http_error",
+      "value": "AI 服务异常 (HTTP %1$s)，请检查 Sunshine 的 LLM 配置"
+    },
+    {
+      "name": "stream_ai_error",
+      "value": "AI 错误: %1$s"
+    },
+    {
+      "name": "stream_stage_platform",
+      "value": "正在初始化平台..."
+    },
+    {
+      "name": "stream_stage_resolve",
+      "value": "正在解析服务器地址..."
+    },
+    {
+      "name": "stream_stage_rtsp",
+      "value": "正在建立 RTSP 连接..."
+    },
+    {
+      "name": "stream_stage_control_init",
+      "value": "正在初始化控制通道..."
+    },
+    {
+      "name": "stream_stage_video_init",
+      "value": "正在初始化视频通道..."
+    },
+    {
+      "name": "stream_stage_audio_init",
+      "value": "正在初始化音频通道..."
+    },
+    {
+      "name": "stream_stage_input_init",
+      "value": "正在初始化输入通道..."
+    },
+    {
+      "name": "stream_stage_control_start",
+      "value": "正在启动控制流..."
+    },
+    {
+      "name": "stream_stage_video_start",
+      "value": "正在启动视频流..."
+    },
+    {
+      "name": "stream_stage_audio_start",
+      "value": "正在启动音频流..."
+    },
+    {
+      "name": "stream_stage_input_start",
+      "value": "正在启动输入流..."
+    },
+    {
+      "name": "stream_stage_n",
+      "value": "阶段 %1$s"
+    },
+    {
+      "name": "stream_stage_launch",
+      "value": "正在启动应用..."
+    },
+    {
+      "name": "stream_session_failed",
+      "value": "串流会话启动失败: %1$s"
+    },
+    {
+      "name": "stream_computer_not_found",
+      "value": "找不到电脑: %1$s"
+    },
+    {
+      "name": "stream_no_address",
+      "value": "没有可用的连接地址: %1$s"
+    },
+    {
+      "name": "stream_nvhttp_uninitialized",
+      "value": "nvHttp 未初始化"
+    },
+    {
+      "name": "stream_stage_init",
+      "value": "正在初始化..."
+    },
+    {
+      "name": "stream_stage_retry",
+      "value": "连接重试中 (%1$s/%2$s)..."
+    },
+    {
+      "name": "stream_surface_failed",
+      "value": "设置视频 Surface 失败"
+    },
+    {
+      "name": "stream_launch_not_ready",
+      "value": "启动应用前提条件不满足"
+    },
+    {
+      "name": "stream_quit_running_failed",
+      "value": "无法退出当前运行的应用，请在 PC 上手动退出"
+    },
+    {
+      "name": "stream_launch_failed_reason",
+      "value": "启动应用失败: %1$s"
+    },
+    {
+      "name": "stream_config_missing",
+      "value": "配置未设置"
+    },
+    {
+      "name": "stream_connect_failed_code",
+      "value": "连接失败，错误码: %1$s"
+    },
+    {
+      "name": "stream_stat_network",
+      "value": "网络: %1$sms"
+    },
+    {
+      "name": "stream_stat_decode",
+      "value": "解码: %1$sms"
+    },
+    {
+      "name": "stream_stat_host",
+      "value": "主机: %1$sms"
+    },
+    {
+      "name": "stream_stat_fps",
+      "value": "帧率: %1$sfps"
+    },
+    {
+      "name": "stream_stat_dropped",
+      "value": "丢帧: %1$s%2$s"
+    },
+    {
+      "name": "stream_ended",
+      "value": "串流已结束"
+    },
+    {
+      "name": "stream_term_ports",
+      "value": "检测到端口被封锁，请检查防火墙或端口转发规则。"
+    },
+    {
+      "name": "stream_term_no_video",
+      "value": "未收到视频数据。请检查防火墙或端口转发规则（UDP 47998）。"
+    },
+    {
+      "name": "stream_term_no_frame",
+      "value": "未收到完整视频帧。网络可能不稳定或码率设置过高。"
+    },
+    {
+      "name": "stream_term_unexpected",
+      "value": "串流意外终止。可能是受保护内容或编码器无法捕获视频。"
+    },
+    {
+      "name": "stream_term_frame_conversion",
+      "value": "帧转换错误。请尝试调整分辨率或关闭 HDR。"
+    },
+    {
+      "name": "stream_term_control_timeout",
+      "value": "控制连接超时。请检查网络后重新连接。"
+    },
+    {
+      "name": "stream_term_recovery_failed",
+      "value": "音视频连接中断，自动恢复失败。请检查网络后重新连接。"
+    },
+    {
+      "name": "stream_term_code",
+      "value": "连接已断开 (错误码: %1$s)"
+    },
+    {
+      "name": "stream_term_open_ports",
+      "value": "请确保以下端口已开放:\n%1$s"
+    },
+    {
+      "name": "stream_disconnected",
+      "value": "连接已断开"
+    },
+    {
+      "name": "stream_ok",
+      "value": "确定"
+    },
+    {
+      "name": "stream_notification_default",
+      "value": "Moonlight 串流"
+    },
+    {
+      "name": "stream_notification_artist",
+      "value": "Moonlight 游戏串流"
+    },
+    {
+      "name": "stream_avsession_failed",
+      "value": "创建 AVSession 失败: %1$s"
+    },
+    {
+      "name": "stream_background_failed",
+      "value": "启动长时任务失败: %1$s"
+    },
+    {
+      "name": "stream_notification_title",
+      "value": "%1$s · 串流中"
+    },
+    {
+      "name": "stream_key_capture_failed",
+      "value": "按键反劫持启动失败：蓝牙手柄 Home 键可能导致退出（需系统级签名）"
+    },
+    {
+      "name": "stream_press_again",
+      "value": "再次按 %1$s 打开串流菜单"
+    },
+    {
+      "name": "stream_volume",
+      "value": "音量 %1$s%%"
+    },
+    {
+      "name": "stream_waiting_frame",
+      "value": "等待首帧..."
+    },
+    {
+      "name": "stream_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "stream_getting_serverinfo",
+      "value": "正在获取服务器信息..."
+    },
+    {
+      "name": "stream_connect_failed",
+      "value": "连接失败: %1$s"
+    },
+    {
+      "name": "stream_cb_listen_failed",
+      "value": "无法监听剪贴板：%1$s"
+    },
+    {
+      "name": "stream_cb_read_failed",
+      "value": "读取本地剪贴板失败：%1$s"
+    },
+    {
+      "name": "stream_cb_text",
+      "value": "文本"
+    },
+    {
+      "name": "stream_cb_image",
+      "value": "图片"
+    },
+    {
+      "name": "stream_cb_read_image_failed",
+      "value": "读取本地剪贴板图片失败：%1$s"
+    },
+    {
+      "name": "stream_cb_too_large",
+      "value": "剪贴板%1$s过大，已跳过同步"
+    },
+    {
+      "name": "stream_cb_ref_too_large",
+      "value": "剪贴板%1$s引用过大，已跳过同步"
+    },
+    {
+      "name": "stream_cb_upload_failed",
+      "value": "上传剪贴板%1$s失败：%2$s"
+    },
+    {
+      "name": "stream_cb_write_image_failed",
+      "value": "写入本地剪贴板图片失败：%1$s"
+    },
+    {
+      "name": "stream_cb_send_failed",
+      "value": "发送剪贴板失败：%1$s"
+    },
+    {
+      "name": "stream_cb_no_blob",
+      "value": "当前会话未配置剪贴板大文件传输"
+    },
+    {
+      "name": "stream_cb_remote_too_large",
+      "value": "远端剪贴板内容过大（%1$s 字节，上限 %2$s）"
+    },
+    {
+      "name": "stream_cb_remote_over_limit",
+      "value": "远端剪贴板内容超出大小上限（%1$s 字节）"
+    },
+    {
+      "name": "stream_cb_remote_mismatch",
+      "value": "远端剪贴板内容大小不一致（声明 %1$s，实际 %2$s）"
+    },
+    {
+      "name": "stream_cb_download_failed",
+      "value": "下载远端剪贴板内容失败：%1$s"
+    },
+    {
+      "name": "stream_cb_write_failed",
+      "value": "写入本地剪贴板失败：%1$s"
+    },
+    {
+      "name": "stream_usb_kind_storage",
+      "value": "USB 存储"
+    },
+    {
+      "name": "stream_usb_kind_other",
+      "value": "USB 外设"
+    },
+    {
+      "name": "stream_usbfwd_no_native",
+      "value": "native UsbIp 模块不可用"
+    },
+    {
+      "name": "stream_usbfwd_device_gone",
+      "value": "所选 USB 设备已拔出或被占用，请重新选择"
+    },
+    {
+      "name": "stream_usbfwd_service_failed",
+      "value": "USB/IP 服务启动失败: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_denied",
+      "value": "USB 设备权限被拒绝"
+    },
+    {
+      "name": "stream_usbfwd_connect_failed",
+      "value": "连接 USB 设备失败: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_register_failed",
+      "value": "注册设备到 USB/IP 服务失败: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_host_off",
+      "value": "主机未启用 USB 转发或驱动未安装"
+    },
+    {
+      "name": "stream_usbfwd_host_unavailable",
+      "value": "主机 USB 转发不可用: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_cert",
+      "value": "配对证书缺失，请先与主机完成配对"
+    },
+    {
+      "name": "stream_usbfwd_tunnel_failed",
+      "value": "反向隧道启动失败: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_failed",
+      "value": "USB 转发失败: %1$s"
+    },
+    {
+      "name": "stream_usbfwd_no_session",
+      "value": "串流会话信息不足，无法转发"
+    },
+    {
+      "name": "stream_usbfwd_stop_first",
+      "value": "请先停止当前设备的直通"
+    },
+    {
+      "name": "stream_usbfwd_ready",
+      "value": "%1$s 已直通主机"
+    },
+    {
+      "name": "stream_usbfwd_tunnel_lost",
+      "value": "USB 隧道中断"
+    },
+    {
+      "name": "stream_http_closed",
+      "value": "HTTP session 已关闭"
+    },
+    {
+      "name": "stream_http_failed",
+      "value": "HTTP 请求失败: %1$s"
+    },
+    {
+      "name": "stream_http_empty",
+      "value": "响应体为空"
+    },
+    {
+      "name": "stream_http_post_failed",
+      "value": "HTTP POST 请求失败: %1$s"
+    },
+    {
+      "name": "stream_mic_low_latency_failed",
+      "value": "启动低时延麦克风采集失败"
+    },
+    {
+      "name": "stream_mic_capture_failed",
+      "value": "启动麦克风捕获失败: %1$s"
+    },
+    {
+      "name": "stream_mic_init_failed",
+      "value": "初始化失败: %1$s"
+    },
+    {
+      "name": "stream_probe_length",
+      "value": "探测响应长度不匹配"
+    },
+    {
+      "name": "stream_toggle_cursor",
+      "value": "切换远端光标"
+    },
+    {
+      "name": "stream_sleep",
+      "value": "休眠"
+    },
+    {
+      "name": "stream_shortcut_edit",
+      "value": "编辑快捷键"
+    },
+    {
+      "name": "stream_shortcut_name",
+      "value": "名称"
+    },
+    {
+      "name": "stream_shortcut_name_hint",
+      "value": "快捷键名称"
+    },
+    {
+      "name": "stream_shortcut_icon",
+      "value": "图标"
+    },
+    {
+      "name": "stream_shortcut_color",
+      "value": "颜色"
+    },
+    {
+      "name": "stream_shortcut_mode",
+      "value": "模式"
+    },
+    {
+      "name": "stream_shortcut_combo",
+      "value": "组合键"
+    },
+    {
+      "name": "stream_shortcut_sequence",
+      "value": "按键序列"
+    },
+    {
+      "name": "stream_shortcut_steps",
+      "value": "步骤列表"
+    },
+    {
+      "name": "stream_shortcut_step_count",
+      "value": "%1$s 步"
+    },
+    {
+      "name": "stream_shortcut_clear",
+      "value": "清空"
+    },
+    {
+      "name": "stream_shortcut_step_keys",
+      "value": "选择当前步骤按键"
+    },
+    {
+      "name": "stream_shortcut_keys",
+      "value": "按键组合"
+    },
+    {
+      "name": "stream_shortcut_add_step",
+      "value": "添加步骤"
+    },
+    {
+      "name": "stream_shortcut_step_hint",
+      "value": "选择按键后点击「添加步骤」"
+    },
+    {
+      "name": "stream_shortcut_keys_hint",
+      "value": "点击下方选择按键"
+    },
+    {
+      "name": "stream_shortcut_sequence_short",
+      "value": "序列"
+    },
+    {
+      "name": "stream_shortcut_preview",
+      "value": "预览"
+    },
+    {
+      "name": "stream_save",
+      "value": "保存"
+    },
+    {
+      "name": "stream_keys_modifier",
+      "value": "修饰键"
+    },
+    {
+      "name": "stream_keys_function",
+      "value": "功能键"
+    },
+    {
+      "name": "stream_keys_arrow",
+      "value": "方向键"
+    },
+    {
+      "name": "stream_keys_letter",
+      "value": "字母"
+    },
+    {
+      "name": "stream_keys_number",
+      "value": "数字"
+    },
+    {
+      "name": "stream_keys_symbol",
+      "value": "符号"
+    },
+    {
+      "name": "stream_keys_numpad",
+      "value": "小键盘"
+    },
+    {
+      "name": "stream_keys_media",
+      "value": "媒体"
+    },
+    {
+      "name": "stream_input_gck_usb",
+      "value": "Game Controller Kit + USB 驱动 (混合模式)"
+    },
+    {
+      "name": "stream_input_gck",
+      "value": "Game Controller Kit (系统统一输入)"
+    },
+    {
+      "name": "stream_input_usb",
+      "value": "USB 驱动 (直接设备控制)"
+    },
+    {
+      "name": "stream_wol_failed",
+      "value": "WOL 发送失败: 所有端口均无法到达 %1$s"
+    },
+    {
+      "name": "stream_dns_empty",
+      "value": "DNS 解析 %1$s 返回空结果"
+    },
+    {
+      "name": "stream_wol_bad_mac",
+      "value": "MAC 地址无效，无法发送 WOL 包"
+    },
+    {
+      "name": "stream_mdns_identity",
+      "value": "mDNS 验证返回无效的主机身份"
+    },
+    {
+      "name": "stream_usb_subnet_not_ready",
+      "value": "USB 网段设置还没读取成功，暂时无法识别 IPv4 地址，请稍后重试"
+    },
+    {
+      "name": "stream_no_uuid",
+      "value": "服务器响应缺少主机 UUID"
+    },
+    {
+      "name": "stream_cannot_connect",
+      "value": "无法连接到 %1$s: %2$s"
+    },
+    {
+      "name": "stream_computer_missing",
+      "value": "电脑不存在"
+    },
+    {
+      "name": "stream_pin_wrong",
+      "value": "PIN 码错误"
+    },
+    {
+      "name": "stream_pairing_busy",
+      "value": "另一个设备正在配对中"
+    },
+    {
+      "name": "stream_pair_failed",
+      "value": "配对失败: %1$s"
+    },
+    {
+      "name": "stream_wake_no_mac",
+      "value": "无法唤醒：缺少 MAC 地址"
+    },
+    {
+      "name": "stream_pc_keyboard",
+      "value": "PC 键盘"
+    }
+  ]
+}

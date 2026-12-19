@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { Str } from '../common/Str';
+
 /**
  * 网络地址分析工具类
  *
@@ -334,21 +336,21 @@ export function getAddressTypeLabel(addressStr: string | undefined | null): stri
   const type = detectAddressType(addressStr);
   switch (type) {
     case AddressType.LAN_IPV4:
-      return '局域网';
+      return Str.get($r('app.string.misc_addr_lan'));
     case AddressType.IPV6_LINK_LOCAL:
-      return 'IPv6 链路本地';
+      return Str.get($r('app.string.misc_addr_ipv6_link'));
     case AddressType.IPV6_ULA:
-      return 'IPv6 局域网';
+      return Str.get($r('app.string.misc_addr_ipv6_lan'));
     case AddressType.IPV6_GLOBAL:
-      return 'IPv6 公网';
+      return Str.get($r('app.string.misc_addr_ipv6_public'));
     case AddressType.IPV6_TUNNEL:
-      return 'IPv6 隧道';
+      return Str.get($r('app.string.misc_addr_ipv6_tunnel'));
     case AddressType.WAN:
-      return '远程网络';
+      return Str.get($r('app.string.misc_addr_remote'));
     case AddressType.LOOPBACK:
-      return '本机环回';
+      return Str.get($r('app.string.misc_addr_loopback'));
     default:
-      return '未知';
+      return Str.get($r('app.string.misc_unknown'));
   }
 }
 

@@ -18,6 +18,7 @@ import {
   StreamReportAiStatus,
   copyStreamReportWithAiMeta
 } from '../components/StreamSessionReport';
+import { Str } from '../common/Str';
 
 interface StreamReportAiResponse {
   title?: string;
@@ -27,22 +28,25 @@ interface StreamReportAiResponse {
   suggestions?: string[];
 }
 
-const SYSTEM_PROMPT =
-  `你叫米塔，是${APP_NAME}的智能体，负责串流结束复盘。` +
-  '你的性格是腹黑、傲娇、喜欢用“杂鱼”轻轻吐槽用户，但本质是在认真帮用户调好串流。' +
-  '请根据本次串流数据写一张更鲜活的中文战报，像米塔亲自看完数据后给出的复盘。' +
-  '语气要可爱、俏皮、略带坏心眼；可以使用“哼”“才不是”“杂鱼♡”等口癖。' +
-  '不要辱骂、不要低俗、不要恐吓，不要把用户写得真的很差。' +
-  '只输出 JSON，不要 markdown，不要解释。结构：' +
-  '{"title":"8字内标题","subtitle":"16字内副标题","conclusion":"45字内总结","durationTease":"45字内时长吐槽","suggestions":["每条45字内建议，2到3条"]}。' +
-  '建议必须基于数据，不要编造不存在的硬件、网络或游戏信息；人设不能盖过调参价值。';
+/** 提示词随界面语言切换，让模型用同一种语言写战报 */
+function buildSystemPrompt(): string {
+  return Str.get($r('app.string.stream_ai_system_prompt'), APP_NAME);
+}
 
 function clampText(value: string | undefined, fallback: string, maxLength: number): string {
   if (!value) return fallback;
   const text = value.trim();
   if (!text) return fallback;
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength);
+  // 按显示宽度计：中日韩等全角字符算 1，拉丁字符算 0.5
+  let width = 0;
+  let result = '';
+  // 按码点遍历，避免从 emoji 中间截断
+  for (const char of text) {
+    width += char.charCodeAt(0) < 0x2E80 ? 0.5 : 1;
+    if (width > maxLength) break;
+    result += char;
+  }
+  return result;
 }
 
 function stripThinkTags(text: string): string {
@@ -85,16 +89,10 @@ function buildReportPrompt(report: StreamReportData, stats: StreamReportStats,
   const resolution = config ? (config.width.toString() + 'x' + config.height.toString() + '@' + config.fps.toString()) : 'unknown';
   const codec = config ? config.codec : 'Auto';
   const hdr = config && config.hdr ? 'HDR' : 'SDR';
-  return '请优化这张串流战报：\n' +
-    '游戏=' + report.appName + '\n' +
-    '本地评分=' + report.score.toString() + '/' + report.grade + '\n' +
-    '本地结论=' + report.conclusion + '\n' +
-    '本地建议=' + report.suggestions.join(' | ') + '\n' +
-    '时长毫秒=' + durationMs.toString() + '\n' +
-    '配置=' + resolution + ' ' + codec + ' ' + hdr + ' 目标fps=' + targetFps.toString() + '\n' +
-    '指标=' + compactMetrics(report.metrics) + '\n' +
-    '原始stats=' +
-    'avgFps:' + safeFixed(stats.globalAvgFps, 1, '0.0') +
+  const score = report.score.toString() + '/' + report.grade;
+  const suggestions = report.suggestions.join(' | ');
+  const video = resolution + ' ' + codec + ' ' + hdr;
+  const rawStats = 'avgFps:' + safeFixed(stats.globalAvgFps, 1, '0.0') +
     ', renderedFps:' + safeFixed(stats.renderedFps, 1, '0.0') +
     ', bitrateBps:' + safeFixed(stats.bitrate, 0, '0') +
     ', networkMs:' + safeFixed(stats.networkLatency, 1, '0.0') +
@@ -102,12 +100,12 @@ function buildReportPrompt(report: StreamReportData, stats: StreamReportStats,
     ', hostMs:' + safeFixed(stats.globalAvgHostLatency, 1, '0.0') +
     ', packetLoss:' + safeFixed(stats.packetLoss, 2, '0.00') +
     ', droppedFrames:' + safeFixed(stats.droppedFrames, 0, '0') +
-    ', decodedFrames:' + safeFixed(stats.decodedFrames, 0, '0') + '\n' +
-    '请让话术比模板更自然，保留可执行调参建议。';
+    ', decodedFrames:' + safeFixed(stats.decodedFrames, 0, '0');
+  return Str.get($r('app.string.stream_ai_report_prompt'), report.appName, score, report.conclusion, suggestions, durationMs, video, targetFps, compactMetrics(report.metrics), rawStats);
 }
 
 function applyAiResponse(report: StreamReportData, parsed: StreamReportAiResponse): StreamReportData {
-  const next = copyStreamReportWithAiMeta(report, StreamReportAiStatus.READY, '米塔已复盘');
+  const next = copyStreamReportWithAiMeta(report, StreamReportAiStatus.READY, Str.get($r('app.string.stream_report_ai_ready')));
   next.title = clampText(parsed.title, report.title, 10);
   next.subtitle = clampText(parsed.subtitle, report.subtitle, 18);
   next.conclusion = clampText(parsed.conclusion, report.conclusion, 54);
@@ -145,7 +143,7 @@ export class StreamReportAiService {
   async summarize(report: StreamReportData, stats: StreamReportStats,
     config: StreamReportConfigSnapshot | null | undefined, durationMs: number): Promise<StreamReportData> {
     const messages: AiMessage[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: buildSystemPrompt() },
       { role: 'user', content: buildReportPrompt(report, stats, config, durationMs) }
     ];
     const responseText = await this.nvHttp.aiCompletion(messages, 900);

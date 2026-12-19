@@ -1,0 +1,2276 @@
+{
+  "string": [
+    {
+      "name": "settings_video",
+      "value": "Video"
+    },
+    {
+      "name": "settings_audio",
+      "value": "Audio"
+    },
+    {
+      "name": "settings_vibration",
+      "value": "Vibration"
+    },
+    {
+      "name": "settings_gamepad",
+      "value": "Controller"
+    },
+    {
+      "name": "settings_usb_driver",
+      "value": "USB driver"
+    },
+    {
+      "name": "settings_osc",
+      "value": "On-screen controls"
+    },
+    {
+      "name": "settings_mouse_touch",
+      "value": "Mouse & touch"
+    },
+    {
+      "name": "settings_host",
+      "value": "Host"
+    },
+    {
+      "name": "settings_post_process",
+      "value": "Post-processing"
+    },
+    {
+      "name": "settings_performance_debug",
+      "value": "Performance & debug"
+    },
+    {
+      "name": "settings_ui",
+      "value": "Interface"
+    },
+    {
+      "name": "settings_backup",
+      "value": "Backup"
+    },
+    {
+      "name": "settings_about",
+      "value": "About"
+    },
+    {
+      "name": "settings_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "settings_resolution_native_value",
+      "value": "Native (%1$s×%2$s)"
+    },
+    {
+      "name": "settings_fps_custom_value",
+      "value": "%1$s FPS (custom)"
+    },
+    {
+      "name": "settings_remote_bitrate_follow_auto",
+      "value": "Same as global · Auto (based on remote resolution)"
+    },
+    {
+      "name": "settings_remote_bitrate_follow",
+      "value": "Same as global · %1$s Mbps"
+    },
+    {
+      "name": "settings_auto_recommended",
+      "value": "Automatic (recommended)"
+    },
+    {
+      "name": "settings_overlay_save_failed",
+      "value": "Couldn't save overlay settings. Please adjust them again."
+    },
+    {
+      "name": "settings_overlay_load_failed",
+      "value": "Couldn't load overlay settings. Please reopen Settings."
+    },
+    {
+      "name": "settings_home_send_guide",
+      "value": "Send Guide button"
+    },
+    {
+      "name": "settings_home_send_select",
+      "value": "Send Select button"
+    },
+    {
+      "name": "settings_home_toggle_mouse",
+      "value": "Toggle mouse mode"
+    },
+    {
+      "name": "settings_home_toggle_perf",
+      "value": "Toggle performance overlay"
+    },
+    {
+      "name": "settings_home_show_menu",
+      "value": "Show game menu"
+    },
+    {
+      "name": "settings_home_none",
+      "value": "No action"
+    },
+    {
+      "name": "settings_save_failed",
+      "value": "Couldn't save setting"
+    },
+    {
+      "name": "settings_usb_subnets_tap_retry",
+      "value": "Couldn't load. Tap to retry."
+    },
+    {
+      "name": "settings_usb_subnets_default",
+      "value": "Default: %1$s"
+    },
+    {
+      "name": "settings_usb_subnets_read_failed",
+      "value": "Couldn't load USB tethering subnets. Try again later."
+    },
+    {
+      "name": "settings_usb_subnets_title",
+      "value": "USB tethering subnets"
+    },
+    {
+      "name": "settings_usb_subnets_placeholder",
+      "value": "e.g. 192.168.11.0/24; separate with commas, leave empty for default"
+    },
+    {
+      "name": "settings_usb_subnets_save_failed",
+      "value": "Couldn't save USB tethering subnets"
+    },
+    {
+      "name": "settings_usb_subnets_ignored",
+      "value": "Ignored unrecognized subnets: %1$s"
+    },
+    {
+      "name": "settings_clear",
+      "value": "Clear"
+    },
+    {
+      "name": "settings_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "settings_ok",
+      "value": "OK"
+    },
+    {
+      "name": "settings_ratio_21_9",
+      "value": "21:9 ultrawide"
+    },
+    {
+      "name": "settings_ratio_32_9",
+      "value": "32:9 super ultrawide"
+    },
+    {
+      "name": "settings_custom_res_add_title",
+      "value": "Add custom resolution"
+    },
+    {
+      "name": "settings_width",
+      "value": "Width"
+    },
+    {
+      "name": "settings_height",
+      "value": "Height"
+    },
+    {
+      "name": "settings_aspect_ratio",
+      "value": "Aspect ratio: %1$s"
+    },
+    {
+      "name": "settings_quick_select",
+      "value": "Quick select"
+    },
+    {
+      "name": "settings_uw_2k",
+      "value": "2K ultrawide"
+    },
+    {
+      "name": "settings_uw_qhd",
+      "value": "QHD ultrawide"
+    },
+    {
+      "name": "settings_add",
+      "value": "Add"
+    },
+    {
+      "name": "settings_custom_res_enter_both",
+      "value": "Enter both width and height"
+    },
+    {
+      "name": "settings_resolution",
+      "value": "Resolution"
+    },
+    {
+      "name": "settings_fps",
+      "value": "Frame rate"
+    },
+    {
+      "name": "settings_bitrate_max",
+      "value": "Maximum bitrate"
+    },
+    {
+      "name": "settings_bitrate_auto_recommended",
+      "value": "Auto (recommended: %1$s Mbps)"
+    },
+    {
+      "name": "settings_bitrate_max_auto_desc",
+      "value": "Upper limit for automatic and adaptive bitrate"
+    },
+    {
+      "name": "settings_bitrate_max_desc",
+      "value": "Upper limit for video bitrate"
+    },
+    {
+      "name": "settings_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "settings_remote_enable",
+      "value": "Remote streaming settings"
+    },
+    {
+      "name": "settings_remote_enable_desc",
+      "value": "Used when streaming over the internet or a VPN. Anything left unchanged follows the global settings."
+    },
+    {
+      "name": "settings_remote_resolution",
+      "value": "Remote resolution"
+    },
+    {
+      "name": "settings_follow_global_value",
+      "value": "Same as global · %1$s"
+    },
+    {
+      "name": "settings_remote_fps",
+      "value": "Remote frame rate"
+    },
+    {
+      "name": "settings_remote_bitrate_max",
+      "value": "Remote maximum bitrate"
+    },
+    {
+      "name": "settings_remote_bitrate_value",
+      "value": "Remote bitrate value"
+    },
+    {
+      "name": "settings_remote_bitrate_value_desc",
+      "value": "Upper limit for the speed test and adaptive bitrate"
+    },
+    {
+      "name": "settings_probe",
+      "value": "Auto-select bitrate before streaming"
+    },
+    {
+      "name": "settings_probe_on_desc",
+      "value": "Estimates bandwidth before connecting and picks a starting bitrate"
+    },
+    {
+      "name": "settings_probe_off_desc",
+      "value": "When off, the maximum bitrate is used directly"
+    },
+    {
+      "name": "settings_probe_metered",
+      "value": "Allow speed test on metered networks"
+    },
+    {
+      "name": "settings_probe_metered_desc",
+      "value": "Allow up to %1$s KiB of test data over cellular or metered networks"
+    },
+    {
+      "name": "settings_abr",
+      "value": "Adaptive bitrate"
+    },
+    {
+      "name": "settings_abr_on_desc",
+      "value": "Adjusts bitrate to network conditions, up to the maximum bitrate"
+    },
+    {
+      "name": "settings_abr_off_desc",
+      "value": "When off, the bitrate is fixed"
+    },
+    {
+      "name": "settings_abr_tip",
+      "value": "Reports packet loss, latency and frame rate in real time, and a local PID controller adjusts the bitrate. When connected to the AI agent in Foundation Sunshine, the host's LLM can also weigh game genre and scene complexity for better bitrate suggestions."
+    },
+    {
+      "name": "settings_fec",
+      "value": "Packet loss protection (FEC)"
+    },
+    {
+      "name": "settings_fec_host",
+      "value": "Host default"
+    },
+    {
+      "name": "settings_fec_auto_desc",
+      "value": "Auto · balances quality and protection within the bitrate budget"
+    },
+    {
+      "name": "settings_fec_fixed_desc",
+      "value": "Fixed %1$s%% · the client value takes priority"
+    },
+    {
+      "name": "settings_fec_tip",
+      "value": "In Auto mode, hosts that support this feature choose the redundancy based on network feedback, independently of adaptive bitrate. Older hosts keep their existing protection. Takes effect on the next stream."
+    },
+    {
+      "name": "settings_fec_ratio",
+      "value": "Protection ratio"
+    },
+    {
+      "name": "settings_fec_ratio_desc",
+      "value": "Extra redundancy relative to video data. 0% turns error correction off; more protection uses more of the bitrate budget."
+    },
+    {
+      "name": "settings_host_scale",
+      "value": "Host resolution scaling"
+    },
+    {
+      "name": "settings_host_scale_desc",
+      "value": "Adjusts the host's rendering resolution relative to the stream resolution"
+    },
+    {
+      "name": "settings_video_format",
+      "value": "Video codec"
+    },
+    {
+      "name": "settings_codec_unsupported_warning",
+      "value": "Warning: this device doesn't support %1$s. Streaming may fail."
+    },
+    {
+      "name": "settings_hdr_auto_off_h264",
+      "value": "HDR turned off because H.264 doesn't support it"
+    },
+    {
+      "name": "settings_hdr",
+      "value": "HDR streaming"
+    },
+    {
+      "name": "settings_h264_no_hdr",
+      "value": "H.264 doesn't support HDR"
+    },
+    {
+      "name": "settings_hdr_needs_display",
+      "value": "Requires an HDR display"
+    },
+    {
+      "name": "settings_h264_no_hdr_choose",
+      "value": "H.264 doesn't support HDR. Choose HEVC or AV1."
+    },
+    {
+      "name": "settings_hdr_mode",
+      "value": "HDR mode"
+    },
+    {
+      "name": "settings_hdr_hlg_tip",
+      "value": "HLG (Hybrid Log-Gamma)\n• Requires Sunshine Foundation\n• No tone mapping needed, more natural brightness\n• Works with HDR Vivid displays"
+    },
+    {
+      "name": "settings_hdr_pq_tip",
+      "value": "HDR10 (PQ)\n• Works with all major streaming hosts\n• Uses the PQ transfer curve for richer highlight detail\n• May look dark on some devices"
+    },
+    {
+      "name": "settings_hdr_boost",
+      "value": "Boost local HDR brightness"
+    },
+    {
+      "name": "settings_needs_hevc_av1",
+      "value": "Requires HEVC or AV1"
+    },
+    {
+      "name": "settings_hdr_boost_desc",
+      "value": "Raises this device's screen brightness. Doesn't affect the peak brightness reported to the host."
+    },
+    {
+      "name": "settings_h264_codec_no_hdr",
+      "value": "H.264 doesn't support HDR"
+    },
+    {
+      "name": "settings_hdr_peak_override",
+      "value": "HDR peak brightness calibration"
+    },
+    {
+      "name": "settings_hdr_peak_override_desc",
+      "value": "Reports %1$s nits to the host. Takes effect after reconnecting."
+    },
+    {
+      "name": "settings_hdr_peak_auto_desc",
+      "value": "Measured automatically. Set it manually if the picture is overexposed or too dark."
+    },
+    {
+      "name": "settings_hdr_peak",
+      "value": "HDR peak brightness (reported to host)"
+    },
+    {
+      "name": "settings_hdr_peak_desc",
+      "value": "Tells the host this screen's maximum brightness. Doesn't change the actual brightness."
+    },
+    {
+      "name": "settings_stretch",
+      "value": "Stretch video"
+    },
+    {
+      "name": "settings_stretch_desc",
+      "value": "Stretch the picture to fill the screen"
+    },
+    {
+      "name": "settings_screen_position",
+      "value": "Stream image position"
+    },
+    {
+      "name": "settings_screen_position_desc",
+      "value": "Where the picture sits when it doesn't fill the screen"
+    },
+    {
+      "name": "settings_pos_top_left",
+      "value": "Top left"
+    },
+    {
+      "name": "settings_pos_top",
+      "value": "Top"
+    },
+    {
+      "name": "settings_pos_top_right",
+      "value": "Top right"
+    },
+    {
+      "name": "settings_pos_left",
+      "value": "Left"
+    },
+    {
+      "name": "settings_pos_center",
+      "value": "Center"
+    },
+    {
+      "name": "settings_pos_right",
+      "value": "Right"
+    },
+    {
+      "name": "settings_pos_bottom_left",
+      "value": "Bottom left"
+    },
+    {
+      "name": "settings_pos_bottom",
+      "value": "Bottom"
+    },
+    {
+      "name": "settings_pos_bottom_right",
+      "value": "Bottom right"
+    },
+    {
+      "name": "settings_offset_x",
+      "value": "Horizontal offset"
+    },
+    {
+      "name": "settings_offset_x_desc",
+      "value": "Shift the picture horizontally"
+    },
+    {
+      "name": "settings_offset_y",
+      "value": "Vertical offset"
+    },
+    {
+      "name": "settings_offset_y_desc",
+      "value": "Shift the picture vertically"
+    },
+    {
+      "name": "settings_full_range",
+      "value": "Full color range"
+    },
+    {
+      "name": "settings_full_range_hdr_desc",
+      "value": "In HDR mode, must match the host's encoding range"
+    },
+    {
+      "name": "settings_full_range_desc",
+      "value": "Use the full color range (0–255)"
+    },
+    {
+      "name": "settings_full_range_tip",
+      "value": "Turn on only if both the host and the decoder use full range. A mismatch causes wrong black levels or highlights."
+    },
+    {
+      "name": "settings_reverse_res",
+      "value": "Swap resolution"
+    },
+    {
+      "name": "settings_reverse_res_desc",
+      "value": "Swap width and height"
+    },
+    {
+      "name": "settings_rotable",
+      "value": "Rotatable screen"
+    },
+    {
+      "name": "settings_rotable_desc",
+      "value": "Allow the screen to rotate"
+    },
+    {
+      "name": "settings_rotable_tip",
+      "value": "Requires Sunshine Foundation and a virtual display\nLets you rotate the screen freely while streaming; the host switches resolution to match through the virtual display"
+    },
+    {
+      "name": "settings_audio_config",
+      "value": "Audio configuration"
+    },
+    {
+      "name": "settings_audio_config_tip",
+      "value": "With 5.1ch or 7.1ch selected, turn on Spatial audio and the system mixes the channels down to spatial audio\nfor an immersive surround experience"
+    },
+    {
+      "name": "settings_audio_stereo",
+      "value": "Stereo"
+    },
+    {
+      "name": "settings_audio_51",
+      "value": "5.1 surround sound"
+    },
+    {
+      "name": "settings_audio_71",
+      "value": "7.1 surround sound"
+    },
+    {
+      "name": "settings_audio_51_short",
+      "value": "5.1ch"
+    },
+    {
+      "name": "settings_audio_71_short",
+      "value": "7.1ch"
+    },
+    {
+      "name": "settings_local_audio",
+      "value": "Play audio on host too"
+    },
+    {
+      "name": "settings_local_audio_desc",
+      "value": "Also play audio on the host PC"
+    },
+    {
+      "name": "settings_spatial_audio",
+      "value": "Spatial audio"
+    },
+    {
+      "name": "settings_spatial_audio_desc",
+      "value": "Enable spatial audio (requires system support)"
+    },
+    {
+      "name": "settings_audio_compat",
+      "value": "Audio compatibility mode"
+    },
+    {
+      "name": "settings_audio_compat_desc",
+      "value": "Try this if audio stutters (uses a larger buffer)"
+    },
+    {
+      "name": "settings_mic",
+      "value": "Enable microphone"
+    },
+    {
+      "name": "settings_mic_desc",
+      "value": "Send microphone audio to the host"
+    },
+    {
+      "name": "settings_needs_dev_mode",
+      "value": "Requires developer mode"
+    },
+    {
+      "name": "settings_mic_bitrate",
+      "value": "Microphone bitrate"
+    },
+    {
+      "name": "settings_mic_bitrate_desc",
+      "value": "Bitrate for microphone audio"
+    },
+    {
+      "name": "settings_rumble",
+      "value": "Vibration feedback"
+    },
+    {
+      "name": "settings_rumble_desc",
+      "value": "In-game vibration feedback while streaming"
+    },
+    {
+      "name": "settings_rumble_strength",
+      "value": "Vibration strength"
+    },
+    {
+      "name": "settings_rumble_strength_over_desc",
+      "value": "Above 100% is amplified by the app and can't exceed system or hardware limits"
+    },
+    {
+      "name": "settings_rumble_strength_desc",
+      "value": "In-game vibration strength. 100% is the original level."
+    },
+    {
+      "name": "settings_audio_haptics",
+      "value": "Audio haptics"
+    },
+    {
+      "name": "settings_audio_haptics_desc",
+      "value": "Vibrates to the low frequencies in game audio"
+    },
+    {
+      "name": "settings_audio_haptics_strength",
+      "value": "Audio haptics strength"
+    },
+    {
+      "name": "settings_audio_haptics_strength_desc",
+      "value": "How strongly low frequencies trigger vibration"
+    },
+    {
+      "name": "settings_audio_haptics_scene",
+      "value": "Audio haptics scene"
+    },
+    {
+      "name": "settings_scene_game_movie",
+      "value": "Games/movies"
+    },
+    {
+      "name": "settings_scene_music",
+      "value": "Music/rhythm"
+    },
+    {
+      "name": "settings_scene_game_movie_short",
+      "value": "Games"
+    },
+    {
+      "name": "settings_scene_music_short",
+      "value": "Music"
+    },
+    {
+      "name": "settings_rumble_mode",
+      "value": "Vibration mode"
+    },
+    {
+      "name": "settings_rumble_mode_gamepad",
+      "value": "Controller"
+    },
+    {
+      "name": "settings_rumble_mode_device",
+      "value": "Device"
+    },
+    {
+      "name": "settings_rumble_mode_coop",
+      "value": "Both"
+    },
+    {
+      "name": "settings_multi_controller",
+      "value": "Multiple controllers"
+    },
+    {
+      "name": "settings_multi_controller_desc",
+      "value": "Allow input from several controllers at once"
+    },
+    {
+      "name": "settings_flip_buttons",
+      "value": "Swap A/B and X/Y"
+    },
+    {
+      "name": "settings_flip_buttons_desc",
+      "value": "Swaps the confirm and cancel buttons"
+    },
+    {
+      "name": "settings_deadzone",
+      "value": "Analog stick deadzone"
+    },
+    {
+      "name": "settings_deadzone_desc",
+      "value": "Deadzone for analog stick input"
+    },
+    {
+      "name": "settings_gamepad_motion",
+      "value": "Controller motion sensors"
+    },
+    {
+      "name": "settings_gamepad_motion_desc",
+      "value": "Forward controller gyro data to the host (the game must support motion)"
+    },
+    {
+      "name": "settings_gyro_assist",
+      "value": "Gyro"
+    },
+    {
+      "name": "settings_gyro_assist_desc",
+      "value": "This device's gyro drives the right stick. No motion support needed in the game."
+    },
+    {
+      "name": "settings_gyro_sensitivity",
+      "value": "Gyro sensitivity"
+    },
+    {
+      "name": "settings_gyro_sensitivity_desc",
+      "value": "Higher values reach full tilt with smaller rotations"
+    },
+    {
+      "name": "settings_gyro_invert_x",
+      "value": "Invert gyro X"
+    },
+    {
+      "name": "settings_gyro_invert_y",
+      "value": "Invert gyro Y"
+    },
+    {
+      "name": "settings_gyro_activation",
+      "value": "Gyro activation"
+    },
+    {
+      "name": "settings_gyro_activation_desc",
+      "value": "Always on, or only while holding a trigger"
+    },
+    {
+      "name": "settings_gyro_always",
+      "value": "Always on"
+    },
+    {
+      "name": "settings_motion_fallback",
+      "value": "Use device motion sensors"
+    },
+    {
+      "name": "settings_motion_fallback_desc",
+      "value": "If the controller has no motion sensors, forward this device's instead"
+    },
+    {
+      "name": "settings_gamepad_touchpad_mouse",
+      "value": "Controller touchpad as mouse"
+    },
+    {
+      "name": "settings_gamepad_touchpad_mouse_desc",
+      "value": "Use a DualSense/DS4 touchpad as a mouse (requires the USB driver)"
+    },
+    {
+      "name": "settings_start_menu",
+      "value": "Hold Start for menu"
+    },
+    {
+      "name": "settings_start_menu_desc",
+      "value": "Hold the Start button to open the menu"
+    },
+    {
+      "name": "settings_intercept",
+      "value": "Capture system keys"
+    },
+    {
+      "name": "settings_intercept_desc",
+      "value": "Receives keys before the system does, so shortcuts such as Alt+Tab reach the host, and stops a Bluetooth controller's Guide/Mode button from leaving the app. When off, the system consumes these keys."
+    },
+    {
+      "name": "settings_home_action",
+      "value": "Guide/Mode button action"
+    },
+    {
+      "name": "settings_usb_rumble_led",
+      "value": "USB controller vibration & LED"
+    },
+    {
+      "name": "settings_usb_rumble_led_desc",
+      "value": "Enables vibration, LEDs and other advanced features on USB controllers. Input is still handled by the system."
+    },
+    {
+      "name": "settings_next_stream_effect",
+      "value": "Takes effect on the next stream"
+    },
+    {
+      "name": "settings_usb_force",
+      "value": "Force USB driver input"
+    },
+    {
+      "name": "settings_usb_force_desc",
+      "value": "Bypasses the system controller service (GCK) and reads input through the USB driver. For controllers that work poorly with GCK. Can also be switched temporarily from the stream menu."
+    },
+    {
+      "name": "settings_usb_ddk",
+      "value": "High-speed USB polling"
+    },
+    {
+      "name": "settings_usb_ddk_desc",
+      "value": "Uses kernel-level DDK polling to reduce input latency, but vibration may stop working on some controllers (e.g. Razer). When off, the standard USB channel is used."
+    },
+    {
+      "name": "settings_usb_forward",
+      "value": "USB passthrough to host (experimental)"
+    },
+    {
+      "name": "settings_usb_forward_desc",
+      "value": "Automatically passes one OTG controller through when a stream starts. While streaming you can also choose a USB drive or another USB device, one at a time. Requires USB forwarding in Sunshine, and the usbip-win2 driver on Windows hosts."
+    },
+    {
+      "name": "settings_gamepad_test",
+      "value": "Controller test"
+    },
+    {
+      "name": "settings_gamepad_test_desc",
+      "value": "Test USB and Bluetooth/system controllers"
+    },
+    {
+      "name": "settings_osc_show",
+      "value": "Show on-screen controls"
+    },
+    {
+      "name": "settings_osc_show_desc",
+      "value": "Show a virtual controller"
+    },
+    {
+      "name": "settings_osk_show",
+      "value": "Show on-screen keyboard"
+    },
+    {
+      "name": "settings_osk_show_desc",
+      "value": "Show the virtual keyboard button"
+    },
+    {
+      "name": "settings_osc_l3r3",
+      "value": "L3/R3 buttons only"
+    },
+    {
+      "name": "settings_osc_l3r3_desc",
+      "value": "Show only the L3 and R3 buttons"
+    },
+    {
+      "name": "settings_osc_guide",
+      "value": "Show Guide button"
+    },
+    {
+      "name": "settings_osc_guide_desc",
+      "value": "Show the Home/Guide button"
+    },
+    {
+      "name": "settings_osc_half",
+      "value": "Half height in portrait"
+    },
+    {
+      "name": "settings_osc_half_desc",
+      "value": "In portrait, show the controls in the lower half of the screen"
+    },
+    {
+      "name": "settings_osc_opacity",
+      "value": "Controls opacity"
+    },
+    {
+      "name": "settings_osc_opacity_desc",
+      "value": "Opacity of the virtual controller"
+    },
+    {
+      "name": "settings_osc_rumble",
+      "value": "On-screen controls vibration"
+    },
+    {
+      "name": "settings_osc_rumble_desc",
+      "value": "Vibrate when a button is pressed"
+    },
+    {
+      "name": "settings_mouse_and_touch",
+      "value": "Mouse and touch"
+    },
+    {
+      "name": "settings_local_cursor",
+      "value": "Show local cursor"
+    },
+    {
+      "name": "settings_local_cursor_desc",
+      "value": "Keep the system cursor visible"
+    },
+    {
+      "name": "settings_touchpad",
+      "value": "Use touchscreen as trackpad"
+    },
+    {
+      "name": "settings_touchpad_desc",
+      "value": "The touchscreen acts as a trackpad"
+    },
+    {
+      "name": "settings_three_finger_ime",
+      "value": "Three-finger tap for keyboard"
+    },
+    {
+      "name": "settings_three_finger_ime_desc",
+      "value": "Touch with three fingers to open the system keyboard. When off, the touches are sent to the host."
+    },
+    {
+      "name": "settings_low_latency_touch",
+      "value": "Low-latency touch"
+    },
+    {
+      "name": "settings_low_latency_touch_desc",
+      "value": "Shortens tap confirmation and release delays. Faster but more sensitive."
+    },
+    {
+      "name": "settings_double_tap_drag",
+      "value": "Double-tap to drag"
+    },
+    {
+      "name": "settings_double_tap_drag_desc",
+      "value": "Double-tap and hold to drag"
+    },
+    {
+      "name": "settings_double_tap_time",
+      "value": "Double-tap time threshold"
+    },
+    {
+      "name": "settings_double_tap_time_desc",
+      "value": "Maximum time between the two taps"
+    },
+    {
+      "name": "settings_mouse_nav",
+      "value": "Mouse navigation buttons"
+    },
+    {
+      "name": "settings_mouse_nav_desc",
+      "value": "Enable the mouse back and forward buttons"
+    },
+    {
+      "name": "settings_game_mouse",
+      "value": "Game mouse mode"
+    },
+    {
+      "name": "settings_game_mouse_desc",
+      "value": "Relative input with cursor recentering, for FPS/TPS games. Works best with the mouse driver in Foundation Sunshine."
+    },
+    {
+      "name": "settings_sops",
+      "value": "NVIDIA game optimization"
+    },
+    {
+      "name": "settings_sops_desc",
+      "value": "Let compatible NVIDIA hosts optimize game settings automatically"
+    },
+    {
+      "name": "settings_screen_mode",
+      "value": "Display mode on host"
+    },
+    {
+      "name": "settings_screen_mode_tip",
+      "value": "· Host default: use the Sunshine host configuration\n· Keep: keep the current display layout\n· On: make sure the streaming display is on\n· Primary: make the streaming display the primary display\n· Only: use only the streaming display and turn the others off"
+    },
+    {
+      "name": "settings_default",
+      "value": "Default"
+    },
+    {
+      "name": "settings_screen_mode_keep",
+      "value": "Keep"
+    },
+    {
+      "name": "settings_screen_mode_on",
+      "value": "On"
+    },
+    {
+      "name": "settings_screen_mode_primary_short",
+      "value": "Primary"
+    },
+    {
+      "name": "settings_screen_mode_only_short",
+      "value": "Only"
+    },
+    {
+      "name": "settings_lock_after",
+      "value": "Lock host after disconnecting"
+    },
+    {
+      "name": "settings_lock_after_desc",
+      "value": "Lock the host's screen after the stream ends"
+    },
+    {
+      "name": "settings_clip_text",
+      "value": "Sync clipboard text"
+    },
+    {
+      "name": "settings_clip_text_desc",
+      "value": "Foundation Sunshine only - two-way clipboard text sync with the host"
+    },
+    {
+      "name": "settings_clip_image",
+      "value": "Sync clipboard images"
+    },
+    {
+      "name": "settings_clip_image_desc",
+      "value": "Sunshine only - two-way PNG image sync with the host"
+    },
+    {
+      "name": "settings_control_only",
+      "value": "Control-only mode"
+    },
+    {
+      "name": "settings_control_only_desc",
+      "value": "No audio or video, only input is sent"
+    },
+    {
+      "name": "settings_stun",
+      "value": "STUN public address lookup"
+    },
+    {
+      "name": "settings_stun_desc",
+      "value": "Find the host's public address with STUN for network diagnostics"
+    },
+    {
+      "name": "settings_usb_tether_desc",
+      "value": "When USB tethering is on, finds hosts you've added on that subnet and prefers streaming over the USB cable. Returns to Wi-Fi when tethering is turned off."
+    },
+    {
+      "name": "settings_usb_subnets_tip",
+      "value": "Leave empty to use the built-in subnets. If your device uses a different one, enter it here, separating several with commas."
+    },
+    {
+      "name": "settings_oled_dark",
+      "value": "OLED shadow correction"
+    },
+    {
+      "name": "settings_oled_dark_desc",
+      "value": "Dithering reduces banding in dark areas. HDR10 (PQ) on MatePad Pro 12.2 only."
+    },
+    {
+      "name": "settings_upscale",
+      "value": "Upscaling"
+    },
+    {
+      "name": "settings_off",
+      "value": "Off"
+    },
+    {
+      "name": "settings_upscale_xengine",
+      "value": "XEngine hardware upscaling"
+    },
+    {
+      "name": "settings_upscale_fsr",
+      "value": "FSR 1 software upscaling"
+    },
+    {
+      "name": "settings_upscale_auto",
+      "value": "Automatic (recommended)"
+    },
+    {
+      "name": "settings_upscale_sharpness",
+      "value": "Upscaling sharpness"
+    },
+    {
+      "name": "settings_sharp_soft",
+      "value": "Soft and natural"
+    },
+    {
+      "name": "settings_sharp_medium",
+      "value": "Moderate sharpening"
+    },
+    {
+      "name": "settings_sharp_strong",
+      "value": "Strong sharpening, may cause artifacts"
+    },
+    {
+      "name": "settings_sharp_tip",
+      "value": "How much to sharpen after upscaling\n· 0-20%: soft and natural, best for realistic games\n· 25-50%: moderate, suits most content\n· 55%+: strong, may cause smearing or oversharpening"
+    },
+    {
+      "name": "settings_hdr_enhance",
+      "value": "HDR enhancement"
+    },
+    {
+      "name": "settings_hdr_enhance_shader_desc",
+      "value": "Built-in shader (SDR→HDR inverse tone mapping)"
+    },
+    {
+      "name": "settings_hdr_enhance_aihdr_desc",
+      "value": "AIHDR (system AI enhancement)"
+    },
+    {
+      "name": "settings_sdr_hdr_nits",
+      "value": "SDR→HDR maximum brightness"
+    },
+    {
+      "name": "settings_sdr_hdr_nits_desc",
+      "value": "Target brightness for SDR→HDR mapping on this device. Unrelated to the HDR peak brightness reported to the host."
+    },
+    {
+      "name": "settings_sdr_hdr_saturation",
+      "value": "Color vividness"
+    },
+    {
+      "name": "settings_sdr_hdr_saturation_desc",
+      "value": "Color saturation of the HDR-enhanced picture"
+    },
+    {
+      "name": "settings_sdr_hdr_contrast",
+      "value": "Contrast"
+    },
+    {
+      "name": "settings_sdr_hdr_contrast_desc",
+      "value": "Lower it to reduce blown-out highlights, raise it for more depth"
+    },
+    {
+      "name": "settings_decoder_queue",
+      "value": "Decoder queue depth"
+    },
+    {
+      "name": "settings_decoder_queue_desc",
+      "value": "0 = auto (2). Higher values are smoother but may add latency."
+    },
+    {
+      "name": "settings_unit_auto",
+      "value": "(auto)"
+    },
+    {
+      "name": "settings_unit_buffers",
+      "value": "buffers"
+    },
+    {
+      "name": "settings_sync_decode",
+      "value": "Synchronous decoding / ultra-low latency (experimental)"
+    },
+    {
+      "name": "settings_sync_decode_desc",
+      "value": "API 20+. Polls actively and keeps only the newest frame. Lower latency, possibly slightly less smooth."
+    },
+    {
+      "name": "settings_vrr",
+      "value": "Variable refresh rate (experimental)"
+    },
+    {
+      "name": "settings_vrr_desc",
+      "value": "Adjusts the screen refresh rate dynamically. May drop frames to save power."
+    },
+    {
+      "name": "settings_vsync",
+      "value": "VSync rendering"
+    },
+    {
+      "name": "settings_vsync_desc",
+      "value": "Presents frames at their exact timestamps to reduce tearing. Usually smoother, but may add about one frame of latency."
+    },
+    {
+      "name": "settings_phase",
+      "value": "Phase tuning (experimental)"
+    },
+    {
+      "name": "settings_phase_desc",
+      "value": "Works with Foundation Sunshine's frame pacing. It isn't faster; each frame just has better timing."
+    },
+    {
+      "name": "settings_perf_mode",
+      "value": "Performance mode"
+    },
+    {
+      "name": "settings_perf_mode_desc",
+      "value": "Raises thread priority to reduce scheduling latency, at the cost of more power and heat"
+    },
+    {
+      "name": "settings_overlay",
+      "value": "Performance overlay"
+    },
+    {
+      "name": "settings_overlay_desc",
+      "value": "Show frame rate and latency"
+    },
+    {
+      "name": "settings_overlay_orientation",
+      "value": "Overlay orientation"
+    },
+    {
+      "name": "settings_horizontal",
+      "value": "Horizontal"
+    },
+    {
+      "name": "settings_vertical",
+      "value": "Vertical"
+    },
+    {
+      "name": "settings_overlay_position",
+      "value": "Overlay position"
+    },
+    {
+      "name": "settings_overlay_pos_top_left",
+      "value": "Top left"
+    },
+    {
+      "name": "settings_overlay_pos_top",
+      "value": "Top"
+    },
+    {
+      "name": "settings_overlay_pos_top_right",
+      "value": "Top right"
+    },
+    {
+      "name": "settings_overlay_pos_left",
+      "value": "Left"
+    },
+    {
+      "name": "settings_overlay_pos_right",
+      "value": "Right"
+    },
+    {
+      "name": "settings_overlay_pos_bottom_left",
+      "value": "Bottom left"
+    },
+    {
+      "name": "settings_overlay_pos_bottom",
+      "value": "Bottom"
+    },
+    {
+      "name": "settings_overlay_pos_bottom_right",
+      "value": "Bottom right"
+    },
+    {
+      "name": "settings_overlay_lock",
+      "value": "Lock overlay"
+    },
+    {
+      "name": "settings_overlay_lock_desc",
+      "value": "Can't be dragged when locked; touches pass through"
+    },
+    {
+      "name": "settings_overlay_items",
+      "value": "Overlay items"
+    },
+    {
+      "name": "settings_overlay_items_count",
+      "value": "%1$s selected"
+    },
+    {
+      "name": "settings_overlay_preview",
+      "value": "Overlay preview"
+    },
+    {
+      "name": "settings_overlay_padding",
+      "value": "Vertical background padding"
+    },
+    {
+      "name": "settings_overlay_padding_desc",
+      "value": "Adjust the space above and below the text"
+    },
+    {
+      "name": "settings_overlay_size",
+      "value": "Overlay size"
+    },
+    {
+      "name": "settings_overlay_transparency",
+      "value": "Background transparency"
+    },
+    {
+      "name": "settings_overlay_transparency_desc",
+      "value": "0% is opaque, 100% is fully transparent"
+    },
+    {
+      "name": "settings_overlay_reset",
+      "value": "Reset overlay appearance"
+    },
+    {
+      "name": "settings_overlay_reset_desc",
+      "value": "Restore the default size, padding and transparency"
+    },
+    {
+      "name": "settings_latency_toast",
+      "value": "Latency summary after streaming"
+    },
+    {
+      "name": "settings_latency_toast_desc",
+      "value": "Show latency statistics when a stream ends"
+    },
+    {
+      "name": "settings_disable_warnings",
+      "value": "Disable warnings"
+    },
+    {
+      "name": "settings_disable_warnings_desc",
+      "value": "Hide performance warnings"
+    },
+    {
+      "name": "settings_dev_mode",
+      "value": "Developer mode"
+    },
+    {
+      "name": "settings_small_icons",
+      "value": "Small icons"
+    },
+    {
+      "name": "settings_small_icons_desc",
+      "value": "Use smaller app icons"
+    },
+    {
+      "name": "settings_bg_image",
+      "value": "Background image"
+    },
+    {
+      "name": "settings_bg_image_url",
+      "value": "Custom background image URL"
+    },
+    {
+      "name": "settings_bg_image_default_api",
+      "value": "Using the default API"
+    },
+    {
+      "name": "settings_resume_stream",
+      "value": "Resume session"
+    },
+    {
+      "name": "settings_resume_stream_desc",
+      "value": "Resume the last stream at startup"
+    },
+    {
+      "name": "settings_esc_menu",
+      "value": "Enable ESC menu"
+    },
+    {
+      "name": "settings_esc_menu_desc",
+      "value": "Double-press the menu key to open the stream menu"
+    },
+    {
+      "name": "settings_esc_menu_key",
+      "value": "ESC menu key"
+    },
+    {
+      "name": "settings_keep_alive",
+      "value": "Keep running in background"
+    },
+    {
+      "name": "settings_keep_alive_desc",
+      "value": "Keeps the stream alive in the background so the picture doesn't freeze after switching apps"
+    },
+    {
+      "name": "settings_backup_restore",
+      "value": "Backup & restore"
+    },
+    {
+      "name": "settings_auto_backup",
+      "value": "Automatic backup"
+    },
+    {
+      "name": "settings_auto_backup_on_desc",
+      "value": "On. Saved automatically when settings change."
+    },
+    {
+      "name": "settings_auto_backup_off_desc",
+      "value": "Back up to a file every time a setting changes"
+    },
+    {
+      "name": "settings_export",
+      "value": "Export settings"
+    },
+    {
+      "name": "settings_export_desc",
+      "value": "Export all settings, custom keys and the PC list to a file"
+    },
+    {
+      "name": "settings_import",
+      "value": "Import settings"
+    },
+    {
+      "name": "settings_import_desc",
+      "value": "Restore all settings from a backup file (requires an app restart)"
+    },
+    {
+      "name": "settings_reset",
+      "value": "Restore default settings"
+    },
+    {
+      "name": "settings_reset_desc",
+      "value": "Clear all customizations and restore the defaults"
+    },
+    {
+      "name": "settings_version",
+      "value": "Version"
+    },
+    {
+      "name": "settings_version_copied",
+      "value": "Version copied: %1$s"
+    },
+    {
+      "name": "settings_last_diag",
+      "value": "Last stream diagnostics"
+    },
+    {
+      "name": "settings_last_diag_desc",
+      "value": "Copy frame rate and PTS scheduling data from the last stream"
+    },
+    {
+      "name": "settings_changelog",
+      "value": "Changelog"
+    },
+    {
+      "name": "settings_changelog_desc",
+      "value": "See what changed in each version"
+    },
+    {
+      "name": "settings_open_source",
+      "value": "Open-source project"
+    },
+    {
+      "name": "settings_streaming_host",
+      "value": "Game streaming host"
+    },
+    {
+      "name": "settings_feedback",
+      "value": "Feedback & suggestions"
+    },
+    {
+      "name": "settings_feedback_desc",
+      "value": "Report problems or ideas on GitHub Issues"
+    },
+    {
+      "name": "settings_licenses",
+      "value": "Open-source licenses"
+    },
+    {
+      "name": "settings_licenses_desc",
+      "value": "Libraries used and their licenses"
+    },
+    {
+      "name": "settings_privacy",
+      "value": "Privacy policy"
+    },
+    {
+      "name": "settings_privacy_desc",
+      "value": "How data is collected and used"
+    },
+    {
+      "name": "settings_page_title",
+      "value": "Settings"
+    },
+    {
+      "name": "settings_subtitle",
+      "value": "Customize your streaming experience"
+    },
+    {
+      "name": "settings_upscale_off_desc",
+      "value": "No upscaling"
+    },
+    {
+      "name": "settings_upscale_xengine_desc",
+      "value": "Spatial upscaling accelerated by the Huawei GPU (recommended)"
+    },
+    {
+      "name": "settings_upscale_fsr_desc",
+      "value": "AMD FidelityFX edge-adaptive upsampling"
+    },
+    {
+      "name": "settings_upscale_auto_desc",
+      "value": "Prefers XEngine, falls back to FSR 1"
+    },
+    {
+      "name": "settings_upscale_mode",
+      "value": "Upscaling mode"
+    },
+    {
+      "name": "settings_upscale_mode_desc",
+      "value": "Low-resolution stream + GPU upscaling = high quality at low bandwidth"
+    },
+    {
+      "name": "settings_hdr_enhance_off_desc",
+      "value": "No HDR enhancement"
+    },
+    {
+      "name": "settings_hdr_enhance_shader",
+      "value": "Built-in shader"
+    },
+    {
+      "name": "settings_hdr_enhance_shader_opt",
+      "value": "SDR→HDR inverse tone mapping with adjustable brightness, saturation and contrast"
+    },
+    {
+      "name": "settings_hdr_enhance_aihdr_opt",
+      "value": "System AI HDR enhancement with a more natural look"
+    },
+    {
+      "name": "settings_hdr_enhance_picker_desc",
+      "value": "Enhance SDR video to HDR"
+    },
+    {
+      "name": "settings_hdr_enhance_picker_no_ai",
+      "value": "Enhance SDR video to HDR (this device doesn't support AIHDR)"
+    },
+    {
+      "name": "settings_native_res",
+      "value": "Native resolution"
+    },
+    {
+      "name": "settings_custom_res_value",
+      "value": "Custom: %1$s×%2$s"
+    },
+    {
+      "name": "settings_custom_more",
+      "value": "Custom…"
+    },
+    {
+      "name": "settings_custom_res_any",
+      "value": "Enter any resolution"
+    },
+    {
+      "name": "settings_custom_res_manage",
+      "value": "Manage custom resolutions"
+    },
+    {
+      "name": "settings_custom_res_manage_desc",
+      "value": "%1$s added. Tap to manage."
+    },
+    {
+      "name": "settings_follow_global",
+      "value": "Same as global"
+    },
+    {
+      "name": "settings_current_value",
+      "value": "Current: %1$s"
+    },
+    {
+      "name": "settings_select_remote_res",
+      "value": "Select remote resolution"
+    },
+    {
+      "name": "settings_select_res",
+      "value": "Select resolution"
+    },
+    {
+      "name": "settings_select_res_desc",
+      "value": "Choose the resolution that suits your display"
+    },
+    {
+      "name": "settings_custom_res_tap_delete_ratio",
+      "value": "%1$s — tap to delete"
+    },
+    {
+      "name": "settings_custom_res_tap_delete",
+      "value": "Tap to delete"
+    },
+    {
+      "name": "settings_custom_res_add_new",
+      "value": "+ Add resolution"
+    },
+    {
+      "name": "settings_custom_res_enter",
+      "value": "Enter a width and height"
+    },
+    {
+      "name": "settings_custom_res_clear",
+      "value": "Clear all"
+    },
+    {
+      "name": "settings_custom_res_clear_desc",
+      "value": "Delete all custom resolutions (%1$s)"
+    },
+    {
+      "name": "settings_custom_res_manage_title",
+      "value": "Custom resolutions"
+    },
+    {
+      "name": "settings_custom_res_count",
+      "value": "%1$s added"
+    },
+    {
+      "name": "settings_custom_res_none",
+      "value": "No custom resolutions"
+    },
+    {
+      "name": "settings_uw21_2k",
+      "value": "21:9 ultrawide 2K"
+    },
+    {
+      "name": "settings_uw21_qhd",
+      "value": "21:9 ultrawide QHD"
+    },
+    {
+      "name": "settings_uw21_4k",
+      "value": "21:9 ultrawide 4K"
+    },
+    {
+      "name": "settings_uw32_1080",
+      "value": "32:9 super ultrawide 1080p"
+    },
+    {
+      "name": "settings_uw32_1440",
+      "value": "32:9 super ultrawide 1440p"
+    },
+    {
+      "name": "settings_custom_res_all_added",
+      "value": "All preset resolutions have been added"
+    },
+    {
+      "name": "settings_custom_res_select",
+      "value": "Select a custom resolution"
+    },
+    {
+      "name": "settings_custom_res_select_desc",
+      "value": "Choose a non-standard resolution to add"
+    },
+    {
+      "name": "settings_custom_res_bad_format",
+      "value": "Invalid format. Use width x height."
+    },
+    {
+      "name": "settings_custom_res_width_range",
+      "value": "Width must be between 320 and 7680"
+    },
+    {
+      "name": "settings_custom_res_height_range",
+      "value": "Height must be between 240 and 4320"
+    },
+    {
+      "name": "settings_custom_res_even",
+      "value": "Width and height must be even. Try %1$sx%2$s."
+    },
+    {
+      "name": "settings_remote_res_selected",
+      "value": "Remote resolution selected: %1$s"
+    },
+    {
+      "name": "settings_custom_res_exists",
+      "value": "This resolution already exists"
+    },
+    {
+      "name": "settings_custom_res_added",
+      "value": "Added: %1$s"
+    },
+    {
+      "name": "settings_custom_res_missing",
+      "value": "That resolution doesn't exist"
+    },
+    {
+      "name": "settings_custom_res_deleted_fallback",
+      "value": "Deleted %1$s. Resolution reset to 1080p."
+    },
+    {
+      "name": "settings_custom_res_deleted",
+      "value": "Deleted %1$s"
+    },
+    {
+      "name": "settings_custom_res_nothing_to_clear",
+      "value": "No custom resolutions to clear"
+    },
+    {
+      "name": "settings_custom_res_clear_confirm",
+      "value": "Clear all?"
+    },
+    {
+      "name": "settings_custom_res_clear_confirm_msg",
+      "value": "Delete all custom resolutions (%1$s)?"
+    },
+    {
+      "name": "settings_custom_res_cleared",
+      "value": "All custom resolutions cleared"
+    },
+    {
+      "name": "settings_reset_confirm_msg",
+      "value": "Restore all settings to their defaults? This can't be undone.\n\nYour PCs and pairing information won't be affected."
+    },
+    {
+      "name": "settings_reset_confirm_button",
+      "value": "Restore"
+    },
+    {
+      "name": "settings_reset_done",
+      "value": "Default settings restored"
+    },
+    {
+      "name": "settings_reset_failed",
+      "value": "Couldn't restore settings. Please try again."
+    },
+    {
+      "name": "settings_fps_30_desc",
+      "value": "Smooth, low bandwidth"
+    },
+    {
+      "name": "settings_fps_60_desc",
+      "value": "Recommended, balanced"
+    },
+    {
+      "name": "settings_fps_90_desc",
+      "value": "High refresh rate"
+    },
+    {
+      "name": "settings_fps_ntsc_desc",
+      "value": "Video standard (NTSC)"
+    },
+    {
+      "name": "settings_fps_120_desc",
+      "value": "Best experience"
+    },
+    {
+      "name": "settings_fps_144_desc",
+      "value": "For high refresh rate screens"
+    },
+    {
+      "name": "settings_fps_match_screen",
+      "value": "Matches this screen (%1$sHz)"
+    },
+    {
+      "name": "settings_custom_fps",
+      "value": "Custom frame rate"
+    },
+    {
+      "name": "settings_custom_fps_global",
+      "value": "Current global custom frame rate"
+    },
+    {
+      "name": "settings_custom_fps_remote",
+      "value": "Current remote custom frame rate"
+    },
+    {
+      "name": "settings_custom_fps_any",
+      "value": "Enter any frame rate"
+    },
+    {
+      "name": "settings_select_remote_fps",
+      "value": "Select remote frame rate"
+    },
+    {
+      "name": "settings_select_fps",
+      "value": "Select frame rate"
+    },
+    {
+      "name": "settings_select_fps_desc",
+      "value": "Screen maximum %1$sHz · higher frame rates need more bandwidth"
+    },
+    {
+      "name": "settings_select_fps_unknown_desc",
+      "value": "Screen maximum unknown · choose what your device can handle"
+    },
+    {
+      "name": "settings_home_select_desc",
+      "value": "Back/Select button"
+    },
+    {
+      "name": "settings_home_toggle_mouse_desc",
+      "value": "Turn controller mouse emulation on or off"
+    },
+    {
+      "name": "settings_home_toggle_perf_desc",
+      "value": "Show or hide performance statistics"
+    },
+    {
+      "name": "settings_home_show_menu_desc",
+      "value": "Open the ESC menu"
+    },
+    {
+      "name": "settings_home_none_desc",
+      "value": "Ignore this button"
+    },
+    {
+      "name": "settings_home_picker_desc",
+      "value": "Action for the 2313 compatibility key. Some controllers map Home/Guide/Mode to it."
+    },
+    {
+      "name": "settings_custom_fps_placeholder",
+      "value": "Enter a frame rate (e.g. 144)"
+    },
+    {
+      "name": "settings_custom_fps_invalid",
+      "value": "Enter a valid whole number"
+    },
+    {
+      "name": "settings_custom_fps_range",
+      "value": "Frame rate must be between 10 and 360"
+    },
+    {
+      "name": "settings_custom_fps_set",
+      "value": "Frame rate set to %1$s FPS"
+    },
+    {
+      "name": "settings_remote_bitrate_auto",
+      "value": "Auto (based on remote resolution)"
+    },
+    {
+      "name": "settings_remote_bitrate_auto_desc",
+      "value": "Calculated from the remote resolution and frame rate"
+    },
+    {
+      "name": "settings_manual",
+      "value": "Manual"
+    },
+    {
+      "name": "settings_remote_bitrate_manual_desc",
+      "value": "Set a separate maximum bitrate for remote streaming"
+    },
+    {
+      "name": "settings_audio_stereo_desc",
+      "value": "Two channels"
+    },
+    {
+      "name": "settings_audio_51_desc",
+      "value": "Home theater"
+    },
+    {
+      "name": "settings_audio_71_desc",
+      "value": "High-end speakers"
+    },
+    {
+      "name": "settings_select_audio",
+      "value": "Select audio configuration"
+    },
+    {
+      "name": "settings_select_audio_desc",
+      "value": "Choose what matches your speakers"
+    },
+    {
+      "name": "settings_fec_picker_desc",
+      "value": "Takes effect on the next stream. Requires host support; older hosts keep their existing protection."
+    },
+    {
+      "name": "settings_fec_host_desc",
+      "value": "Use the host's protection settings"
+    },
+    {
+      "name": "settings_fec_auto_opt",
+      "value": "Adjusts quality and protection within the bitrate budget based on network feedback"
+    },
+    {
+      "name": "settings_fec_fixed",
+      "value": "Fixed"
+    },
+    {
+      "name": "settings_fec_fixed_opt",
+      "value": "The client value takes priority. 0% turns error correction off."
+    },
+    {
+      "name": "settings_codec_auto_desc",
+      "value": "Chosen by the system"
+    },
+    {
+      "name": "settings_codec_h264_desc",
+      "value": "Best compatibility"
+    },
+    {
+      "name": "settings_codec_unsupported",
+      "value": "Not supported on this device"
+    },
+    {
+      "name": "settings_codec_hevc_desc",
+      "value": "H.265, efficient compression"
+    },
+    {
+      "name": "settings_codec_unsupported_emulator",
+      "value": "Not supported on this device (may be an emulator)"
+    },
+    {
+      "name": "settings_codec_av1_desc",
+      "value": "Newest codec, efficient compression"
+    },
+    {
+      "name": "settings_codec_none",
+      "value": "no hardware decoding"
+    },
+    {
+      "name": "settings_codec_supported",
+      "value": "Supported on this device: %1$s"
+    },
+    {
+      "name": "settings_select_codec",
+      "value": "Select video codec"
+    },
+    {
+      "name": "settings_hdr_pq_desc",
+      "value": "Standard HDR10 with the ST.2084 transfer function"
+    },
+    {
+      "name": "settings_hdr_hlg_desc",
+      "value": "Requires Sunshine Foundation. For HDR Vivid."
+    },
+    {
+      "name": "settings_select_hdr_mode",
+      "value": "Select HDR mode"
+    },
+    {
+      "name": "settings_select_hdr_mode_desc",
+      "value": "HLG requires Sunshine Foundation"
+    },
+    {
+      "name": "settings_open_link_failed",
+      "value": "Couldn't open link"
+    },
+    {
+      "name": "settings_rumble_gamepad_desc",
+      "value": "Vibrate the controller only"
+    },
+    {
+      "name": "settings_rumble_device_desc",
+      "value": "Vibrate this device only"
+    },
+    {
+      "name": "settings_rumble_coop_desc",
+      "value": "The controller plays fine detail and the device adds low-frequency weight"
+    },
+    {
+      "name": "settings_rumble_auto_desc",
+      "value": "Vibrates the controller if one is connected, otherwise this device"
+    },
+    {
+      "name": "settings_scene_game_movie_desc",
+      "value": "Driven by sustained low frequencies. Suits explosions, gunfire and engines."
+    },
+    {
+      "name": "settings_scene_music_desc",
+      "value": "Detects drum beats and pulses to the rhythm"
+    },
+    {
+      "name": "settings_scene_auto_desc",
+      "value": "Switches automatically based on the audio"
+    },
+    {
+      "name": "settings_select_scene",
+      "value": "Select audio haptics scene"
+    },
+    {
+      "name": "settings_select_scene_desc",
+      "value": "Each scene uses a different vibration strategy"
+    },
+    {
+      "name": "settings_screen_mode_default",
+      "value": "Host default"
+    },
+    {
+      "name": "settings_screen_mode_default_desc",
+      "value": "Use the Sunshine host configuration"
+    },
+    {
+      "name": "settings_screen_mode_keep_desc",
+      "value": "Keep the current display layout"
+    },
+    {
+      "name": "settings_screen_mode_on_desc",
+      "value": "Make sure the streaming display is on"
+    },
+    {
+      "name": "settings_screen_mode_primary",
+      "value": "Make primary"
+    },
+    {
+      "name": "settings_screen_mode_primary_desc",
+      "value": "Make the streaming display the primary display"
+    },
+    {
+      "name": "settings_screen_mode_only",
+      "value": "This display only"
+    },
+    {
+      "name": "settings_screen_mode_only_desc",
+      "value": "Use only the streaming display and turn the others off"
+    },
+    {
+      "name": "settings_select_screen_mode",
+      "value": "Select display mode"
+    },
+    {
+      "name": "settings_select_screen_mode_desc",
+      "value": "Choose how multiple displays are used"
+    },
+    {
+      "name": "settings_select_overlay_orientation",
+      "value": "Select overlay orientation"
+    },
+    {
+      "name": "settings_select_orientation",
+      "value": "Select orientation"
+    },
+    {
+      "name": "settings_select_overlay_items",
+      "value": "Select overlay items"
+    },
+    {
+      "name": "settings_select_overlay_items_desc",
+      "value": "Tap an item to show or hide it"
+    },
+    {
+      "name": "settings_select_esc_key",
+      "value": "Select ESC menu key"
+    },
+    {
+      "name": "settings_select_esc_key_desc",
+      "value": "Choose the key that opens the menu"
+    },
+    {
+      "name": "settings_bg_pipw_default",
+      "value": "Pipw anime (default)"
+    },
+    {
+      "name": "settings_bg_picsum",
+      "value": "Lorem Picsum (photos)"
+    },
+    {
+      "name": "settings_bg_custom_url",
+      "value": "Custom URL"
+    },
+    {
+      "name": "settings_bg_pipw",
+      "value": "Pipw anime"
+    },
+    {
+      "name": "settings_bg_pipw_desc",
+      "value": "Anime wallpapers (default)"
+    },
+    {
+      "name": "settings_bg_picsum_desc",
+      "value": "Photo wallpapers (Unsplash license)"
+    },
+    {
+      "name": "settings_bg_custom_desc",
+      "value": "Use a custom image link"
+    },
+    {
+      "name": "settings_bg_none_desc",
+      "value": "No background image"
+    },
+    {
+      "name": "settings_select_bg_type",
+      "value": "Select background image type"
+    },
+    {
+      "name": "settings_select_bg_type_desc",
+      "value": "Choose where background images come from"
+    },
+    {
+      "name": "settings_bg_type_set",
+      "value": "Background image set to %1$s. Takes effect after restarting the app."
+    },
+    {
+      "name": "settings_bg_url_title",
+      "value": "Set custom background image URL"
+    },
+    {
+      "name": "settings_bg_url_placeholder",
+      "value": "Enter an image URL, or leave empty for the default API"
+    },
+    {
+      "name": "settings_bg_url_set",
+      "value": "Custom background image set"
+    },
+    {
+      "name": "settings_bg_url_reset",
+      "value": "Switched back to the default API"
+    },
+    {
+      "name": "settings_set_failed",
+      "value": "Couldn't apply setting. Please try again."
+    },
+    {
+      "name": "settings_dev_verifying",
+      "value": "Verifying GitHub Star"
+    },
+    {
+      "name": "settings_dev_on",
+      "value": "Enabled"
+    },
+    {
+      "name": "settings_dev_star_verified",
+      "value": "Star verified. Tap to turn on."
+    },
+    {
+      "name": "settings_dev_authorized",
+      "value": "Authorized. Tap to turn on."
+    },
+    {
+      "name": "settings_dev_star_required",
+      "value": "Star %1$s to unlock"
+    },
+    {
+      "name": "settings_dev_code_required",
+      "value": "Activation code required"
+    },
+    {
+      "name": "settings_dev_verify_in_progress",
+      "value": "Developer mode verification is in progress"
+    },
+    {
+      "name": "settings_dev_activate_title",
+      "value": "Activate developer mode"
+    },
+    {
+      "name": "settings_dev_activate_msg",
+      "value": "Developer features are available to people who support the project. After you sign in to GitHub, the app checks whether your account has starred %1$s.\n\nThis opens GitHub and is used only to check the star."
+    },
+    {
+      "name": "settings_dev_verify_star",
+      "value": "Verify Star"
+    },
+    {
+      "name": "settings_dev_open_project",
+      "value": "Open project"
+    },
+    {
+      "name": "settings_dev_code",
+      "value": "Activation code"
+    },
+    {
+      "name": "settings_dev_requesting_auth",
+      "value": "Requesting GitHub authorization…"
+    },
+    {
+      "name": "settings_dev_star_title",
+      "value": "GitHub Star verification"
+    },
+    {
+      "name": "settings_dev_star_steps",
+      "value": "1. Open the authorization page and enter the code: %1$s\n2. Make sure you've starred %2$s\n3. Come back here and tap \"I have authorized\"\n\nAuthorization page: %3$s"
+    },
+    {
+      "name": "settings_dev_open_auth",
+      "value": "Open authorization"
+    },
+    {
+      "name": "settings_dev_done_auth",
+      "value": "I have authorized"
+    },
+    {
+      "name": "settings_dev_auth_pending",
+      "value": "Still waiting for GitHub authorization. Try again in a few seconds."
+    },
+    {
+      "name": "settings_dev_auth_expired",
+      "value": "GitHub authorization expired. Start verification again."
+    },
+    {
+      "name": "settings_dev_auth_failed",
+      "value": "GitHub authorization failed"
+    },
+    {
+      "name": "settings_dev_activated_login",
+      "value": "Developer mode activated, %1$s"
+    },
+    {
+      "name": "settings_dev_activated",
+      "value": "Developer mode activated"
+    },
+    {
+      "name": "settings_dev_not_starred",
+      "value": "Star not found"
+    },
+    {
+      "name": "settings_dev_not_starred_msg",
+      "value": "GitHub authorization succeeded, but this account hasn't starred %1$s yet. If you've just starred it, wait a moment and verify again."
+    },
+    {
+      "name": "settings_dev_verify_failed",
+      "value": "Developer mode verification failed: %1$s"
+    },
+    {
+      "name": "settings_diag_none",
+      "value": "No stream diagnostics yet"
+    },
+    {
+      "name": "settings_diag_copied",
+      "value": "Last stream diagnostics copied"
+    },
+    {
+      "name": "settings_diag_copy_failed",
+      "value": "Couldn't copy stream diagnostics"
+    },
+    {
+      "name": "settings_dev_no_device_id",
+      "value": "Couldn't get the device ID. Connect to a host once first."
+    },
+    {
+      "name": "settings_dev_copied",
+      "value": "(copied)"
+    },
+    {
+      "name": "settings_dev_copy_failed",
+      "value": "(couldn't copy; please copy it manually)"
+    },
+    {
+      "name": "settings_dev_code_title",
+      "value": "Activate developer mode\nDevice ID: %1$s %2$s"
+    },
+    {
+      "name": "settings_dev_code_placeholder",
+      "value": "Enter the 8-character activation code"
+    },
+    {
+      "name": "settings_dev_code_invalid",
+      "value": "Invalid activation code"
+    },
+    {
+      "name": "settings_licenses_intro",
+      "value": "This app is based on the Moonlight open-source project and licensed under GPLv3. It uses these open-source libraries:"
+    },
+    {
+      "name": "settings_lib_moonlight",
+      "value": "Core game streaming client project"
+    },
+    {
+      "name": "settings_lib_common_c",
+      "value": "GameStream protocol implementation"
+    },
+    {
+      "name": "settings_lib_enet",
+      "value": "Reliable UDP networking library"
+    },
+    {
+      "name": "settings_lib_openssl",
+      "value": "TLS/SSL cryptography library"
+    },
+    {
+      "name": "settings_lib_ohos_openssl",
+      "value": "HarmonyOS port of OpenSSL"
+    },
+    {
+      "name": "settings_lib_reed_solomon",
+      "value": "Forward error correction algorithm"
+    },
+    {
+      "name": "settings_lib_audio_haptics",
+      "value": "Cross-platform audio haptics analysis and Haptic IR"
+    },
+    {
+      "name": "settings_lib_webrtc_vad",
+      "value": "Voice activity detection"
+    },
+    {
+      "name": "settings_lib_haptic_generator",
+      "value": "Adapted haptic envelope filtering algorithm"
+    },
+    {
+      "name": "settings_lib_controller_db",
+      "value": "Controller mapping database"
+    },
+    {
+      "name": "settings_licenses_footer",
+      "value": "For full details, see OPEN_SOURCE_LICENSES.md in the project repository"
+    },
+    {
+      "name": "settings_privacy_collect_title",
+      "value": "Data collection"
+    },
+    {
+      "name": "settings_privacy_collect",
+      "value": "This app doesn't actively collect, store or transmit any personally identifiable information. All configuration data, such as host addresses and preferences, is stored only on your device. If you choose to verify developer mode with a GitHub star, only the verification status and your GitHub username are saved, locally."
+    },
+    {
+      "name": "settings_privacy_network_title",
+      "value": "Network communication"
+    },
+    {
+      "name": "settings_privacy_network",
+      "value": "The app mainly connects to PCs on your local network to carry game audio, video and input. It connects to GitHub OAuth and the GitHub API only if you choose to verify developer mode with a GitHub star."
+    },
+    {
+      "name": "settings_privacy_permissions_title",
+      "value": "Permissions"
+    },
+    {
+      "name": "settings_privacy_permissions",
+      "value": "• Network: connect to your PC\n• Microphone: voice chat (optional)\n• Vibration: controller vibration feedback\n• Sensors: motion controls (optional)"
+    },
+    {
+      "name": "settings_privacy_third_title",
+      "value": "Third-party services"
+    },
+    {
+      "name": "settings_privacy_third",
+      "value": "This app contains no third-party analytics or advertising services. GitHub OAuth Device Flow and the GitHub API are used only for the optional developer mode star verification and play no part in game streaming."
+    },
+    {
+      "name": "settings_privacy_license_title",
+      "value": "Open-source compliance"
+    },
+    {
+      "name": "settings_privacy_license",
+      "value": "This app is based on the Moonlight project and licensed under GPLv3. The source code is available on GitHub."
+    },
+    {
+      "name": "settings_privacy_intro",
+      "value": "%1$s respects and protects your privacy. This is a summary of our privacy policy."
+    },
+    {
+      "name": "settings_privacy_footer",
+      "value": "For the full privacy policy, see PRIVACY_POLICY.md in the project repository\nLast updated: December 14, 2026"
+    },
+    {
+      "name": "settings_latest",
+      "value": "Latest"
+    },
+    {
+      "name": "settings_changelog_more",
+      "value": "See the full history on the GitHub releases page"
+    }
+  ]
+}

@@ -34,6 +34,17 @@ import {
   GAME_VIBRATION_STRENGTH_DEFAULT,
   normalizeGameVibrationStrength
 } from '../model/StreamConfig';
+import {
+  AudioConfigIds,
+  AudioVibrationSceneIds,
+  FpsValues,
+  GridPositionIds,
+  PerfOverlayOrientationIds,
+  ScreenCombinationModeIds,
+  VibrationModeIds,
+  VideoFormatIds,
+  normalizeSettingValue
+} from '../model/SettingValueIds';
 
 /**
  * 设置键名常量类（与 SettingsPageV2 保持同步）
@@ -407,11 +418,11 @@ export class SettingsService {
    */
   private parseFps(fpsStr: string): number {
     // 检查是否是自定义帧率
-    if (fpsStr.startsWith('自定义:')) {
-      const customFps = parseInt(fpsStr.split(':')[1]);
-      return isNaN(customFps) ? 60 : customFps;
+    if (FpsValues.isCustom(fpsStr)) {
+      const customFps = FpsValues.parseCustom(fpsStr);
+      return customFps > 0 ? customFps : 60;
     }
-    
+
     switch (fpsStr) {
       case '30 FPS':
         return 30;
@@ -439,11 +450,11 @@ export class SettingsService {
    */
   private parseClientRefreshRateX100(fpsStr: string): number {
     // 检查是否是自定义帧率
-    if (fpsStr.startsWith('自定义:')) {
-      const customFps = parseInt(fpsStr.split(':')[1]);
-      return isNaN(customFps) ? 6000 : customFps * 100;
+    if (FpsValues.isCustom(fpsStr)) {
+      const customFps = FpsValues.parseCustom(fpsStr);
+      return customFps > 0 ? customFps * 100 : 6000;
     }
-    
+
     switch (fpsStr) {
       case '30 FPS':
         return 3000;
@@ -470,11 +481,11 @@ export class SettingsService {
    */
   private parseAudioConfig(configStr: string): AudioConfiguration {
     switch (configStr) {
-      case '立体声':
+      case AudioConfigIds.STEREO:
         return AudioConfiguration.STEREO;
-      case '5.1 环绕声':
+      case AudioConfigIds.SURROUND_51:
         return AudioConfiguration.SURROUND_51;
-      case '7.1 环绕声':
+      case AudioConfigIds.SURROUND_71:
         return AudioConfiguration.SURROUND_71;
       default:
         return AudioConfiguration.STEREO;
@@ -486,12 +497,13 @@ export class SettingsService {
    */
   private parseVideoFormat(formatStr: string): 'H.264' | 'HEVC' {
     switch (formatStr) {
-      case '自动':
-      case 'HEVC (H.265)':
+      case VideoFormatIds.AUTO:
+      case VideoFormatIds.HEVC:
         return 'HEVC';
-      case 'H.264':
+      case VideoFormatIds.H264:
         return 'H.264';
       default:
+        // StreamConfig.codec 只有 H.264 / HEVC 两种取值，AV1 在此层按 HEVC 处理
         return 'HEVC';
     }
   }
@@ -501,15 +513,15 @@ export class SettingsService {
    */
   private parseScreenCombinationMode(modeStr: string): ScreenCombinationMode {
     switch (modeStr) {
-      case '主机默认':
+      case ScreenCombinationModeIds.HOST_DEFAULT:
         return ScreenCombinationMode.HOST_DEFAULT;
-      case '不修改':
+      case ScreenCombinationModeIds.NO_OPERATION:
         return ScreenCombinationMode.NO_OPERATION;
-      case '确保开启':
+      case ScreenCombinationModeIds.ENSURE_ACTIVE:
         return ScreenCombinationMode.ENSURE_ACTIVE;
-      case '设为主屏':
+      case ScreenCombinationModeIds.ENSURE_PRIMARY:
         return ScreenCombinationMode.ENSURE_PRIMARY;
-      case '仅此屏幕':
+      case ScreenCombinationModeIds.ENSURE_ONLY_DISPLAY:
         return ScreenCombinationMode.ENSURE_ONLY_DISPLAY;
       default:
         return ScreenCombinationMode.HOST_DEFAULT;
@@ -521,9 +533,9 @@ export class SettingsService {
    */
   private parsePerfOverlayOrientation(orientationStr: string): PerfOverlayOrientation {
     switch (orientationStr) {
-      case '水平':
+      case PerfOverlayOrientationIds.HORIZONTAL:
         return PerfOverlayOrientation.HORIZONTAL;
-      case '垂直':
+      case PerfOverlayOrientationIds.VERTICAL:
         return PerfOverlayOrientation.VERTICAL;
       default:
         return PerfOverlayOrientation.HORIZONTAL;
@@ -535,19 +547,21 @@ export class SettingsService {
    */
   private parsePerfOverlayPosition(positionStr: string): PerfOverlayPosition {
     switch (positionStr) {
-      case '顶部':
+      case GridPositionIds.TOP:
         return PerfOverlayPosition.TOP;
-      case '底部':
+      case GridPositionIds.BOTTOM:
         return PerfOverlayPosition.BOTTOM;
-      case '左上角':
+      case GridPositionIds.TOP_LEFT:
         return PerfOverlayPosition.TOP_LEFT;
-      case '右上角':
+      case GridPositionIds.TOP_RIGHT:
         return PerfOverlayPosition.TOP_RIGHT;
-      case '左下角':
+      case GridPositionIds.BOTTOM_LEFT:
         return PerfOverlayPosition.BOTTOM_LEFT;
-      case '右下角':
+      case GridPositionIds.BOTTOM_RIGHT:
         return PerfOverlayPosition.BOTTOM_RIGHT;
       default:
+        // PerfOverlayPosition 没有 CENTER_LEFT / CENTER / CENTER_RIGHT，
+        // 这三个位置沿用既有行为落到 TOP（实际渲染走 StreamViewModel 的 SnapPosition）
         return PerfOverlayPosition.TOP;
     }
   }
@@ -583,7 +597,10 @@ export class SettingsService {
    * 获取字符串设置
    */
   private async getString(key: string, defaultValue: string): Promise<string> {
-    return await PreferencesUtil.get<string>(key, defaultValue);
+    const stored = await PreferencesUtil.get<string>(key, defaultValue);
+    // 老版本可能把中文显示文字存成了设置值；即使 SettingsMigration 还没落盘，
+    // 这里也会归一化成 ID，保证解析逻辑只需要认识一套取值。
+    return normalizeSettingValue(key, stored);
   }
 
   /**
@@ -597,7 +614,7 @@ export class SettingsService {
     const hostScale = await this.getNumber(SettingsKeys.HOST_SCALE, 100);
     const enableHdr = await this.getBoolean(SettingsKeys.ENABLE_HDR, false);
     const hdrModeStr = await this.getString(SettingsKeys.HDR_MODE, 'HDR10');
-    const videoFormatStr = await this.getString(SettingsKeys.VIDEO_FORMAT, '自动');
+    const videoFormatStr = await this.getString(SettingsKeys.VIDEO_FORMAT, VideoFormatIds.AUTO);
     const fullRange = await this.getBoolean(SettingsKeys.FULL_RANGE, false);
     const reverseResolution = await this.getBoolean(SettingsKeys.REVERSE_RESOLUTION, false);
 
@@ -627,7 +644,7 @@ export class SettingsService {
     }
 
     // 获取音频设置
-    const audioConfigStr = await this.getString(SettingsKeys.AUDIO_CONFIG, '立体声');
+    const audioConfigStr = await this.getString(SettingsKeys.AUDIO_CONFIG, AudioConfigIds.STEREO);
     const enableLocalAudio = await this.getBoolean(SettingsKeys.ENABLE_LOCAL_AUDIO, false);
     const developerMode = await this.getBoolean(SettingsKeys.DEVELOPER_MODE, false);
     const enableMic = developerMode && await this.getBoolean(SettingsKeys.ENABLE_MIC, false);  // 非开发者模式下强制禁用
@@ -640,17 +657,17 @@ export class SettingsService {
     const enableSops = await this.getBoolean(SettingsKeys.ENABLE_SOPS, true);
     const multiController = await this.getBoolean(SettingsKeys.MULTI_CONTROLLER, true);
     const lockScreenAfterDisconnect = await this.getBoolean(SettingsKeys.LOCK_SCREEN_AFTER_DISCONNECT, false);
-    const screenCombinationModeStr = await this.getString(SettingsKeys.SCREEN_COMBINATION_MODE, '主机默认');
+    const screenCombinationModeStr = await this.getString(SettingsKeys.SCREEN_COMBINATION_MODE, ScreenCombinationModeIds.HOST_DEFAULT);
 
     // 获取输入设置
     const enableVibration = await this.getBoolean(SettingsKeys.ENABLE_VIBRATION, true);
-    const vibrationMode = await this.getString(SettingsKeys.VIBRATION_MODE, '自动');
+    const vibrationMode = await this.getString(SettingsKeys.VIBRATION_MODE, VibrationModeIds.AUTO);
     const gameVibrationStrength = normalizeGameVibrationStrength(
       await this.getNumber(SettingsKeys.VIBRATE_FALLBACK_STRENGTH, GAME_VIBRATION_STRENGTH_DEFAULT)
     );
     const enableAudioVibration = await this.getBoolean(SettingsKeys.ENABLE_AUDIO_VIBRATION, false);
     const audioVibrationStrength = await this.getNumber(SettingsKeys.AUDIO_VIBRATION_STRENGTH, 60);
-    const audioVibrationSceneMode = await this.getString(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, '游戏/电影');
+    const audioVibrationSceneMode = await this.getString(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, AudioVibrationSceneIds.GAME_MOVIE);
     const deadzone = await this.getNumber(SettingsKeys.DEADZONE, 7);
     const flipFaceButtons = await this.getBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
 
@@ -694,8 +711,8 @@ export class SettingsService {
 
     // 获取显示设置
     const enablePerfOverlay = await this.getBoolean(SettingsKeys.ENABLE_PERF_OVERLAY, false);
-    const perfOverlayOrientationStr = await this.getString(SettingsKeys.PERF_OVERLAY_ORIENTATION, '垂直');
-    const perfOverlayPositionStr = await this.getString(SettingsKeys.PERF_OVERLAY_POSITION, '右上角');
+    const perfOverlayOrientationStr = await this.getString(SettingsKeys.PERF_OVERLAY_ORIENTATION, PerfOverlayOrientationIds.VERTICAL);
+    const perfOverlayPositionStr = await this.getString(SettingsKeys.PERF_OVERLAY_POSITION, GridPositionIds.TOP_RIGHT);
     const enableOnscreenControls = await this.getBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
     const oscOpacity = await this.getNumber(SettingsKeys.OSC_OPACITY, 90);
     const enableEscMenu = await this.getBoolean(SettingsKeys.ENABLE_ESC_MENU, true);
@@ -825,7 +842,7 @@ export class SettingsService {
     }
     if (fpsStr.length > 0) {
       const validFps = /^(30|60|90|119\.88|120|144) FPS$/.test(fpsStr) ||
-        /^(\d{2,3}) FPS$/.test(fpsStr) || /^自定义:\d{2,3}$/.test(fpsStr);
+        /^(\d{2,3}) FPS$/.test(fpsStr) || /^custom:\d{2,3}$/.test(fpsStr);
       const fps = this.parseFps(fpsStr);
       if (validFps && Number.isFinite(fps) && fps >= 10 && fps <= 360) {
         config.fps = fps;
@@ -851,13 +868,13 @@ export class SettingsService {
     return {
       // 手柄
       enableVibration: await this.getBoolean(SettingsKeys.ENABLE_VIBRATION, true),
-      vibrationMode: await this.getString(SettingsKeys.VIBRATION_MODE, '自动'),
+      vibrationMode: await this.getString(SettingsKeys.VIBRATION_MODE, VibrationModeIds.AUTO),
       gameVibrationStrength: normalizeGameVibrationStrength(
         await this.getNumber(SettingsKeys.VIBRATE_FALLBACK_STRENGTH, GAME_VIBRATION_STRENGTH_DEFAULT)
       ),
       enableAudioVibration: await this.getBoolean(SettingsKeys.ENABLE_AUDIO_VIBRATION, false),
       audioVibrationStrength: await this.getNumber(SettingsKeys.AUDIO_VIBRATION_STRENGTH, 60),
-      audioVibrationSceneMode: await this.getString(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, '游戏/电影'),
+      audioVibrationSceneMode: await this.getString(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, AudioVibrationSceneIds.GAME_MOVIE),
       multiController: await this.getBoolean(SettingsKeys.MULTI_CONTROLLER, true),
       flipFaceButtons: await this.getBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false),
       deadzone: await this.getNumber(SettingsKeys.DEADZONE, 7),
@@ -913,7 +930,7 @@ export class SettingsService {
   async getHostSettings(): Promise<HostSettings> {
     return {
       enableSops: await this.getBoolean(SettingsKeys.ENABLE_SOPS, true),
-      screenCombinationMode: await this.getString(SettingsKeys.SCREEN_COMBINATION_MODE, '主机默认'),
+      screenCombinationMode: await this.getString(SettingsKeys.SCREEN_COMBINATION_MODE, ScreenCombinationModeIds.HOST_DEFAULT),
       lockScreenAfterDisconnect: await this.getBoolean(SettingsKeys.LOCK_SCREEN_AFTER_DISCONNECT, false)
     };
   }
@@ -941,12 +958,12 @@ export class SettingsService {
       enableHdrHighBrightness: await this.getBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false),
       hdrBrightnessOverride: await this.getBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false),
       hdrPeakBrightnessNits: hdrPeakBrightnessNits,
-      screenPosition: await this.getString(SettingsKeys.SCREEN_POSITION, '居中'),
+      screenPosition: await this.getString(SettingsKeys.SCREEN_POSITION, GridPositionIds.CENTER),
       screenOffsetX: await this.getNumber(SettingsKeys.SCREEN_OFFSET_X, 0),
       screenOffsetY: await this.getNumber(SettingsKeys.SCREEN_OFFSET_Y, 0),
       enablePerfOverlay: await this.getBoolean(SettingsKeys.ENABLE_PERF_OVERLAY, false),
-      perfOverlayOrientation: await this.getString(SettingsKeys.PERF_OVERLAY_ORIENTATION, '垂直'),
-      perfOverlayPosition: await this.getString(SettingsKeys.PERF_OVERLAY_POSITION, '右上角'),
+      perfOverlayOrientation: await this.getString(SettingsKeys.PERF_OVERLAY_ORIENTATION, PerfOverlayOrientationIds.VERTICAL),
+      perfOverlayPosition: await this.getString(SettingsKeys.PERF_OVERLAY_POSITION, GridPositionIds.TOP_RIGHT),
       perfOverlayLocked: await this.getBoolean(SettingsKeys.PERF_OVERLAY_LOCKED, false),
       perfOverlayItems: items,
       perfOverlayBgOpacity: Math.max(0, Math.min(1,
@@ -982,7 +999,7 @@ export class SettingsService {
    */
   async getAudioSettings(): Promise<AudioSettings> {
     return {
-      audioConfig: await this.getString(SettingsKeys.AUDIO_CONFIG, '立体声'),
+      audioConfig: await this.getString(SettingsKeys.AUDIO_CONFIG, AudioConfigIds.STEREO),
       enableLocalAudio: await this.getBoolean(SettingsKeys.ENABLE_LOCAL_AUDIO, false),
       enableSpatializer: await this.getBoolean(SettingsKeys.ENABLE_SPATIALIZER, false),
       controlOnly: await this.getBoolean(SettingsKeys.CONTROL_ONLY, false),

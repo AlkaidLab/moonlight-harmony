@@ -438,7 +438,7 @@ bool Server::ReadDescriptors(DeviceInfo *info, std::string *error) {
     UsbDeviceDescriptor desc{};
     if (ddk_->GetDeviceDescriptor(info->deviceId, &desc) != 0) {
         if (error) {
-            *error = "GetDeviceDescriptor failed (USB 权限未授予或设备已拔出)";
+            *error = "GetDeviceDescriptor failed (USB permission not granted or device unplugged)";
         }
         return false;
     }

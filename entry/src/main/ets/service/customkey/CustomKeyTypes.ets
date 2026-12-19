@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { Str } from '../../common/Str';
+
 /**
  * 自定义按键数据模型
  *
@@ -409,7 +411,7 @@ export function createDefaultKeyDef(partial?: Partial<CustomKeyDef>): CustomKeyD
 }
 
 /** 创建空白配置档案 */
-export function createDefaultProfile(name: string = '默认'): CustomKeyProfile {
+export function createDefaultProfile(name: string = Str.get($r('app.string.keys_default_profile'))): CustomKeyProfile {
   return {
     name,
     keys: [],
@@ -618,7 +620,7 @@ export const GAMEPAD_DISPLAY_NAMES: Record<number, string> = {
 
 /** 获取手柄按钮掩码的显示名称 */
 export function getGamepadDisplayName(mask: number): string {
-  return GAMEPAD_DISPLAY_NAMES[mask] ?? `手柄0x${mask.toString(16)}`;
+  return GAMEPAD_DISPLAY_NAMES[mask] ?? Str.get($r('app.string.keys_gamepad_n'), mask.toString(16));
 }
 
 /** 获取 KeyAction 的显示名称 */
@@ -628,13 +630,13 @@ export function getActionDisplayName(action: KeyAction): string {
       return getVkDisplayName(action.vk);
     case 'mouse':
       const mouseNames: Record<number, string> = {
-        1: '鼠标左键', 2: '鼠标中键', 3: '鼠标右键', 4: '侧键1', 5: '侧键2',
+        1: Str.get($r('app.string.keys_mouse_left')), 2: Str.get($r('app.string.keys_mouse_middle')), 3: Str.get($r('app.string.keys_mouse_right')), 4: Str.get($r('app.string.keys_mouse_side1')), 5: Str.get($r('app.string.keys_mouse_side2')),
       };
-      return mouseNames[action.button] ?? `鼠标${action.button}`;
+      return mouseNames[action.button] ?? Str.get($r('app.string.keys_mouse_n'), action.button);
     case 'mouseScroll':
-      return action.direction > 0 ? '滚轮↑' : '滚轮↓';
+      return action.direction > 0 ? Str.get($r('app.string.keys_wheel_up')) : Str.get($r('app.string.keys_wheel_down'));
     case 'mouseLook':
-      return '视角滑动区';
+      return Str.get($r('app.string.keys_look_area'));
     case 'gamepadButton':
       return getGamepadDisplayName(action.mask);
     case 'gamepadTrigger':
@@ -646,26 +648,26 @@ export function getActionDisplayName(action: KeyAction): string {
     }
     case 'analogStick': {
       const asAction = action as AnalogStickAction;
-      const stickName = asAction.stick === 'left' ? '左摇杆' : '右摇杆';
-      let name = asAction.invisible ? `隐形${stickName}` : stickName;
+      const stickName = asAction.stick === 'left' ? Str.get($r('app.string.keys_stick_left')) : Str.get($r('app.string.keys_stick_right'));
+      let name = asAction.invisible ? Str.get($r('app.string.keys_stick_hidden'), stickName) : stickName;
       if (asAction.sensitivity !== undefined && asAction.sensitivity !== 1.0) {
         name += `(${asAction.sensitivity.toFixed(1)}x)`;
       }
       return name;
     }
     case 'dpad':
-      return '十字键';
+      return Str.get($r('app.string.keys_dpad'));
     case 'wheelPad': {
       const wpAction = action as WheelPadAction;
-      return `轮盘(${wpAction.segments.length})`;
+      return Str.get($r('app.string.keys_wheel_n'), wpAction.segments.length);
     }
     case 'keyMenu':
-      return `快捷菜单(${action.items.length})`;
+      return Str.get($r('app.string.keys_menu_n'), action.items.length);
     case 'digitalStick': {
       const dsAction = action as DigitalStickAction;
       const dirs = [dsAction.upAction, dsAction.downAction, dsAction.leftAction, dsAction.rightAction]
         .map(a => getActionDisplayName(a));
-      return `数字摇杆(${dirs.join('/')})`;
+      return Str.get($r('app.string.keys_digital_stick_n'), dirs.join('/'));
     }
     case 'combo':
       return action.actions.map(a => getActionDisplayName(a)).join('+');
@@ -680,13 +682,13 @@ export function getActionDisplayName(action: KeyAction): string {
     }
     case 'special':
       const specialNames: Record<string, string> = {
-        'toggleKeyboard': '键盘', 'toggleIME': '输入法',
-        'toggleMouseMode': '鼠标模式', 'switchProfile': '切换配置',
-        'openGameMenu': '菜单', 'editMode': '编辑', 'none': '无',
+        'toggleKeyboard': Str.get($r('app.string.keys_keyboard')), 'toggleIME': Str.get($r('app.string.keys_ime')),
+        'toggleMouseMode': Str.get($r('app.string.keys_mouse_mode')), 'switchProfile': Str.get($r('app.string.keys_switch_profile')),
+        'openGameMenu': Str.get($r('app.string.keys_menu')), 'editMode': Str.get($r('app.string.keys_edit')), 'none': Str.get($r('app.string.keys_none')),
       };
       return specialNames[action.id] ?? action.id;
     default:
-      return '未知';
+      return Str.get($r('app.string.keys_unknown'));
   }
 }
 
@@ -696,8 +698,28 @@ export function getActionDisplayName(action: KeyAction): string {
 
 /** 预设按键分类 */
 export interface KeyPresetCategory {
+  /** 稳定标识，用于代码里的分类判断与查表；不随界面语言变化 */
+  id: string;
+  /** 界面显示名称 */
   name: string;
   presets: KeyPreset[];
+}
+
+/** 分类 id 常量，避免在业务代码里散落字面量 */
+export class KeyPresetCategoryIds {
+  static readonly COMMON: string = 'common';
+  static readonly FUNCTION: string = 'function';
+  static readonly MOUSE: string = 'mouse';
+  static readonly GAMEPAD: string = 'gamepad';
+  static readonly DPAD: string = 'dpad';
+  static readonly LETTERS: string = 'letters';
+  static readonly NUMBERS: string = 'numbers';
+  static readonly SYMBOLS: string = 'symbols';
+  static readonly SPECIAL: string = 'special';
+  static readonly SHORTCUT: string = 'shortcut';
+  static readonly KEY_GROUP: string = 'key_group';
+  static readonly KEY_MENU: string = 'key_menu';
+  static readonly DIGITAL_STICK: string = 'digital_stick';
 }
 
 export interface KeyPreset {
@@ -705,10 +727,11 @@ export interface KeyPreset {
   action: KeyAction;
 }
 
-/** 所有预设分类 */
-export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
+/** 所有预设分类（名称随界面语言，每次调用都重新生成，调用方自行保存） */
+export const getKeyPresetCategories = (): KeyPresetCategory[] => [
   {
-    name: '常用键',
+    id: 'common',
+    name: Str.get($r('app.string.keys_cat_common')),
     presets: [
       { label: 'ESC', action: { type: 'keyboard', vk: 0x1B } },
       { label: 'Enter', action: { type: 'keyboard', vk: 0x0D } },
@@ -730,7 +753,8 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
-    name: '功能键',
+    id: 'function',
+    name: Str.get($r('app.string.keys_cat_function')),
     presets: [
       { label: 'F1', action: { type: 'keyboard', vk: 0x70 } },
       { label: 'F2', action: { type: 'keyboard', vk: 0x71 } },
@@ -747,18 +771,20 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
-    name: '鼠标',
+    id: 'mouse',
+    name: Str.get($r('app.string.keys_mouse')),
     presets: [
-      { label: '左键', action: { type: 'mouse', button: 1 } },
-      { label: '中键', action: { type: 'mouse', button: 2 } },
-      { label: '右键', action: { type: 'mouse', button: 3 } },
-      { label: '滚轮↑', action: { type: 'mouseScroll', direction: 1 } },
-      { label: '滚轮↓', action: { type: 'mouseScroll', direction: -1 } },
-      { label: '视角滑动区', action: { type: 'mouseLook', region: 'rightHalf', sensitivity: 1.5 } as MouseLookAction },
+      { label: Str.get($r('app.string.keys_left_button')), action: { type: 'mouse', button: 1 } },
+      { label: Str.get($r('app.string.keys_middle_button')), action: { type: 'mouse', button: 2 } },
+      { label: Str.get($r('app.string.keys_right_button')), action: { type: 'mouse', button: 3 } },
+      { label: Str.get($r('app.string.keys_wheel_up')), action: { type: 'mouseScroll', direction: 1 } },
+      { label: Str.get($r('app.string.keys_wheel_down')), action: { type: 'mouseScroll', direction: -1 } },
+      { label: Str.get($r('app.string.keys_look_area')), action: { type: 'mouseLook', region: 'rightHalf', sensitivity: 1.5 } as MouseLookAction },
     ],
   },
   {
-    name: '手柄',
+    id: 'gamepad',
+    name: Str.get($r('app.string.keys_gamepad')),
     presets: [
       { label: 'A', action: { type: 'gamepadButton', mask: GamepadButton.A } },
       { label: 'B', action: { type: 'gamepadButton', mask: GamepadButton.B } },
@@ -793,17 +819,18 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
       { label: 'Touchpad', action: { type: 'gamepadButton', mask: GamepadButton.TOUCHPAD } },
       { label: 'Misc', action: { type: 'gamepadButton', mask: GamepadButton.MISC } },
       // 模拟摇杆（完整虚拟摇杆 UI）
-      { label: '左摇杆', action: { type: 'analogStick', stick: 'left' } as AnalogStickAction },
-      { label: '右摇杆', action: { type: 'analogStick', stick: 'right' } as AnalogStickAction },
+      { label: Str.get($r('app.string.keys_stick_left')), action: { type: 'analogStick', stick: 'left' } as AnalogStickAction },
+      { label: Str.get($r('app.string.keys_stick_right')), action: { type: 'analogStick', stick: 'right' } as AnalogStickAction },
       // 隐形摇杆（触摸区域内按下即显现）
-      { label: '隐形左摇杆', action: { type: 'analogStick', stick: 'left', invisible: true } as AnalogStickAction },
-      { label: '隐形右摇杆', action: { type: 'analogStick', stick: 'right', invisible: true } as AnalogStickAction },
+      { label: Str.get($r('app.string.keys_stick_left_hidden')), action: { type: 'analogStick', stick: 'left', invisible: true } as AnalogStickAction },
+      { label: Str.get($r('app.string.keys_stick_right_hidden')), action: { type: 'analogStick', stick: 'right', invisible: true } as AnalogStickAction },
       // 十字键盘（D-Pad 单一控件）
-      { label: '十字键', action: { type: 'dpad' } as DPadAction },
+      { label: Str.get($r('app.string.keys_dpad')), action: { type: 'dpad' } as DPadAction },
     ],
   },
   {
-    name: '方向键',
+    id: 'dpad',
+    name: Str.get($r('app.string.keys_cat_arrows')),
     presets: [
       { label: '↑', action: { type: 'keyboard', vk: 0x26 } },
       { label: '↓', action: { type: 'keyboard', vk: 0x28 } },
@@ -812,15 +839,18 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
-    name: '字母',
+    id: 'letters',
+    name: Str.get($r('app.string.keys_cat_letters')),
     presets: buildLetterPresets(),
   },
   {
-    name: '数字',
+    id: 'numbers',
+    name: Str.get($r('app.string.keys_cat_numbers')),
     presets: buildNumberPresets(),
   },
   {
-    name: '符号',
+    id: 'symbols',
+    name: Str.get($r('app.string.keys_cat_symbols')),
     presets: [
       { label: '`', action: { type: 'keyboard', vk: 0xC0 } },
       { label: '-', action: { type: 'keyboard', vk: 0xBD } },
@@ -836,19 +866,21 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
     ],
   },
   {
-    name: '特殊功能',
+    id: 'special',
+    name: Str.get($r('app.string.keys_cat_special')),
     presets: [
-      { label: '键盘', action: { type: 'special', id: 'toggleKeyboard' } as SpecialAction },
-      { label: '输入法', action: { type: 'special', id: 'toggleIME' } as SpecialAction },
-      { label: '鼠标模式', action: { type: 'special', id: 'toggleMouseMode' } as SpecialAction },
-      { label: '切换配置', action: { type: 'special', id: 'switchProfile' } as SpecialAction },
-      { label: '菜单', action: { type: 'special', id: 'openGameMenu' } as SpecialAction },
-      { label: '编辑', action: { type: 'special', id: 'editMode' } as SpecialAction },
-      { label: '隐藏按键', action: { type: 'special', id: 'hideCustomKeys' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_keyboard')), action: { type: 'special', id: 'toggleKeyboard' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_ime')), action: { type: 'special', id: 'toggleIME' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_mouse_mode')), action: { type: 'special', id: 'toggleMouseMode' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_switch_profile')), action: { type: 'special', id: 'switchProfile' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_menu')), action: { type: 'special', id: 'openGameMenu' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_edit')), action: { type: 'special', id: 'editMode' } as SpecialAction },
+      { label: Str.get($r('app.string.keys_hide_keys')), action: { type: 'special', id: 'hideCustomKeys' } as SpecialAction },
     ],
   },
   {
-    name: '快捷键',
+    id: 'shortcut',
+    name: Str.get($r('app.string.keys_cat_shortcut')),
     presets: [
       { label: 'Alt+Tab', action: { type: 'shortcut', keys: [0x12, 0x09], keySequence: undefined } as ShortcutAction },
       { label: 'Alt+F4', action: { type: 'shortcut', keys: [0x12, 0x73], keySequence: undefined } as ShortcutAction },
@@ -861,31 +893,34 @@ export const KEY_PRESET_CATEGORIES: KeyPresetCategory[] = [
       { label: 'Win+D', action: { type: 'shortcut', keys: [0x5B, 0x44], keySequence: undefined } as ShortcutAction },
       { label: 'Win+E', action: { type: 'shortcut', keys: [0x5B, 0x45], keySequence: undefined } as ShortcutAction },
       { label: 'Ctrl+Alt+Del', action: { type: 'shortcut', keys: [0x11, 0x12, 0x2E], keySequence: undefined } as ShortcutAction },
-      { label: '休眠', action: { type: 'shortcut', keys: [], keySequence: [[0x5B, 0x58], [0x55], [0x53]] } as ShortcutAction },
+      { label: Str.get($r('app.string.keys_sleep')), action: { type: 'shortcut', keys: [], keySequence: [[0x5B, 0x58], [0x55], [0x53]] } as ShortcutAction },
     ],
   },
   {
-    name: '按键组',
+    id: 'key_group',
+    name: Str.get($r('app.string.keys_cat_group')),
     presets: buildWheelPadPresets(),
   },
   {
-    name: '快捷菜单',
+    id: 'key_menu',
+    name: Str.get($r('app.string.keys_quick_menu')),
     presets: [{
-      label: '快捷菜单',
+      label: Str.get($r('app.string.keys_quick_menu')),
       action: {
         type: 'keyMenu', autoClose: true,
         items: [
-          { label: '背包', action: { type: 'keyboard', vk: 0x42 } as KeyboardAction },
-          { label: '地图', action: { type: 'keyboard', vk: 0x4D } as KeyboardAction },
-          { label: '任务', action: { type: 'keyboard', vk: 0x4A } as KeyboardAction },
-          { label: '角色', action: { type: 'keyboard', vk: 0x43 } as KeyboardAction },
-          { label: '系统', action: { type: 'keyboard', vk: 0x1B } as KeyboardAction },
+          { label: Str.get($r('app.string.keys_bag')), action: { type: 'keyboard', vk: 0x42 } as KeyboardAction },
+          { label: Str.get($r('app.string.keys_item_map')), action: { type: 'keyboard', vk: 0x4D } as KeyboardAction },
+          { label: Str.get($r('app.string.keys_item_quests')), action: { type: 'keyboard', vk: 0x4A } as KeyboardAction },
+          { label: Str.get($r('app.string.keys_item_character')), action: { type: 'keyboard', vk: 0x43 } as KeyboardAction },
+          { label: Str.get($r('app.string.keys_item_system')), action: { type: 'keyboard', vk: 0x1B } as KeyboardAction },
         ],
       } as KeyMenuAction,
     }],
   },
   {
-    name: '数字摇杆',
+    id: 'digital_stick',
+    name: Str.get($r('app.string.keys_digital_stick')),
     presets: buildDigitalStickPresets(),
   },
 ];
@@ -935,15 +970,15 @@ function buildWheelPadPresets(): KeyPreset[] {
 
   const list: KeyPreset[] = [
     {
-      label: '技能轮盘',
+      label: Str.get($r('app.string.keys_wheel_skills')),
       action: { type: 'wheelPad', segments: [seg1, seg2, seg3, seg4] } as WheelPadAction,
     },
     {
-      label: 'ABXY轮盘',
+      label: Str.get($r('app.string.keys_wheel_abxy')),
       action: { type: 'wheelPad', segments: [segA, segB, segX, segY] } as WheelPadAction,
     },
     {
-      label: 'WASD轮盘',
+      label: Str.get($r('app.string.keys_wheel_wasd')),
       action: { type: 'wheelPad', segments: [segW, segD, segS, segAKey] } as WheelPadAction,
     },
   ];
@@ -980,7 +1015,7 @@ export function sendShortcutKeys(
 function buildDigitalStickPresets(): KeyPreset[] {
   const list: KeyPreset[] = [
     {
-      label: 'WASD数字摇杆',
+      label: Str.get($r('app.string.keys_stick_wasd')),
       action: {
         type: 'digitalStick',
         upAction: { type: 'keyboard', vk: 0x57 } as KeyboardAction,
@@ -990,7 +1025,7 @@ function buildDigitalStickPresets(): KeyPreset[] {
       } as DigitalStickAction,
     },
     {
-      label: '方向键数字摇杆',
+      label: Str.get($r('app.string.keys_stick_arrows')),
       action: {
         type: 'digitalStick',
         upAction: { type: 'keyboard', vk: 0x26 } as KeyboardAction,
@@ -1000,7 +1035,7 @@ function buildDigitalStickPresets(): KeyPreset[] {
       } as DigitalStickAction,
     },
     {
-      label: 'DPAD数字摇杆',
+      label: Str.get($r('app.string.keys_stick_dpad')),
       action: {
         type: 'digitalStick',
         upAction: { type: 'gamepadButton', mask: GamepadButton.UP } as GamepadButtonAction,
@@ -1012,4 +1047,9 @@ function buildDigitalStickPresets(): KeyPreset[] {
     },
   ];
   return list;
+}
+
+/** 按 id 查找预设分类 */
+export function findKeyPresetCategory(categories: KeyPresetCategory[], id: string): KeyPresetCategory | undefined {
+  return categories.find((category: KeyPresetCategory) => category.id === id);
 }

@@ -1,0 +1,1192 @@
+{
+  "string": [
+    {
+      "name": "main_wallpaper_info_title",
+      "value": "About background wallpapers"
+    },
+    {
+      "name": "main_wallpaper_turn_off",
+      "value": "Turn off wallpaper"
+    },
+    {
+      "name": "main_wallpaper_accept",
+      "value": "Agree and continue"
+    },
+    {
+      "name": "main_restore_title",
+      "value": "Restore settings"
+    },
+    {
+      "name": "main_restore_msg",
+      "value": "This looks like your first time here. Restore settings from a backup file?"
+    },
+    {
+      "name": "main_restore_choose",
+      "value": "Choose backup file"
+    },
+    {
+      "name": "main_skip",
+      "value": "Skip"
+    },
+    {
+      "name": "main_loading",
+      "value": "Loading…"
+    },
+    {
+      "name": "main_get_started",
+      "value": "Get started"
+    },
+    {
+      "name": "main_get_started_desc",
+      "value": "PCs running Foundation Sunshine on your local network are found automatically"
+    },
+    {
+      "name": "main_get_started_manual",
+      "value": "Or add one by entering its IP address"
+    },
+    {
+      "name": "main_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "main_add_manually",
+      "value": "Add manually"
+    },
+    {
+      "name": "main_wallpaper_refreshing",
+      "value": "Refreshing wallpaper…"
+    },
+    {
+      "name": "main_wallpaper_refreshed",
+      "value": "Wallpaper refreshed"
+    },
+    {
+      "name": "main_refresh_failed",
+      "value": "Refresh failed"
+    },
+    {
+      "name": "main_wallpaper_refresh_failed",
+      "value": "Couldn't refresh wallpaper"
+    },
+    {
+      "name": "main_save_permission_failed",
+      "value": "Couldn't get permission to save"
+    },
+    {
+      "name": "main_scan_unsupported_hint",
+      "value": "%1$s. Use Refresh or Add manually instead."
+    },
+    {
+      "name": "main_scan_canceled",
+      "value": "Scan canceled or failed"
+    },
+    {
+      "name": "main_scan_unknown",
+      "value": "Unrecognized QR code"
+    },
+    {
+      "name": "main_import_keys_title",
+      "value": "Import layout: %1$s"
+    },
+    {
+      "name": "main_import_keys_count",
+      "value": "Contains %1$s keys"
+    },
+    {
+      "name": "main_import_replace",
+      "value": "Replace"
+    },
+    {
+      "name": "main_import_merge",
+      "value": "Merge"
+    },
+    {
+      "name": "main_import_replaced",
+      "value": "Imported \"%1$s\" (%2$s keys)"
+    },
+    {
+      "name": "main_import_merged",
+      "value": "Merged %1$s keys"
+    },
+    {
+      "name": "main_scan_incomplete",
+      "value": "The QR code is missing required information"
+    },
+    {
+      "name": "main_connecting_to",
+      "value": "Connecting to %1$s…"
+    },
+    {
+      "name": "main_already_paired",
+      "value": "%1$s is already paired"
+    },
+    {
+      "name": "main_pairing_with",
+      "value": "Pairing with %1$s…"
+    },
+    {
+      "name": "main_paired_with",
+      "value": "Paired with %1$s!"
+    },
+    {
+      "name": "main_scan_expired",
+      "value": "QR code expired. Generate a new one in Sunshine."
+    },
+    {
+      "name": "main_pair_busy",
+      "value": "Another device is pairing right now"
+    },
+    {
+      "name": "main_pair_failed",
+      "value": "Pairing failed: %1$s"
+    },
+    {
+      "name": "main_connect_failed_reason",
+      "value": "Connection failed: %1$s"
+    },
+    {
+      "name": "main_refresh_done",
+      "value": "Refresh complete"
+    },
+    {
+      "name": "main_refresh_done_usb",
+      "value": "Refresh complete. Added hosts found over USB: %1$s"
+    },
+    {
+      "name": "main_refresh_done_usb_none",
+      "value": "Refresh complete. USB tethering is on, but none of your added hosts were found. Check that the PC is connected and running Sunshine."
+    },
+    {
+      "name": "main_quote_1",
+      "value": "Warming up the GPU…"
+    },
+    {
+      "name": "main_quote_2",
+      "value": "Connected means you're one of us ⚡"
+    },
+    {
+      "name": "main_quote_3",
+      "value": "One tap and you're in the game!"
+    },
+    {
+      "name": "main_quote_4",
+      "value": "Today's stream starts now"
+    },
+    {
+      "name": "main_quote_5",
+      "value": "GPU burning, gamer smiling"
+    },
+    {
+      "name": "main_quote_6",
+      "value": "Latency < 10 ms = certified pro ✓"
+    },
+    {
+      "name": "main_quote_7",
+      "value": "Breath of Streaming: First Form"
+    },
+    {
+      "name": "main_add_host",
+      "value": "Add host"
+    },
+    {
+      "name": "main_host_address",
+      "value": "Host address"
+    },
+    {
+      "name": "main_host_address_placeholder",
+      "value": "192.168.1.100 or hostname"
+    },
+    {
+      "name": "main_host_address_help",
+      "value": "Supports IPv4, IPv6 and custom ports (e.g. :47989)"
+    },
+    {
+      "name": "main_added",
+      "value": "Added"
+    },
+    {
+      "name": "main_connecting",
+      "value": "Connecting…"
+    },
+    {
+      "name": "main_connect_tips",
+      "value": "Connection tips"
+    },
+    {
+      "name": "main_tip_same_network",
+      "value": "Same network"
+    },
+    {
+      "name": "main_tip_firewall",
+      "value": "Open firewall"
+    },
+    {
+      "name": "main_tip_port",
+      "value": "Custom port"
+    },
+    {
+      "name": "main_host_added",
+      "value": "Host added"
+    },
+    {
+      "name": "main_host_unreachable_check",
+      "value": "Couldn't connect to the host. Check that the address is correct."
+    },
+    {
+      "name": "main_connect_failed_retry",
+      "value": "Connection failed. Please try again."
+    },
+    {
+      "name": "main_pc_not_found",
+      "value": "PC not found"
+    },
+    {
+      "name": "main_pair_again",
+      "value": "This device isn't paired. Please pair again."
+    },
+    {
+      "name": "main_unknown_error",
+      "value": "Unknown error"
+    },
+    {
+      "name": "main_apps_timeout",
+      "value": "Connection timed out. The host may be offline or unreachable."
+    },
+    {
+      "name": "main_apps_refused",
+      "value": "Connection refused. The host may not be running a streaming service."
+    },
+    {
+      "name": "main_apps_unpaired_back",
+      "value": "Pairing is no longer valid. Go back and pair again."
+    },
+    {
+      "name": "main_apps_dns",
+      "value": "Couldn't resolve the host address. Check your network connection."
+    },
+    {
+      "name": "main_load_failed",
+      "value": "Couldn't load: %1$s"
+    },
+    {
+      "name": "main_apps_unpaired",
+      "value": "Pairing is no longer valid. Please pair again."
+    },
+    {
+      "name": "main_apps",
+      "value": "Apps"
+    },
+    {
+      "name": "main_apps_count",
+      "value": "Apps: %1$s"
+    },
+    {
+      "name": "main_apps_search",
+      "value": "Search games…"
+    },
+    {
+      "name": "main_foundation_features",
+      "value": "Foundation Sunshine features"
+    },
+    {
+      "name": "main_stream_display",
+      "value": "Streaming display"
+    },
+    {
+      "name": "main_default",
+      "value": "Default"
+    },
+    {
+      "name": "main_virtual_display",
+      "value": "Virtual display"
+    },
+    {
+      "name": "main_apps_loading",
+      "value": "Loading apps…"
+    },
+    {
+      "name": "main_please_wait",
+      "value": "Please wait"
+    },
+    {
+      "name": "main_apps_no_match",
+      "value": "No matching apps"
+    },
+    {
+      "name": "main_apps_none",
+      "value": "No apps available"
+    },
+    {
+      "name": "main_retry_in",
+      "value": "Retrying in %1$ss…"
+    },
+    {
+      "name": "main_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "main_back",
+      "value": "Back"
+    },
+    {
+      "name": "main_confirm",
+      "value": "Confirm"
+    },
+    {
+      "name": "main_quit_and_start_msg",
+      "value": "%1$s is running.\nStarting %2$s will quit it."
+    },
+    {
+      "name": "main_continue",
+      "value": "Continue"
+    },
+    {
+      "name": "main_resume",
+      "value": "Resume"
+    },
+    {
+      "name": "main_resume_desc",
+      "value": "Continue the current game"
+    },
+    {
+      "name": "main_quit",
+      "value": "Quit"
+    },
+    {
+      "name": "main_quit_desc",
+      "value": "Close the running app"
+    },
+    {
+      "name": "main_quit_and_start",
+      "value": "Quit and start"
+    },
+    {
+      "name": "main_quit_and_start_desc",
+      "value": "Quit %1$s and start this app"
+    },
+    {
+      "name": "main_start",
+      "value": "Start"
+    },
+    {
+      "name": "main_start_desc",
+      "value": "Start streaming"
+    },
+    {
+      "name": "main_details",
+      "value": "View details"
+    },
+    {
+      "name": "main_details_app_desc",
+      "value": "Show app information"
+    },
+    {
+      "name": "main_running_now",
+      "value": "Running"
+    },
+    {
+      "name": "main_hdr_supported",
+      "value": "Supports HDR"
+    },
+    {
+      "name": "main_starting_new_app",
+      "value": "Starting new app…"
+    },
+    {
+      "name": "main_quit_failed",
+      "value": "Couldn't quit"
+    },
+    {
+      "name": "main_yes",
+      "value": "Yes"
+    },
+    {
+      "name": "main_no",
+      "value": "No"
+    },
+    {
+      "name": "main_running_badge",
+      "value": "Running"
+    },
+    {
+      "name": "main_not_running",
+      "value": "Not running"
+    },
+    {
+      "name": "main_app_name",
+      "value": "App name: %1$s"
+    },
+    {
+      "name": "main_app_id",
+      "value": "App ID: %1$s"
+    },
+    {
+      "name": "main_app_hdr",
+      "value": "HDR support: %1$s"
+    },
+    {
+      "name": "main_app_state",
+      "value": "Status: %1$s"
+    },
+    {
+      "name": "main_server_commands",
+      "value": "Super commands:"
+    },
+    {
+      "name": "main_app_details",
+      "value": "App details"
+    },
+    {
+      "name": "main_ok",
+      "value": "OK"
+    },
+    {
+      "name": "main_app_quit",
+      "value": "App closed"
+    },
+    {
+      "name": "main_privacy_1_title",
+      "value": "1. Data collection and storage"
+    },
+    {
+      "name": "main_privacy_1",
+      "value": "This app doesn't actively collect, store or transmit any personally identifiable information. All configuration data, such as host addresses, preferences and pairing keys, is stored only on your device."
+    },
+    {
+      "name": "main_privacy_2_title",
+      "value": "2. Device information"
+    },
+    {
+      "name": "main_privacy_2",
+      "value": "This app reads the device model name (e.g. \"HUAWEI Mate 60 Pro\") to identify the client during the streaming handshake. It is used only when communicating with your PC on the local network and is never uploaded to any internet server.\nThe app generates a random identifier for the pairing protocol and stores it on your device. It isn't linked to any personally identifiable information."
+    },
+    {
+      "name": "main_privacy_3_title",
+      "value": "3. Network communication"
+    },
+    {
+      "name": "main_privacy_3",
+      "value": "• The app connects to PCs only on your local network, to carry game audio, video and input\n• It uses mDNS to find PCs running GameStream/Sunshine on the local network\n• It connects to GitHub OAuth and the GitHub API only if you choose to verify developer mode with a GitHub star"
+    },
+    {
+      "name": "main_privacy_4_title",
+      "value": "4. Permissions"
+    },
+    {
+      "name": "main_privacy_4",
+      "value": "• Network: connect to your PC and stream games\n• Network information: check the connection to improve streaming quality\n• Microphone: voice chat (optional, permission is requested when used)\n• Vibration: controller vibration feedback\n• Accelerometer/gyroscope: motion controls (optional)\n• Background running: keep the stream connected in the background"
+    },
+    {
+      "name": "main_privacy_5_title",
+      "value": "5. Third-party services"
+    },
+    {
+      "name": "main_privacy_5",
+      "value": "This app contains no third-party analytics, advertising or tracking services. GitHub OAuth Device Flow and the GitHub API are used only for the optional developer mode star verification."
+    },
+    {
+      "name": "main_privacy_6_title",
+      "value": "6. Open-source compliance"
+    },
+    {
+      "name": "main_privacy_6",
+      "value": "This app is based on the Moonlight project and licensed under GPLv3. The source code is available on GitHub."
+    },
+    {
+      "name": "main_privacy_title",
+      "value": "User agreement and privacy policy"
+    },
+    {
+      "name": "main_privacy_subtitle",
+      "value": "Please read the following carefully"
+    },
+    {
+      "name": "main_privacy_welcome",
+      "value": "Welcome to %1$s! Please read our privacy policy before using the app."
+    },
+    {
+      "name": "main_privacy_full",
+      "value": "For the full privacy policy, see PRIVACY_POLICY.md in the project repository"
+    },
+    {
+      "name": "main_privacy_agree",
+      "value": "Agree and continue"
+    },
+    {
+      "name": "main_privacy_disagree",
+      "value": "Disagree"
+    },
+    {
+      "name": "main_webui_no_host_info",
+      "value": "Host information is missing"
+    },
+    {
+      "name": "main_webui_host_missing",
+      "value": "This host couldn't be found"
+    },
+    {
+      "name": "main_webui_no_address",
+      "value": "No host address available"
+    },
+    {
+      "name": "main_webui_load_failed",
+      "value": "Couldn't load the WebUI"
+    },
+    {
+      "name": "main_webui_copied",
+      "value": "WebUI address copied"
+    },
+    {
+      "name": "main_copy_failed",
+      "value": "Couldn't copy"
+    },
+    {
+      "name": "main_webui_browser_failed",
+      "value": "Couldn't open the browser"
+    },
+    {
+      "name": "main_webui_login_failed",
+      "value": "WebUI sign-in failed"
+    },
+    {
+      "name": "main_webui_needs_login",
+      "value": "Sunshine WebUI username and password required"
+    },
+    {
+      "name": "main_webui_opening",
+      "value": "Opening WebUI…"
+    },
+    {
+      "name": "main_webui_open_external",
+      "value": "Open in browser"
+    },
+    {
+      "name": "main_webui_open_failed",
+      "value": "Couldn't open the WebUI"
+    },
+    {
+      "name": "main_webui_login_title",
+      "value": "Sign in to Sunshine WebUI"
+    },
+    {
+      "name": "main_username",
+      "value": "Username"
+    },
+    {
+      "name": "main_password",
+      "value": "Password"
+    },
+    {
+      "name": "main_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "main_sign_in",
+      "value": "Sign in"
+    },
+    {
+      "name": "main_pin_title",
+      "value": "Pairing PIN"
+    },
+    {
+      "name": "main_pin_msg",
+      "value": "Enter this PIN on %1$s:"
+    },
+    {
+      "name": "main_pin_waiting",
+      "value": "Waiting for pairing to finish…"
+    },
+    {
+      "name": "main_about_desc",
+      "value": "Independent third-party client based on the open-source Moonlight project"
+    },
+    {
+      "name": "main_about_support",
+      "value": "Supports NVIDIA GeForce Experience and Sunshine"
+    },
+    {
+      "name": "main_copy_qq",
+      "value": "Copy QQ group number"
+    },
+    {
+      "name": "main_close",
+      "value": "Close"
+    },
+    {
+      "name": "main_version",
+      "value": "Version %1$s (Build %2$s)"
+    },
+    {
+      "name": "main_version_unknown",
+      "value": "Unknown version"
+    },
+    {
+      "name": "main_open_link_failed",
+      "value": "Couldn't open link"
+    },
+    {
+      "name": "main_qq_copied",
+      "value": "Group number %1$s copied. Search for it in QQ to join."
+    },
+    {
+      "name": "main_qq_copy_failed",
+      "value": "Couldn't copy. Please note the group number: %1$s"
+    },
+    {
+      "name": "main_got_it",
+      "value": "Got it"
+    },
+    {
+      "name": "main_online_count",
+      "value": "%1$s online"
+    },
+    {
+      "name": "main_device_count",
+      "value": "%1$s total"
+    },
+    {
+      "name": "main_save_failed",
+      "value": "Couldn't save: %1$s"
+    },
+    {
+      "name": "main_image_save_title",
+      "value": "Save background image"
+    },
+    {
+      "name": "main_image_save_confirm",
+      "value": "Save the current background image to Gallery?"
+    },
+    {
+      "name": "main_wol",
+      "value": "Wake up (WOL)"
+    },
+    {
+      "name": "main_wol_desc",
+      "value": "Try to wake the PC over the network"
+    },
+    {
+      "name": "main_pair",
+      "value": "Pair"
+    },
+    {
+      "name": "main_pair_desc",
+      "value": "Set up a secure connection with the PC"
+    },
+    {
+      "name": "main_resume_game",
+      "value": "Resume game"
+    },
+    {
+      "name": "main_resume_game_desc",
+      "value": "Continue the previous game session"
+    },
+    {
+      "name": "main_quit_game",
+      "value": "Quit game"
+    },
+    {
+      "name": "main_quit_game_desc",
+      "value": "End the running game"
+    },
+    {
+      "name": "main_apps_desc",
+      "value": "See what you can stream"
+    },
+    {
+      "name": "main_webui_desc",
+      "value": "Open the Sunshine management page"
+    },
+    {
+      "name": "main_unpair",
+      "value": "Unpair"
+    },
+    {
+      "name": "main_unpair_desc",
+      "value": "Remove the pairing with this PC"
+    },
+    {
+      "name": "main_sleep_pc",
+      "value": "Put PC to sleep"
+    },
+    {
+      "name": "main_sleep_pc_desc",
+      "value": "Send the PC to sleep"
+    },
+    {
+      "name": "main_net_test",
+      "value": "Network test"
+    },
+    {
+      "name": "main_net_test_desc",
+      "value": "Test the connection to the PC"
+    },
+    {
+      "name": "main_details_pc_desc",
+      "value": "Show information about the PC"
+    },
+    {
+      "name": "main_delete_pc",
+      "value": "Delete PC"
+    },
+    {
+      "name": "main_delete_pc_desc",
+      "value": "Remove this PC from the list"
+    },
+    {
+      "name": "main_offline",
+      "value": "Offline"
+    },
+    {
+      "name": "main_not_paired",
+      "value": "Not paired"
+    },
+    {
+      "name": "main_in_game",
+      "value": "In game"
+    },
+    {
+      "name": "main_online",
+      "value": "Online"
+    },
+    {
+      "name": "main_refresh_failed_reason",
+      "value": "Refresh failed: %1$s"
+    },
+    {
+      "name": "main_host_unreachable",
+      "value": "Couldn't connect to the host"
+    },
+    {
+      "name": "main_not_ready",
+      "value": "Device not ready"
+    },
+    {
+      "name": "main_preparing",
+      "value": "Preparing to stream…"
+    },
+    {
+      "name": "main_device_not_paired",
+      "value": "Device not paired"
+    },
+    {
+      "name": "main_start_failed",
+      "value": "Couldn't start: %1$s"
+    },
+    {
+      "name": "main_offline_no_pair",
+      "value": "The PC is offline, so it can't be paired"
+    },
+    {
+      "name": "main_pair_ok",
+      "value": "Paired successfully!"
+    },
+    {
+      "name": "main_pin_wrong",
+      "value": "Incorrect PIN. Please try again."
+    },
+    {
+      "name": "main_wol_no_mac",
+      "value": "No valid MAC address. Pair while the PC is online first to get it."
+    },
+    {
+      "name": "main_wol_sent",
+      "value": "Wake-up packet sent"
+    },
+    {
+      "name": "main_send_failed",
+      "value": "Couldn't send: %1$s"
+    },
+    {
+      "name": "main_offline_no_quit",
+      "value": "The PC is offline, so the game can't be closed"
+    },
+    {
+      "name": "main_unpaired_no_quit",
+      "value": "Not paired, so the game can't be closed"
+    },
+    {
+      "name": "main_no_game",
+      "value": "No game is running"
+    },
+    {
+      "name": "main_quit_game_confirm",
+      "value": "Quit the running game?"
+    },
+    {
+      "name": "main_quitting_game",
+      "value": "Quitting game…"
+    },
+    {
+      "name": "main_game_quit",
+      "value": "Game closed"
+    },
+    {
+      "name": "main_quit_game_failed",
+      "value": "Couldn't quit the game"
+    },
+    {
+      "name": "main_quit_game_failed_reason",
+      "value": "Couldn't quit the game: %1$s"
+    },
+    {
+      "name": "main_offline_no_sleep",
+      "value": "The PC is offline, so it can't be put to sleep"
+    },
+    {
+      "name": "main_unpaired_no_sleep",
+      "value": "Not paired, so the sleep command can't be sent"
+    },
+    {
+      "name": "main_sleep_confirm",
+      "value": "Put \"%1$s\" to sleep?"
+    },
+    {
+      "name": "main_sleep",
+      "value": "Sleep"
+    },
+    {
+      "name": "main_sleep_sending",
+      "value": "Sending sleep command…"
+    },
+    {
+      "name": "main_sleep_sent",
+      "value": "Sleep command sent"
+    },
+    {
+      "name": "main_sleep_failed",
+      "value": "Couldn't send the sleep command"
+    },
+    {
+      "name": "main_sleep_failed_reason",
+      "value": "Couldn't send the sleep command: %1$s"
+    },
+    {
+      "name": "main_unpair_confirm",
+      "value": "Unpair from %1$s?"
+    },
+    {
+      "name": "main_unpaired",
+      "value": "Unpaired"
+    },
+    {
+      "name": "main_operation_failed",
+      "value": "Something went wrong"
+    },
+    {
+      "name": "main_delete_confirm",
+      "value": "Delete %1$s?"
+    },
+    {
+      "name": "main_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "main_deleted",
+      "value": "Deleted"
+    },
+    {
+      "name": "main_delete_failed",
+      "value": "Couldn't delete"
+    },
+    {
+      "name": "main_net_testing",
+      "value": "Testing network…"
+    },
+    {
+      "name": "main_net_no_address",
+      "value": "No connection addresses available"
+    },
+    {
+      "name": "main_net_no_uuid",
+      "value": "The server response has no host UUID"
+    },
+    {
+      "name": "main_net_identity_mismatch",
+      "value": "Host identity doesn't match (%1$s)"
+    },
+    {
+      "name": "main_net_basic_ok",
+      "value": "[OK] Host reachable"
+    },
+    {
+      "name": "main_net_pinned_address",
+      "value": "The pinned address"
+    },
+    {
+      "name": "main_net_current_address",
+      "value": "The current address"
+    },
+    {
+      "name": "main_net_loopback",
+      "value": "[!] %1$s is this device's loopback address, so it wasn't tested"
+    },
+    {
+      "name": "main_net_backup_only",
+      "value": "[!] %1$s is unreachable. Other addresses were used for diagnostics only."
+    },
+    {
+      "name": "main_net_apps_ok",
+      "value": "[OK] App list authentication works"
+    },
+    {
+      "name": "main_net_apps_failed",
+      "value": "[!] Host reachable, but app list authentication failed"
+    },
+    {
+      "name": "main_net_excellent",
+      "value": "excellent"
+    },
+    {
+      "name": "main_net_good",
+      "value": "good"
+    },
+    {
+      "name": "main_net_fair",
+      "value": "fair"
+    },
+    {
+      "name": "main_net_high",
+      "value": "high"
+    },
+    {
+      "name": "main_net_hostname",
+      "value": "Hostname: %1$s"
+    },
+    {
+      "name": "main_net_paired_verified",
+      "value": "Paired (verified)"
+    },
+    {
+      "name": "main_net_paired_untested",
+      "value": "Paired locally (address not tested)"
+    },
+    {
+      "name": "main_net_paired_pinned_down",
+      "value": "Paired locally (pinned address unreachable)"
+    },
+    {
+      "name": "main_net_paired_current_down",
+      "value": "Paired locally (current address unreachable)"
+    },
+    {
+      "name": "main_net_paired_auth_failed",
+      "value": "Paired locally (authentication failed)"
+    },
+    {
+      "name": "main_net_pairing",
+      "value": "Pairing: %1$s"
+    },
+    {
+      "name": "main_net_game_id",
+      "value": "Running game ID: %1$s"
+    },
+    {
+      "name": "main_net_all_down",
+      "value": "None of the addresses could be reached"
+    },
+    {
+      "name": "main_timeout",
+      "value": "timed out"
+    },
+    {
+      "name": "main_net_pinned",
+      "value": "📌 Pinned: %1$s"
+    },
+    {
+      "name": "main_net_usb_online",
+      "value": "USB tethering: online (%1$s)"
+    },
+    {
+      "name": "main_net_test_title",
+      "value": "Network test — %1$s"
+    },
+    {
+      "name": "main_unpin",
+      "value": "Unpin"
+    },
+    {
+      "name": "main_pin_address_title",
+      "value": "Pin preferred address"
+    },
+    {
+      "name": "main_pin_address_current",
+      "value": "Currently pinned: %1$s"
+    },
+    {
+      "name": "main_pin_address_choose",
+      "value": "Choose an address to pin"
+    },
+    {
+      "name": "main_pin_address_failed",
+      "value": "Couldn't save the pinned address: %1$s"
+    },
+    {
+      "name": "main_pinned_toast",
+      "value": "Pinned: %1$s"
+    },
+    {
+      "name": "main_unpinned_toast",
+      "value": "Address unpinned"
+    },
+    {
+      "name": "main_addr_manual",
+      "value": "Manual (%1$s)"
+    },
+    {
+      "name": "main_addr_lan",
+      "value": "LAN (%1$s)"
+    },
+    {
+      "name": "main_addr_remote",
+      "value": "Remote (%1$s)"
+    },
+    {
+      "name": "main_paired",
+      "value": "Paired"
+    },
+    {
+      "name": "main_in_game_id",
+      "value": "In game (ID: %1$s)"
+    },
+    {
+      "name": "main_idle",
+      "value": "Idle"
+    },
+    {
+      "name": "main_detail_manual_addr",
+      "value": "Manual address: %1$s"
+    },
+    {
+      "name": "main_detail_local_addr",
+      "value": "Local address: %1$s"
+    },
+    {
+      "name": "main_detail_usb_addr",
+      "value": "USB address: %1$s"
+    },
+    {
+      "name": "main_detail_remote_addr",
+      "value": "Remote address: %1$s"
+    },
+    {
+      "name": "main_detail_current_addr",
+      "value": "Current address: %1$s"
+    },
+    {
+      "name": "main_detail_addr_unknown",
+      "value": "Address: unknown"
+    },
+    {
+      "name": "main_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "main_detail_name",
+      "value": "Name: %1$s"
+    },
+    {
+      "name": "main_detail_state",
+      "value": "Status: %1$s"
+    },
+    {
+      "name": "main_detail_game",
+      "value": "Game: %1$s"
+    },
+    {
+      "name": "main_detail_mac",
+      "value": "MAC address: %1$s"
+    },
+    {
+      "name": "main_detail_https_port",
+      "value": "HTTPS port: %1$s"
+    },
+    {
+      "name": "main_detail_http_port",
+      "value": "HTTP port: %1$s"
+    },
+    {
+      "name": "main_wallpaper_disclaimer",
+      "value": "About background wallpapers\n\nBackground wallpapers come from a public internet source (Pipw API). Copyright belongs to the original authors.\n\n• This app only links to the images. It doesn't store them or own their copyright\n• For copyright concerns, please contact the source of the image\n• You can turn wallpapers off or choose another source in Settings at any time\n\nBy continuing, you acknowledge and agree to these terms."
+    },
+    {
+      "name": "main_image_not_savable",
+      "value": "This image can't be saved. Please reload it."
+    },
+    {
+      "name": "main_image_saving",
+      "value": "Saving image…"
+    },
+    {
+      "name": "main_image_incomplete",
+      "value": "The image wasn't written completely"
+    },
+    {
+      "name": "main_image_saved",
+      "value": "Image saved to Gallery"
+    },
+    {
+      "name": "main_gh_code_expired",
+      "value": "The GitHub authorization code has expired"
+    },
+    {
+      "name": "main_gh_canceled",
+      "value": "GitHub authorization was canceled"
+    },
+    {
+      "name": "main_gh_no_device_flow",
+      "value": "Device Flow isn't enabled for this OAuth app"
+    },
+    {
+      "name": "main_gh_failed_code",
+      "value": "GitHub authorization failed (%1$s)"
+    },
+    {
+      "name": "main_gh_invalid",
+      "value": "GitHub authorization is no longer valid"
+    },
+    {
+      "name": "main_gh_star_refused",
+      "value": "GitHub refused the star check"
+    },
+    {
+      "name": "main_gh_star_failed",
+      "value": "GitHub star check failed (%1$s)"
+    },
+    {
+      "name": "main_gh_no_client_id",
+      "value": "GitHub OAuth client ID is not configured"
+    },
+    {
+      "name": "main_gh_failed",
+      "value": "GitHub authorization failed"
+    },
+    {
+      "name": "main_gh_expired",
+      "value": "GitHub authorization expired. Start verification again."
+    },
+    {
+      "name": "main_gh_no_token",
+      "value": "GitHub didn't return an access token"
+    },
+    {
+      "name": "main_scan_unsupported",
+      "value": "This device can't scan QR codes"
+    },
+    {
+      "name": "main_imported_layout",
+      "value": "Imported layout"
+    },
+    {
+      "name": "main_cert_rsa_failed",
+      "value": "Couldn't generate the RSA key pair"
+    },
+    {
+      "name": "main_cert_self_signed_failed",
+      "value": "Couldn't generate this device's pairing credentials"
+    },
+    {
+      "name": "main_cert_save_failed",
+      "value": "Couldn't save this device's pairing credentials"
+    }
+  ]
+}

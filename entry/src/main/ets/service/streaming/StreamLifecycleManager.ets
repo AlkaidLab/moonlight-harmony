@@ -24,6 +24,7 @@ import { MoonBridge, ML_TEST_RESULT_INCONCLUSIVE, CONNECTION_TEST_SERVER } from 
 import { ToastQueue } from '../../utils/ToastQueue';
 import { Logger } from '../../common/Logger';
 import { UI } from '../../common/UI';
+import { Str } from '../../common/Str';
 
 /**
  * StreamPage 需要实现的回调接口
@@ -406,22 +407,22 @@ export class StreamLifecycleManager {
 
     // 网络延迟 (RTT)
     if (stats.networkLatency > 0) {
-      parts.push(`网络: ${stats.networkLatency}ms`);
+      parts.push(Str.get($r('app.string.stream_stat_network'), stats.networkLatency));
     }
     // 解码延迟 - 使用全局累计平均值（真实平均，非 EMA）
     const decodeLatency = stats.globalAvgDecodeLatency > 0 ? stats.globalAvgDecodeLatency : stats.latency;
     if (decodeLatency > 0) {
-      parts.push(`解码: ${decodeLatency.toFixed(1)}ms`);
+      parts.push(Str.get($r('app.string.stream_stat_decode'), decodeLatency.toFixed(1)));
     }
     // 主机延迟 - 使用全局累计平均值
     const hostLatency = stats.globalAvgHostLatency > 0 ? stats.globalAvgHostLatency : stats.hostLatency;
     if (hostLatency > 0) {
-      parts.push(`主机: ${hostLatency.toFixed(1)}ms`);
+      parts.push(Str.get($r('app.string.stream_stat_host'), hostLatency.toFixed(1)));
     }
     // 帧率 - 使用全局平均帧率（真实平均，非瞬时窗口值）
     const avgFps = stats.globalAvgFps > 0 ? Math.round(stats.globalAvgFps) : stats.renderedFps;
     if (avgFps > 0) {
-      parts.push(`帧率: ${avgFps}fps`);
+      parts.push(Str.get($r('app.string.stream_stat_fps'), avgFps));
     }
     // 丢帧统计 - 仅在有丢帧时显示各级别明细
     if (stats.droppedFrames > 0) {
@@ -432,10 +433,10 @@ export class StreamLifecycleManager {
       if (stats.droppedByL4 > 0) dropDetails.push(`L4:${stats.droppedByL4}`);
       if (stats.droppedByL5 > 0) dropDetails.push(`L5:${stats.droppedByL5}`);
       const detail = dropDetails.length > 0 ? ` (${dropDetails.join(' ')})` : '';
-      parts.push(`丢帧: ${stats.droppedFrames}${detail}`);
+      parts.push(Str.get($r('app.string.stream_stat_dropped'), stats.droppedFrames, detail));
     }
 
-    const message = parts.length > 0 ? parts.join(' | ') : '串流已结束';
+    const message = parts.length > 0 ? parts.join(' | ') : Str.get($r('app.string.stream_ended'));
     ToastQueue.show({
       message: message,
       duration: 3500
@@ -500,31 +501,31 @@ export class StreamLifecycleManager {
       let message: string;
       if (portTestResult !== ML_TEST_RESULT_INCONCLUSIVE && portTestResult !== 0) {
         // 端口被封锁
-        message = '检测到端口被封锁，请检查防火墙或端口转发规则。';
+        message = Str.get($r('app.string.stream_term_ports'));
       } else {
         switch (errorCode) {
           case ML_ERROR_NO_VIDEO_TRAFFIC:
-            message = '未收到视频数据。请检查防火墙或端口转发规则（UDP 47998）。';
+            message = Str.get($r('app.string.stream_term_no_video'));
             break;
           case ML_ERROR_NO_VIDEO_FRAME:
-            message = '未收到完整视频帧。网络可能不稳定或码率设置过高。';
+            message = Str.get($r('app.string.stream_term_no_frame'));
             break;
           case ML_ERROR_UNEXPECTED_EARLY_TERMINATION:
           case ML_ERROR_PROTECTED_CONTENT:
-            message = '串流意外终止。可能是受保护内容或编码器无法捕获视频。';
+            message = Str.get($r('app.string.stream_term_unexpected'));
             break;
           case ML_ERROR_FRAME_CONVERSION:
-            message = '帧转换错误。请尝试调整分辨率或关闭 HDR。';
+            message = Str.get($r('app.string.stream_term_frame_conversion'));
             break;
           case ML_ERROR_CONTROL_TRANSPORT_TIMEOUT:
-            message = '控制连接超时。请检查网络后重新连接。';
+            message = Str.get($r('app.string.stream_term_control_timeout'));
             break;
           case ML_ERROR_ENDPOINT_REFRESH_FAILED:
-            message = '音视频连接中断，自动恢复失败。请检查网络后重新连接。';
+            message = Str.get($r('app.string.stream_term_recovery_failed'));
             break;
           default:
             const errorHex = Math.abs(errorCode) > 1000 ? `0x${errorCode.toString(16)}` : errorCode.toString();
-            message = `连接已断开 (错误码: ${errorHex})`;
+            message = Str.get($r('app.string.stream_term_code'), errorHex);
             break;
         }
       }
@@ -534,7 +535,7 @@ export class StreamLifecycleManager {
         try {
           const portInfo = MoonBridge.stringifyPortFlags(portFlags, '\n');
           if (portInfo) {
-            message += `\n\n请确保以下端口已开放:\n${portInfo}`;
+            message += '\n\n' + Str.get($r('app.string.stream_term_open_ports'), portInfo);
           }
         } catch (e) {
           Logger.warn('StreamLifecycleManager', `端口信息格式化失败: ${e}`);
@@ -544,9 +545,9 @@ export class StreamLifecycleManager {
       try {
         // 官方替代 API：UIContext 作用域的 showDialog（全局 promptAction.showDialog 已废弃）
         UI.get().getPromptAction().showDialog({
-          title: '连接已断开',
+          title: Str.get($r('app.string.stream_disconnected')),
           message: message,
-          buttons: [{ text: '确定', color: '#3B82F6' }]
+          buttons: [{ text: Str.get($r('app.string.stream_ok')), color: '#3B82F6' }]
         }).then(() => {
           this.callbacks?.stopStreaming();
         }).catch(() => {

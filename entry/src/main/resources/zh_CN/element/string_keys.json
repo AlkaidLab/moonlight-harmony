@@ -1,0 +1,1080 @@
+{
+  "string": [
+    {
+      "name": "keys_ai_unavailable",
+      "value": "AI 推荐不可用"
+    },
+    {
+      "name": "keys_add",
+      "value": "添加"
+    },
+    {
+      "name": "keys_delete_group",
+      "value": "删除组"
+    },
+    {
+      "name": "keys_delete",
+      "value": "删除"
+    },
+    {
+      "name": "keys_copy_group",
+      "value": "复制组"
+    },
+    {
+      "name": "keys_copy",
+      "value": "复制"
+    },
+    {
+      "name": "keys_properties",
+      "value": "属性"
+    },
+    {
+      "name": "keys_snap",
+      "value": "吸附"
+    },
+    {
+      "name": "keys_colors",
+      "value": "配色"
+    },
+    {
+      "name": "keys_share",
+      "value": "分享"
+    },
+    {
+      "name": "keys_profiles",
+      "value": "配置"
+    },
+    {
+      "name": "keys_done",
+      "value": "完成"
+    },
+    {
+      "name": "keys_look_added",
+      "value": "已添加视角滑动区，可拖动调整范围并在属性中设置灵敏度"
+    },
+    {
+      "name": "keys_menu_added",
+      "value": "可编辑菜单项和收起方式，完成编辑后点击入口展开"
+    },
+    {
+      "name": "keys_group_copied",
+      "value": "已复制整组（%1$s个键）"
+    },
+    {
+      "name": "keys_key_copied",
+      "value": "已复制按键"
+    },
+    {
+      "name": "keys_honeycomb_added",
+      "value": "已添加蜂窝群组（%1$s个键）"
+    },
+    {
+      "name": "keys_log_init",
+      "value": "[init] 连接 LLM 推理引擎…"
+    },
+    {
+      "name": "keys_log_tls",
+      "value": "[conn] TLS 握手完成 ✓"
+    },
+    {
+      "name": "keys_log_db",
+      "value": "[game] 加载游戏数据库索引…"
+    },
+    {
+      "name": "keys_log_match",
+      "value": "[game] 匹配: \"%1$s\" → 分析操作模式"
+    },
+    {
+      "name": "keys_log_scan",
+      "value": "[scan] 扫描键位映射表 (keyboard/mouse/gamepad)"
+    },
+    {
+      "name": "keys_log_screen",
+      "value": "[scan] 检测屏幕比例 → 计算安全区域"
+    },
+    {
+      "name": "keys_log_graph",
+      "value": "[gen]  构建按键拓扑图…"
+    },
+    {
+      "name": "keys_log_plan",
+      "value": "[gen]  规划摇杆/扳机/肩键布局"
+    },
+    {
+      "name": "keys_log_spacing",
+      "value": "[opt]  优化按键间距 (min: 48dp)"
+    },
+    {
+      "name": "keys_log_touch",
+      "value": "[opt]  适配触控热区密度"
+    },
+    {
+      "name": "keys_log_wait",
+      "value": "[llm]  等待推理引擎响应…"
+    },
+    {
+      "name": "keys_log_tokens",
+      "value": "[llm]  解码 token 流…"
+    },
+    {
+      "name": "keys_log_json",
+      "value": "[llm]  解析 JSON 布局数据…"
+    },
+    {
+      "name": "keys_log_done",
+      "value": "[done] 生成完成 — %1$s 个按键 ✓"
+    },
+    {
+      "name": "keys_ai_empty",
+      "value": "AI 未返回有效的按键布局"
+    },
+    {
+      "name": "keys_unknown_error",
+      "value": "未知错误"
+    },
+    {
+      "name": "keys_ai_bad_format",
+      "value": "AI 返回格式异常，请重试"
+    },
+    {
+      "name": "keys_ai_timeout",
+      "value": "连接超时，请检查与电脑的网络连接"
+    },
+    {
+      "name": "keys_ai_no_connection",
+      "value": "无法连接到电脑，请检查 Sunshine 是否运行"
+    },
+    {
+      "name": "keys_ai_unknown_error",
+      "value": "未知错误，请重试"
+    },
+    {
+      "name": "keys_ai_applied_named",
+      "value": "AI 布局已应用，配置已命名为「%1$s」"
+    },
+    {
+      "name": "keys_ai_applied",
+      "value": "AI 布局已应用"
+    },
+    {
+      "name": "keys_ai_appended",
+      "value": "已追加 %1$s 个按键"
+    },
+    {
+      "name": "keys_edit_hint",
+      "value": "单击选中 | 长按属性 | 拖拽移动"
+    },
+    {
+      "name": "keys_theme_applied",
+      "value": "已应用「%1$s」配色"
+    },
+    {
+      "name": "keys_too_dark",
+      "value": "画面过暗，建议手动选择主题"
+    },
+    {
+      "name": "keys_sample_failed",
+      "value": "屏幕取色失败，请手动选择主题"
+    },
+    {
+      "name": "keys_switched_to",
+      "value": "已切换到: %1$s"
+    },
+    {
+      "name": "keys_profile_n",
+      "value": "配置 %1$s"
+    },
+    {
+      "name": "keys_profile_created",
+      "value": "已创建: %1$s"
+    },
+    {
+      "name": "keys_profile_copy",
+      "value": "%1$s (复制)"
+    },
+    {
+      "name": "keys_profile_copy_n",
+      "value": "%1$s (复制 %2$s)"
+    },
+    {
+      "name": "keys_profile_copied_as",
+      "value": "已复制为: %1$s"
+    },
+    {
+      "name": "keys_profile_keep_one",
+      "value": "至少保留一个配置"
+    },
+    {
+      "name": "keys_profile_deleted",
+      "value": "已删除: %1$s"
+    },
+    {
+      "name": "keys_profile_exists",
+      "value": "配置名已存在"
+    },
+    {
+      "name": "keys_profile_only_one",
+      "value": "仅有一个配置"
+    },
+    {
+      "name": "keys_profiles_title",
+      "value": "配置档案"
+    },
+    {
+      "name": "keys_profile_new",
+      "value": "新建"
+    },
+    {
+      "name": "keys_profile_duplicate",
+      "value": "复制当前"
+    },
+    {
+      "name": "keys_profile_hint",
+      "value": "长按当前配置可重命名，长按其他配置可删除"
+    },
+    {
+      "name": "keys_copied",
+      "value": "已复制到剪贴板"
+    },
+    {
+      "name": "keys_copy_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "keys_share_desc",
+      "value": "%1$s 个自定义按键"
+    },
+    {
+      "name": "keys_share_failed",
+      "value": "分享失败"
+    },
+    {
+      "name": "keys_share_card_title",
+      "value": "王冠的自定义按键配置分享"
+    },
+    {
+      "name": "keys_keys_unit",
+      "value": "个按键"
+    },
+    {
+      "name": "keys_share_card_hint",
+      "value": "打开「%1$s」扫一扫即可导入"
+    },
+    {
+      "name": "keys_clipboard_denied",
+      "value": "未授予剪贴板权限"
+    },
+    {
+      "name": "keys_clipboard_empty",
+      "value": "剪贴板为空"
+    },
+    {
+      "name": "keys_clipboard_failed",
+      "value": "读取剪贴板失败"
+    },
+    {
+      "name": "keys_scan_use_clipboard",
+      "value": "%1$s，请使用剪贴板导入"
+    },
+    {
+      "name": "keys_scan_canceled",
+      "value": "扫码取消或失败"
+    },
+    {
+      "name": "keys_invalid_data",
+      "value": "无效的配置数据"
+    },
+    {
+      "name": "keys_imported",
+      "value": "已导入 \"%1$s\" (%2$s 个按键)"
+    },
+    {
+      "name": "keys_merged",
+      "value": "已合并 %1$s 个按键"
+    },
+    {
+      "name": "keys_empty_title",
+      "value": "还没有自定义按键"
+    },
+    {
+      "name": "keys_empty_desc",
+      "value": "点击下方「添加」创建你的第一个按键"
+    },
+    {
+      "name": "keys_add_key",
+      "value": "添加按键"
+    },
+    {
+      "name": "keys_smart_colors",
+      "value": "智能配色"
+    },
+    {
+      "name": "keys_sample_title",
+      "value": "从当前画面取色"
+    },
+    {
+      "name": "keys_sample_desc",
+      "value": "截取屏幕画面，自动提取主色调应用到所有按键"
+    },
+    {
+      "name": "keys_sample_busy",
+      "value": "正在分析画面..."
+    },
+    {
+      "name": "keys_sample_button",
+      "value": "截屏取色"
+    },
+    {
+      "name": "keys_sample_last",
+      "value": "上次取色"
+    },
+    {
+      "name": "keys_theme_presets",
+      "value": "预设主题"
+    },
+    {
+      "name": "keys_theme_hint",
+      "value": "提示：配色会应用到所有按键，可用撤销恢复"
+    },
+    {
+      "name": "keys_share_import",
+      "value": "分享 / 导入"
+    },
+    {
+      "name": "keys_import_profile",
+      "value": "配置: %1$s"
+    },
+    {
+      "name": "keys_import_count",
+      "value": "包含 %1$s 个按键"
+    },
+    {
+      "name": "keys_import_replace",
+      "value": "替换导入"
+    },
+    {
+      "name": "keys_import_merge",
+      "value": "合并导入"
+    },
+    {
+      "name": "keys_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "keys_qr_title",
+      "value": "当前配置二维码"
+    },
+    {
+      "name": "keys_qr_too_many",
+      "value": "按键过多"
+    },
+    {
+      "name": "keys_qr_too_large",
+      "value": "超出二维码容量"
+    },
+    {
+      "name": "keys_qr_use_clipboard",
+      "value": "请使用剪贴板分享"
+    },
+    {
+      "name": "keys_qr_failed",
+      "value": "二维码生成失败"
+    },
+    {
+      "name": "keys_qr_stats",
+      "value": "%1$s 个按键 · QR %2$s 字符"
+    },
+    {
+      "name": "keys_import_title",
+      "value": "导入配置"
+    },
+    {
+      "name": "keys_import_scan",
+      "value": "扫码导入"
+    },
+    {
+      "name": "keys_import_clipboard",
+      "value": "从剪贴板导入"
+    },
+    {
+      "name": "keys_import_scan_hint_1",
+      "value": "扫描其他设备上的"
+    },
+    {
+      "name": "keys_import_scan_hint_2",
+      "value": "配置二维码即可导入"
+    },
+    {
+      "name": "keys_import_clip_hint_1",
+      "value": "当前设备可使用"
+    },
+    {
+      "name": "keys_import_clip_hint_2",
+      "value": "剪贴板导入配置"
+    },
+    {
+      "name": "keys_hex_row3",
+      "value": "⬡ 横排3"
+    },
+    {
+      "name": "keys_hex_honeycomb7",
+      "value": "⬡ 蜂窝7"
+    },
+    {
+      "name": "keys_hex_2rows",
+      "value": "⬡ 2行交错"
+    },
+    {
+      "name": "keys_ai_title",
+      "value": "✨ AI 按键推荐"
+    },
+    {
+      "name": "keys_ai_placeholder",
+      "value": "输入游戏名，如: 原神、GTA V"
+    },
+    {
+      "name": "keys_ai_generate",
+      "value": "生成"
+    },
+    {
+      "name": "keys_ai_replace",
+      "value": "替换当前布局"
+    },
+    {
+      "name": "keys_ai_append",
+      "value": "追加到当前布局"
+    },
+    {
+      "name": "keys_props_menu",
+      "value": "快捷菜单属性"
+    },
+    {
+      "name": "keys_props_look",
+      "value": "视角滑动区属性"
+    },
+    {
+      "name": "keys_props_key",
+      "value": "按键属性"
+    },
+    {
+      "name": "keys_prop_label",
+      "value": "标签"
+    },
+    {
+      "name": "keys_prop_icon",
+      "value": "图标"
+    },
+    {
+      "name": "keys_icon_change",
+      "value": "更换"
+    },
+    {
+      "name": "keys_icon_set",
+      "value": "设置图标"
+    },
+    {
+      "name": "keys_icon_clear",
+      "value": "清除"
+    },
+    {
+      "name": "keys_prop_value",
+      "value": "键值"
+    },
+    {
+      "name": "keys_collapse",
+      "value": "收起"
+    },
+    {
+      "name": "keys_change",
+      "value": "更改"
+    },
+    {
+      "name": "keys_after_run",
+      "value": "执行后"
+    },
+    {
+      "name": "keys_auto_close_on",
+      "value": "自动收起 ✓"
+    },
+    {
+      "name": "keys_auto_close",
+      "value": "自动收起"
+    },
+    {
+      "name": "keys_keep_open_on",
+      "value": "保持展开 ✓"
+    },
+    {
+      "name": "keys_keep_open",
+      "value": "保持展开"
+    },
+    {
+      "name": "keys_menu_hint",
+      "value": "入口可独立拖动和设置外观；菜单项为点按操作，可与常驻按键同时使用。"
+    },
+    {
+      "name": "keys_prop_width",
+      "value": "宽"
+    },
+    {
+      "name": "keys_prop_height",
+      "value": "高"
+    },
+    {
+      "name": "keys_prop_opacity",
+      "value": "透明"
+    },
+    {
+      "name": "keys_prop_font",
+      "value": "字号"
+    },
+    {
+      "name": "keys_prop_border",
+      "value": "线宽"
+    },
+    {
+      "name": "keys_prop_radius",
+      "value": "圆角"
+    },
+    {
+      "name": "keys_prop_nudge",
+      "value": "微调"
+    },
+    {
+      "name": "keys_shape_rect",
+      "value": "方"
+    },
+    {
+      "name": "keys_shape_circle",
+      "value": "圆"
+    },
+    {
+      "name": "keys_behavior_tap",
+      "value": "点触"
+    },
+    {
+      "name": "keys_behavior_toggle",
+      "value": "切换"
+    },
+    {
+      "name": "keys_prop_bg",
+      "value": "底色"
+    },
+    {
+      "name": "keys_prop_text_color",
+      "value": "字色"
+    },
+    {
+      "name": "keys_prop_pressed",
+      "value": "按压"
+    },
+    {
+      "name": "keys_prop_haptic",
+      "value": "振动"
+    },
+    {
+      "name": "keys_prop_layer",
+      "value": "层级"
+    },
+    {
+      "name": "keys_layer_down",
+      "value": "↓ 下移"
+    },
+    {
+      "name": "keys_layer_up",
+      "value": "↑ 上移"
+    },
+    {
+      "name": "keys_menu_items",
+      "value": "菜单项"
+    },
+    {
+      "name": "keys_wheel_segments",
+      "value": "轮盘分区"
+    },
+    {
+      "name": "keys_edit_short",
+      "value": "改"
+    },
+    {
+      "name": "keys_custom_combo",
+      "value": "自定义组合键 / 按键序列"
+    },
+    {
+      "name": "keys_look_hint",
+      "value": "仅滑动转视角，轻触、长按和双击均不点击。其他手指可同时操作按键。"
+    },
+    {
+      "name": "keys_look_custom_hint",
+      "value": "自由区域：拖动区域或右下角手柄调整大小和位置。切换到左右半屏会恢复整半屏。"
+    },
+    {
+      "name": "keys_look_half_hint",
+      "value": "左右半屏会跟随当前画面尺寸；需要自定义范围时请选择“自由区域”。"
+    },
+    {
+      "name": "keys_look_left",
+      "value": "左半屏"
+    },
+    {
+      "name": "keys_look_right",
+      "value": "右半屏"
+    },
+    {
+      "name": "keys_look_custom",
+      "value": "自由区域"
+    },
+    {
+      "name": "keys_sensitivity",
+      "value": "灵敏度"
+    },
+    {
+      "name": "keys_sensitivity_scale",
+      "value": "0.1x 慢 · 1.5x 默认 · 5.0x 快"
+    },
+    {
+      "name": "keys_invert_y",
+      "value": "反转 Y 轴"
+    },
+    {
+      "name": "keys_none",
+      "value": "无"
+    },
+    {
+      "name": "keys_haptic_light",
+      "value": "轻"
+    },
+    {
+      "name": "keys_haptic_medium",
+      "value": "中"
+    },
+    {
+      "name": "keys_haptic_heavy",
+      "value": "重"
+    },
+    {
+      "name": "keys_icon_crosshair",
+      "value": "准星"
+    },
+    {
+      "name": "keys_icon_sword",
+      "value": "武器"
+    },
+    {
+      "name": "keys_icon_shield",
+      "value": "盾牌"
+    },
+    {
+      "name": "keys_icon_heart",
+      "value": "血量"
+    },
+    {
+      "name": "keys_icon_star",
+      "value": "技能"
+    },
+    {
+      "name": "keys_icon_lightning",
+      "value": "闪电"
+    },
+    {
+      "name": "keys_icon_eye",
+      "value": "视野"
+    },
+    {
+      "name": "keys_icon_map_pin",
+      "value": "标记"
+    },
+    {
+      "name": "keys_bag",
+      "value": "背包"
+    },
+    {
+      "name": "keys_icon_crown",
+      "value": "王冠"
+    },
+    {
+      "name": "keys_gamepad",
+      "value": "手柄"
+    },
+    {
+      "name": "keys_keyboard",
+      "value": "键盘"
+    },
+    {
+      "name": "keys_mouse",
+      "value": "鼠标"
+    },
+    {
+      "name": "keys_icon_touch",
+      "value": "触控"
+    },
+    {
+      "name": "keys_icon_settings",
+      "value": "设置"
+    },
+    {
+      "name": "keys_icon_play",
+      "value": "播放"
+    },
+    {
+      "name": "keys_icon_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "keys_icon_loop",
+      "value": "循环"
+    },
+    {
+      "name": "keys_icon_list",
+      "value": "列表"
+    },
+    {
+      "name": "keys_icon_hide",
+      "value": "隐藏"
+    },
+    {
+      "name": "keys_icon_bulb",
+      "value": "灯泡"
+    },
+    {
+      "name": "keys_icon_scan",
+      "value": "扫描"
+    },
+    {
+      "name": "keys_icon_mic",
+      "value": "麦克风"
+    },
+    {
+      "name": "keys_icon_audio",
+      "value": "音频"
+    },
+    {
+      "name": "keys_panel_close_after",
+      "value": "执行后收起"
+    },
+    {
+      "name": "keys_panel_close_a11y",
+      "value": "当前为执行后自动收起，点击后保持展开"
+    },
+    {
+      "name": "keys_panel_keep_a11y",
+      "value": "当前为保持展开，点击后执行后自动收起"
+    },
+    {
+      "name": "keys_panel_close",
+      "value": "收起快捷菜单"
+    },
+    {
+      "name": "keys_panel_empty",
+      "value": "暂无菜单项，请在编辑模式中添加"
+    },
+    {
+      "name": "keys_panel_auto_hint",
+      "value": "执行后自动收起"
+    },
+    {
+      "name": "keys_panel_keep_hint",
+      "value": "保持展开 · 点击入口或关闭按钮收起"
+    },
+    {
+      "name": "keys_profile_exported",
+      "value": "配置 \"%1$s\" 已导出"
+    },
+    {
+      "name": "keys_export_failed",
+      "value": "导出失败"
+    },
+    {
+      "name": "keys_profile_imported",
+      "value": "配置 \"%1$s\" 已导入"
+    },
+    {
+      "name": "keys_import_invalid",
+      "value": "导入失败：配置文件格式无效"
+    },
+    {
+      "name": "keys_import_failed",
+      "value": "导入失败"
+    },
+    {
+      "name": "keys_default_profile",
+      "value": "默认"
+    },
+    {
+      "name": "keys_save_failed",
+      "value": "配置保存失败，重启后可能丢失本次修改"
+    },
+    {
+      "name": "keys_load_failed",
+      "value": "配置读取异常，本次修改暂不会保存（已保护原数据）"
+    },
+    {
+      "name": "keys_theme_ice",
+      "value": "冰蓝"
+    },
+    {
+      "name": "keys_theme_night",
+      "value": "暗夜"
+    },
+    {
+      "name": "keys_theme_emerald",
+      "value": "翠绿"
+    },
+    {
+      "name": "keys_theme_flame",
+      "value": "烈焰"
+    },
+    {
+      "name": "keys_theme_gold",
+      "value": "金辉"
+    },
+    {
+      "name": "keys_theme_violet",
+      "value": "紫韵"
+    },
+    {
+      "name": "keys_theme_orange",
+      "value": "暖橙"
+    },
+    {
+      "name": "keys_theme_sakura",
+      "value": "樱粉"
+    },
+    {
+      "name": "keys_theme_cyan",
+      "value": "青碧"
+    },
+    {
+      "name": "keys_theme_bronze",
+      "value": "赤金"
+    },
+    {
+      "name": "keys_theme_white",
+      "value": "纯白"
+    },
+    {
+      "name": "keys_theme_invisible",
+      "value": "隐形"
+    },
+    {
+      "name": "keys_theme_smart",
+      "value": "智能"
+    },
+    {
+      "name": "keys_gamepad_n",
+      "value": "手柄0x%1$s"
+    },
+    {
+      "name": "keys_mouse_left",
+      "value": "鼠标左键"
+    },
+    {
+      "name": "keys_mouse_middle",
+      "value": "鼠标中键"
+    },
+    {
+      "name": "keys_mouse_right",
+      "value": "鼠标右键"
+    },
+    {
+      "name": "keys_mouse_side1",
+      "value": "侧键1"
+    },
+    {
+      "name": "keys_mouse_side2",
+      "value": "侧键2"
+    },
+    {
+      "name": "keys_mouse_n",
+      "value": "鼠标%1$s"
+    },
+    {
+      "name": "keys_wheel_up",
+      "value": "滚轮↑"
+    },
+    {
+      "name": "keys_wheel_down",
+      "value": "滚轮↓"
+    },
+    {
+      "name": "keys_look_area",
+      "value": "视角滑动区"
+    },
+    {
+      "name": "keys_stick_left",
+      "value": "左摇杆"
+    },
+    {
+      "name": "keys_stick_right",
+      "value": "右摇杆"
+    },
+    {
+      "name": "keys_stick_hidden",
+      "value": "隐形%1$s"
+    },
+    {
+      "name": "keys_dpad",
+      "value": "十字键"
+    },
+    {
+      "name": "keys_wheel_n",
+      "value": "轮盘(%1$s)"
+    },
+    {
+      "name": "keys_menu_n",
+      "value": "快捷菜单(%1$s)"
+    },
+    {
+      "name": "keys_digital_stick_n",
+      "value": "数字摇杆(%1$s)"
+    },
+    {
+      "name": "keys_ime",
+      "value": "输入法"
+    },
+    {
+      "name": "keys_mouse_mode",
+      "value": "鼠标模式"
+    },
+    {
+      "name": "keys_switch_profile",
+      "value": "切换配置"
+    },
+    {
+      "name": "keys_menu",
+      "value": "菜单"
+    },
+    {
+      "name": "keys_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "keys_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "keys_cat_common",
+      "value": "常用键"
+    },
+    {
+      "name": "keys_cat_function",
+      "value": "功能键"
+    },
+    {
+      "name": "keys_left_button",
+      "value": "左键"
+    },
+    {
+      "name": "keys_middle_button",
+      "value": "中键"
+    },
+    {
+      "name": "keys_right_button",
+      "value": "右键"
+    },
+    {
+      "name": "keys_stick_left_hidden",
+      "value": "隐形左摇杆"
+    },
+    {
+      "name": "keys_stick_right_hidden",
+      "value": "隐形右摇杆"
+    },
+    {
+      "name": "keys_cat_arrows",
+      "value": "方向键"
+    },
+    {
+      "name": "keys_cat_letters",
+      "value": "字母"
+    },
+    {
+      "name": "keys_cat_numbers",
+      "value": "数字"
+    },
+    {
+      "name": "keys_cat_symbols",
+      "value": "符号"
+    },
+    {
+      "name": "keys_cat_special",
+      "value": "特殊功能"
+    },
+    {
+      "name": "keys_hide_keys",
+      "value": "隐藏按键"
+    },
+    {
+      "name": "keys_cat_shortcut",
+      "value": "快捷键"
+    },
+    {
+      "name": "keys_sleep",
+      "value": "休眠"
+    },
+    {
+      "name": "keys_cat_group",
+      "value": "按键组"
+    },
+    {
+      "name": "keys_quick_menu",
+      "value": "快捷菜单"
+    },
+    {
+      "name": "keys_item_map",
+      "value": "地图"
+    },
+    {
+      "name": "keys_item_quests",
+      "value": "任务"
+    },
+    {
+      "name": "keys_item_character",
+      "value": "角色"
+    },
+    {
+      "name": "keys_item_system",
+      "value": "系统"
+    },
+    {
+      "name": "keys_digital_stick",
+      "value": "数字摇杆"
+    },
+    {
+      "name": "keys_wheel_skills",
+      "value": "技能轮盘"
+    },
+    {
+      "name": "keys_wheel_abxy",
+      "value": "ABXY轮盘"
+    },
+    {
+      "name": "keys_wheel_wasd",
+      "value": "WASD轮盘"
+    },
+    {
+      "name": "keys_stick_wasd",
+      "value": "WASD数字摇杆"
+    },
+    {
+      "name": "keys_stick_arrows",
+      "value": "方向键数字摇杆"
+    },
+    {
+      "name": "keys_stick_dpad",
+      "value": "DPAD数字摇杆"
+    },
+    {
+      "name": "keys_ai_prompt_load_failed",
+      "value": "加载 AI 提示词文件失败: %1$s"
+    },
+    {
+      "name": "keys_ai_prompt",
+      "value": "为游戏「%1$s」生成触屏按键布局"
+    },
+    {
+      "name": "keys_ai_no_keys",
+      "value": "AI 返回格式无效：缺少 keys 数组"
+    }
+  ]
+}

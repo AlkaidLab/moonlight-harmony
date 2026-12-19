@@ -36,6 +36,7 @@ import { CryptoUtil } from '../../utils/CryptoUtil';
 import { StringUtil } from '../../utils/StringUtil';
 import nativeLib from 'libmoonlight_nativelib.so';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 /**
  * USB 转发对外状态（串流菜单展示用，同步可查）
@@ -180,7 +181,7 @@ export class UsbForwardingService {
         const storage = device.clazz === 0x08 || device.configs?.some(config =>
           config.interfaces?.some(iface => iface.clazz === 0x08));
         const gamepad = storage ? null : UsbDriverService.identifyKnownGamepad(device);
-        const kind = storage ? 'USB 存储' : gamepad ? '手柄' : 'USB 外设';
+        const kind = storage ? Str.get($r('app.string.stream_usb_kind_storage')) : gamepad ? Str.get($r('app.string.stream_gamepad')) : Str.get($r('app.string.stream_usb_kind_other'));
         result.push({
           key: key, device: device, name: device.productName || gamepad || device.name || kind,
           kind: kind, isGamepad: gamepad !== null
@@ -228,7 +229,7 @@ export class UsbForwardingService {
       if (!usbIp) {
         Logger.warn('UsbForwardingService', `${TAG} native UsbIp 模块不可用，跳过 USB 转发`);
         this.phase = 'error';
-        this.lastMessage = 'native UsbIp 模块不可用';
+        this.lastMessage = Str.get($r('app.string.stream_usbfwd_no_native'));
         return;
       }
       if (!context) {
@@ -248,7 +249,7 @@ export class UsbForwardingService {
       if (!selected) {
         this.phase = 'no-device';
         if (selectedKey !== undefined) {
-          ToastQueue.show({ message: '所选 USB 设备已拔出或被占用，请重新选择', duration: 2500 });
+          ToastQueue.show({ message: Str.get($r('app.string.stream_usbfwd_device_gone')), duration: 2500 });
         }
         return;
       }
@@ -266,7 +267,8 @@ export class UsbForwardingService {
       // 启动 native USB/IP 服务
       const started = usbIp.startServer();
       if (started.code !== 0) {
-        this.failForwarding(gen, `USB/IP 服务启动失败: ${started.error ?? '未知错误'}`, true);
+        const detail = started.error ?? Str.get($r('app.string.stream_unknown_error'));
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_service_failed'), detail), true);
         return;
       }
 
@@ -278,7 +280,7 @@ export class UsbForwardingService {
           return;
         }
         if (!granted) {
-          this.failForwarding(gen, 'USB 设备权限被拒绝', true);
+          this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_denied')), true);
           return;
         }
       }
@@ -287,14 +289,15 @@ export class UsbForwardingService {
       try {
         this.heldPipe = usbManager.connectDevice(target);
       } catch (err) {
-        this.failForwarding(gen, `连接 USB 设备失败: ${err}`, true);
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_connect_failed'), err), true);
         return;
       }
 
       // 注册到 native 服务（读描述符、生成 busid）
       const added = usbIp.addDevice(target.busNum, target.devAddress, deviceName);
       if (added.code !== 0) {
-        this.failForwarding(gen, `注册设备到 USB/IP 服务失败: ${added.error ?? '未知错误'}`, true);
+        const detail = added.error ?? Str.get($r('app.string.stream_unknown_error'));
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_register_failed'), detail), true);
         return;
       }
       this.activeBusId = added.busId ?? '';
@@ -309,8 +312,8 @@ export class UsbForwardingService {
         return;
       }
       if (!capability.available) {
-        const reason = capability.reason || '主机未启用 USB 转发或驱动未安装';
-        this.failForwarding(gen, `主机 USB 转发不可用: ${reason}`, true);
+        const reason = capability.reason || Str.get($r('app.string.stream_usbfwd_host_off'));
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_host_unavailable'), reason), true);
         return;
       }
 
@@ -322,7 +325,7 @@ export class UsbForwardingService {
         return;
       }
       if (!clientCertPem || !clientKeyPem || !computer.serverCert) {
-        this.failForwarding(gen, '配对证书缺失，请先与主机完成配对', true);
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_cert')), true);
         return;
       }
       const serverCertPem = UsbForwardingService.base64DerToPem(computer.serverCert);
@@ -340,14 +343,15 @@ export class UsbForwardingService {
         this.onTunnelState(gen, state, message);
       });
       if (tunnelResult.code !== 0) {
-        this.failForwarding(gen, `反向隧道启动失败: ${tunnelResult.error ?? '未知错误'}`, true);
+        const detail = tunnelResult.error ?? Str.get($r('app.string.stream_unknown_error'));
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_tunnel_failed'), detail), true);
         return;
       }
       Logger.info('UsbForwardingService', `${TAG} 隧道建立中: ${host}:${capability.port} busid=${this.activeBusId}`);
     } catch (err) {
       // 含 capability 查询抛出的网络/解析错误
       const message = err instanceof Error ? err.message : String(err);
-      this.failForwarding(gen, `USB 转发失败: ${message}`, this.activeDeviceKey !== '');
+      this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_failed'), message), this.activeDeviceKey !== '');
     }
   }
 
@@ -387,11 +391,11 @@ export class UsbForwardingService {
   /** 手动选择只在当前串流生效。自动转发手柄仍由设置开关控制。 */
   async startForwardingFromMenu(key: string): Promise<void> {
     if (!this.lastComputer || !this.lastNvHttp || !this.lastHost || !this.lastContext) {
-      ToastQueue.show({ message: '串流会话信息不足，无法转发', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_usbfwd_no_session')), duration: 2500 });
       return;
     }
     if (this.activeDeviceKey !== '') {
-      ToastQueue.show({ message: '请先停止当前设备的直通', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_usbfwd_stop_first')), duration: 2500 });
       return;
     }
     await this.beginStreamForwarding(this.lastComputer, this.lastHost, this.lastNvHttp, this.lastContext, key);
@@ -407,9 +411,9 @@ export class UsbForwardingService {
       this.lastMessage = '';
       this.phase = 'ready';
       Logger.info('UsbForwardingService', `${TAG} USB 直通已建立，主机端设备已挂载`);
-      ToastQueue.show({ message: `${this.deviceName} 已直通主机`, duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_usbfwd_ready'), this.deviceName), duration: 2500 });
     } else if (state === 'error') {
-      this.failForwarding(gen, message || 'USB 隧道中断', true);
+      this.failForwarding(gen, message || Str.get($r('app.string.stream_usbfwd_tunnel_lost')), true);
     } else if (state === 'closed') {
       // 隧道在导入结果出来之前就断开：主机没有完成挂载（导入失败或提前断开），
       // 给出可见失败而不是静默回收。正常结束只会发生在 ready 之后。

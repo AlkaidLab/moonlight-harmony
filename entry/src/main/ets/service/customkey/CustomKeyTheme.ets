@@ -21,7 +21,7 @@
 /** 配色主题定义 */
 export interface ColorTheme {
   /** 主题名称 */
-  name: string;
+  name: Resource;
   /** 预览色环颜色（用于主题选择 UI） */
   preview: string;
   /** 按键背景色 */
@@ -36,18 +36,18 @@ export interface ColorTheme {
 
 /** 预设配色主题 */
 export const COLOR_THEMES: ColorTheme[] = [
-  { name: '冰蓝', preview: '#A8D8EA', bgColor: '#301A3050', textColor: '#E0A8D8EA', pressedColor: '#80A8D8EA', normalColor: '#60A8D8EA' },
-  { name: '暗夜', preview: '#808080', bgColor: '#301A1A2E', textColor: '#C0FFFFFF', pressedColor: '#60808090', normalColor: '#40FFFFFF' },
-  { name: '翠绿', preview: '#50C080', bgColor: '#30204030', textColor: '#E050C080', pressedColor: '#8050C080', normalColor: '#6050C080' },
-  { name: '烈焰', preview: '#FF6B6B', bgColor: '#30401A1A', textColor: '#E0FF6B6B', pressedColor: '#80FF6B6B', normalColor: '#60FF6B6B' },
-  { name: '金辉', preview: '#FFD700', bgColor: '#30403010', textColor: '#E0FFD700', pressedColor: '#80FFD700', normalColor: '#60FFD700' },
-  { name: '紫韵', preview: '#B070E0', bgColor: '#302A1A40', textColor: '#E0B070E0', pressedColor: '#80B070E0', normalColor: '#60B070E0' },
-  { name: '暖橙', preview: '#FF8C00', bgColor: '#30402A10', textColor: '#E0FF8C00', pressedColor: '#80FF8C00', normalColor: '#60FF8C00' },
-  { name: '樱粉', preview: '#FFB7C5', bgColor: '#30401A28', textColor: '#E0FFB7C5', pressedColor: '#80FFB7C5', normalColor: '#60FFB7C5' },
-  { name: '青碧', preview: '#00CED1', bgColor: '#30103030', textColor: '#E000CED1', pressedColor: '#8000CED1', normalColor: '#6000CED1' },
-  { name: '赤金', preview: '#CD7F32', bgColor: '#30302010', textColor: '#E0CD7F32', pressedColor: '#80CD7F32', normalColor: '#60CD7F32' },
-  { name: '纯白', preview: '#FFFFFF', bgColor: '#25FFFFFF', textColor: '#E0FFFFFF', pressedColor: '#60FFFFFF', normalColor: '#40FFFFFF' },
-  { name: '隐形', preview: '#404040', bgColor: '#10FFFFFF', textColor: '#40FFFFFF', pressedColor: '#30FFFFFF', normalColor: '#20FFFFFF' },
+  { name: $r('app.string.keys_theme_ice'), preview: '#A8D8EA', bgColor: '#301A3050', textColor: '#E0A8D8EA', pressedColor: '#80A8D8EA', normalColor: '#60A8D8EA' },
+  { name: $r('app.string.keys_theme_night'), preview: '#808080', bgColor: '#301A1A2E', textColor: '#C0FFFFFF', pressedColor: '#60808090', normalColor: '#40FFFFFF' },
+  { name: $r('app.string.keys_theme_emerald'), preview: '#50C080', bgColor: '#30204030', textColor: '#E050C080', pressedColor: '#8050C080', normalColor: '#6050C080' },
+  { name: $r('app.string.keys_theme_flame'), preview: '#FF6B6B', bgColor: '#30401A1A', textColor: '#E0FF6B6B', pressedColor: '#80FF6B6B', normalColor: '#60FF6B6B' },
+  { name: $r('app.string.keys_theme_gold'), preview: '#FFD700', bgColor: '#30403010', textColor: '#E0FFD700', pressedColor: '#80FFD700', normalColor: '#60FFD700' },
+  { name: $r('app.string.keys_theme_violet'), preview: '#B070E0', bgColor: '#302A1A40', textColor: '#E0B070E0', pressedColor: '#80B070E0', normalColor: '#60B070E0' },
+  { name: $r('app.string.keys_theme_orange'), preview: '#FF8C00', bgColor: '#30402A10', textColor: '#E0FF8C00', pressedColor: '#80FF8C00', normalColor: '#60FF8C00' },
+  { name: $r('app.string.keys_theme_sakura'), preview: '#FFB7C5', bgColor: '#30401A28', textColor: '#E0FFB7C5', pressedColor: '#80FFB7C5', normalColor: '#60FFB7C5' },
+  { name: $r('app.string.keys_theme_cyan'), preview: '#00CED1', bgColor: '#30103030', textColor: '#E000CED1', pressedColor: '#8000CED1', normalColor: '#6000CED1' },
+  { name: $r('app.string.keys_theme_bronze'), preview: '#CD7F32', bgColor: '#30302010', textColor: '#E0CD7F32', pressedColor: '#80CD7F32', normalColor: '#60CD7F32' },
+  { name: $r('app.string.keys_theme_white'), preview: '#FFFFFF', bgColor: '#25FFFFFF', textColor: '#E0FFFFFF', pressedColor: '#60FFFFFF', normalColor: '#40FFFFFF' },
+  { name: $r('app.string.keys_theme_invisible'), preview: '#404040', bgColor: '#10FFFFFF', textColor: '#40FFFFFF', pressedColor: '#30FFFFFF', normalColor: '#20FFFFFF' },
 ];
 
 // =============================================================================
@@ -101,7 +101,7 @@ export function generateThemeFromAccent(r: number, g: number, b: number): ColorT
   }
 
   return {
-    name: '智能',
+    name: $r('app.string.keys_theme_smart'),
     preview: toHexARGB(255, r, g, b),
     bgColor: toHexARGB(0x30, r, g, b),
     textColor: toHexARGB(0xE0, textR, textG, textB),

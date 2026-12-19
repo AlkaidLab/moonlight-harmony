@@ -41,6 +41,17 @@ import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundIma
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
 import { SettingsKeys, UiSettings } from '../service/SettingsService';
+import {
+  AudioConfigIds,
+  AudioVibrationSceneIds,
+  FpsValues,
+  GridPositionIds,
+  PerfOverlayOrientationIds,
+  ScreenCombinationModeIds,
+  VibrationModeIds,
+  VideoFormatIds,
+  normalizeSettingValue
+} from '../model/SettingValueIds';
 import { AppearanceSettingsWriter, OverlayAppearanceValues } from '../service/OverlayAppearanceSettings';
 import { loadChangelog, ChangelogEntry, ChangeItem, getChangeTypeConfig } from '../common/Changelog';
 import { InlineSegmentPicker } from '../components/InlineSegmentPicker';
@@ -57,6 +68,7 @@ import { METERED_BANDWIDTH_PROBE_MAX_BYTES } from '../service/network/BandwidthP
 import { GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX } from '../service/input/GyroAssistService';
 import { Logger } from '../common/Logger';
 import { StringUtil } from '../utils/StringUtil';
+import { Str } from '../common/Str';
 
 /**
  * 选择器选项接口
@@ -187,11 +199,11 @@ struct SettingsPageV2 {
   @State enableHdrHighBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
-  @State videoFormat: string = '自动';
+  @State videoFormat: string = VideoFormatIds.AUTO;
   @State videoFecPercentage: number = VIDEO_FEC_HOST;
   @State fixedVideoFecPercentage: number = 20;
   @State stretchVideo: boolean = false;
-  @State screenPosition: string = '居中';
+  @State screenPosition: string = GridPositionIds.CENTER;
   @State screenOffsetX: number = 0;
   @State screenOffsetY: number = 0;
   @State fullRange: boolean = false;
@@ -199,7 +211,7 @@ struct SettingsPageV2 {
   @State rotableScreen: boolean = false;
   
   // 音频设置
-  @State audioConfig: string = '立体声';
+  @State audioConfig: string = AudioConfigIds.STEREO;
   @State enableLocalAudio: boolean = false;
   @State enableSpatializer: boolean = false;
   @State controlOnly: boolean = false;
@@ -213,11 +225,11 @@ struct SettingsPageV2 {
   
   // 输入 - 手柄设置
   @State enableVibration: boolean = true;
-  @State vibrationMode: string = '自动';  // 自动/仅手柄/仅设备/协同
+  @State vibrationMode: string = VibrationModeIds.AUTO;  // 取值见 VibrationModeIds
   @State gameVibrationStrength: number = GAME_VIBRATION_STRENGTH_DEFAULT;
   @State enableAudioVibration: boolean = false;
   @State audioVibrationStrength: number = 60;
-  @State audioVibrationSceneMode: string = '游戏/电影';
+  @State audioVibrationSceneMode: string = AudioVibrationSceneIds.GAME_MOVIE;
   @State multiController: boolean = true;
   @State flipFaceButtons: boolean = false;
   @State deadzone: number = 7;
@@ -261,7 +273,7 @@ struct SettingsPageV2 {
   
   // 主机设置
   @State enableSops: boolean = true;
-  @State screenCombinationMode: string = '主机默认';
+  @State screenCombinationMode: string = ScreenCombinationModeIds.HOST_DEFAULT;
   @State lockScreenAfterDisconnect: boolean = false;
   
   // 高级设置
@@ -281,8 +293,8 @@ struct SettingsPageV2 {
   @State sdrToHdrContrast: number = 100;       // SDR→HDR 对比度 (50-200)
   @State performanceMode: boolean = false;  // 性能模式，默认禁用
   @State enablePerfOverlay: boolean = false;
-  @State perfOverlayOrientation: string = '垂直';
-  @State perfOverlayPosition: string = '右上角';
+  @State perfOverlayOrientation: string = PerfOverlayOrientationIds.VERTICAL;
+  @State perfOverlayPosition: string = GridPositionIds.TOP_RIGHT;
   @State perfOverlayLocked: boolean = false;
   @State perfOverlayVerticalPadding: number = 12;
   @State perfOverlayFontSize: number = 12;
@@ -331,19 +343,19 @@ struct SettingsPageV2 {
   
   // 侧边栏分组元数据
   private sidebarGroups: SidebarGroupMeta[] = [
-    { id: 'video', icon: $r('sys.symbol.video_fill'), title: '视频' },
-    { id: 'audio', icon: $r('sys.symbol.speaker_wave_2_fill'), title: '音频' },
-    { id: 'vibration', icon: $r('sys.symbol.waveform'), title: '振动' },
-    { id: 'gamepad', icon: $r('sys.symbol.gamecontroller_fill'), title: '手柄' },
-    { id: 'usb_driver', icon: $r('sys.symbol.charg_cable'), title: 'USB 驱动' },
-    { id: 'osc', icon: $r('sys.symbol.gamecontroller'), title: '屏幕控制器' },
-    { id: 'mouse', icon: $r('sys.symbol.mouse'), title: '鼠标触控' },
-    { id: 'host', icon: $r('sys.symbol.computer_host_fill'), title: '主机' },
-    { id: 'post_process', icon: $r('sys.symbol.wand_and_stars'), title: '后处理' },
-    { id: 'performance', icon: $r('sys.symbol.slider_horizontal_2'), title: '性能与调试' },
-    { id: 'ui', icon: $r('sys.symbol.display'), title: '界面' },
-    { id: 'backup', icon: $r('sys.symbol.share'), title: '备份' },
-    { id: 'about', icon: $r('sys.symbol.info_circle_fill'), title: '关于' },
+    { id: 'video', icon: $r('sys.symbol.video_fill'), title: Str.get($r('app.string.settings_video')) },
+    { id: 'audio', icon: $r('sys.symbol.speaker_wave_2_fill'), title: Str.get($r('app.string.settings_audio')) },
+    { id: 'vibration', icon: $r('sys.symbol.waveform'), title: Str.get($r('app.string.settings_vibration')) },
+    { id: 'gamepad', icon: $r('sys.symbol.gamecontroller_fill'), title: Str.get($r('app.string.settings_gamepad')) },
+    { id: 'usb_driver', icon: $r('sys.symbol.charg_cable'), title: Str.get($r('app.string.settings_usb_driver')) },
+    { id: 'osc', icon: $r('sys.symbol.gamecontroller'), title: Str.get($r('app.string.settings_osc')) },
+    { id: 'mouse', icon: $r('sys.symbol.mouse'), title: Str.get($r('app.string.settings_mouse_touch')) },
+    { id: 'host', icon: $r('sys.symbol.computer_host_fill'), title: Str.get($r('app.string.settings_host')) },
+    { id: 'post_process', icon: $r('sys.symbol.wand_and_stars'), title: Str.get($r('app.string.settings_post_process')) },
+    { id: 'performance', icon: $r('sys.symbol.slider_horizontal_2'), title: Str.get($r('app.string.settings_performance_debug')) },
+    { id: 'ui', icon: $r('sys.symbol.display'), title: Str.get($r('app.string.settings_ui')) },
+    { id: 'backup', icon: $r('sys.symbol.share'), title: Str.get($r('app.string.settings_backup')) },
+    { id: 'about', icon: $r('sys.symbol.info_circle_fill'), title: Str.get($r('app.string.settings_about')) },
   ];
   
   // 解码器能力
@@ -420,7 +432,7 @@ struct SettingsPageV2 {
       const bundleInfo = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
       this.appVersion = bundleInfo.versionName;
     } catch (e) {
-      this.appVersion = '未知';
+      this.appVersion = Str.get($r('app.string.settings_unknown'));
     }
   }
   
@@ -483,19 +495,19 @@ struct SettingsPageV2 {
   }
 
   private formatResolution(value: string): string {
-    return value === 'native' ? '本机 (' + this.nativeWidth.toString() + '×' + this.nativeHeight.toString() + ')' : value;
+    return value === 'native' ? Str.get($r('app.string.settings_resolution_native_value'), this.nativeWidth, this.nativeHeight) : value;
   }
 
   private formatFps(value: string): string {
-    return value.startsWith('自定义:') ? value.split(':')[1] + ' FPS (自定义)' : value;
+    return FpsValues.isCustom(value) ? Str.get($r('app.string.settings_fps_custom_value'), FpsValues.parseCustom(value)) : value;
   }
 
   private remoteBitrateDescription(): string {
     if (this.remoteBitrate < 0) {
-      return this.bitrate === 0 ? '跟随全局 · 自动（按远程画面推荐）' :
-        '跟随全局 · ' + this.bitrate.toString() + ' Mbps';
+      return this.bitrate === 0 ? Str.get($r('app.string.settings_remote_bitrate_follow_auto')) :
+        Str.get($r('app.string.settings_remote_bitrate_follow'), this.bitrate);
     }
-    return this.remoteBitrate === 0 ? '自动推荐' : this.remoteBitrate.toString() + ' Mbps';
+    return this.remoteBitrate === 0 ? Str.get($r('app.string.settings_auto_recommended')) : this.remoteBitrate.toString() + ' Mbps';
   }
 
   /**
@@ -534,9 +546,9 @@ struct SettingsPageV2 {
     
     // 解析帧率
     let fps = 60;
-    if (this.fps.startsWith('自定义:')) {
+    if (FpsValues.isCustom(this.fps)) {
       // 自定义帧率
-      fps = parseInt(this.fps.split(':')[1]) || 60;
+      fps = FpsValues.parseCustom(this.fps) || 60;
     } else {
       switch (this.fps) {
         case '30 FPS': fps = 30; break;
@@ -559,12 +571,12 @@ struct SettingsPageV2 {
       // 加载自定义分辨率列表
       const customResStr = await PreferencesUtil.get<string>(SettingsKeys.CUSTOM_RESOLUTIONS, '');
       this.customResolutions = customResStr ? customResStr.split(',').filter(s => s.length > 0) : [];
-      this.fps = await PreferencesUtil.get<string>(SettingsKeys.FPS, '60 FPS');
+      this.fps = await this.getEnumSetting(SettingsKeys.FPS, '60 FPS');
       this.customFps = await PreferencesUtil.get<number>(SettingsKeys.CUSTOM_FPS, 0);
       this.bitrate = await PreferencesUtil.get<number>(SettingsKeys.BITRATE, 0);
       this.remoteStreamEnabled = await this.loadBoolean(SettingsKeys.REMOTE_STREAM_ENABLED, false);
       this.remoteResolution = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_RESOLUTION, '');
-      this.remoteFps = await PreferencesUtil.get<string>(SettingsKeys.REMOTE_FPS, '');
+      this.remoteFps = await this.getEnumSetting(SettingsKeys.REMOTE_FPS, '');
       this.remoteBitrate = await PreferencesUtil.get<number>(SettingsKeys.REMOTE_BITRATE, -1);
       this.easyTierDirectEnabled = await this.loadBoolean(SettingsKeys.EASYTIER_DIRECT_ENABLED, true);
       this.bandwidthProbeEnabled = await this.loadBoolean(SettingsKeys.BANDWIDTH_PROBE_ENABLED, false);
@@ -582,9 +594,9 @@ struct SettingsPageV2 {
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
-      this.videoFormat = await PreferencesUtil.get<string>(SettingsKeys.VIDEO_FORMAT, '自动');
+      this.videoFormat = await this.getEnumSetting(SettingsKeys.VIDEO_FORMAT, VideoFormatIds.AUTO);
       this.stretchVideo = await this.loadBoolean(SettingsKeys.STRETCH_VIDEO, false);
-      this.screenPosition = await PreferencesUtil.get<string>(SettingsKeys.SCREEN_POSITION, '居中');
+      this.screenPosition = await this.getEnumSetting(SettingsKeys.SCREEN_POSITION, GridPositionIds.CENTER);
       this.screenOffsetX = await PreferencesUtil.get<number>(SettingsKeys.SCREEN_OFFSET_X, 0);
       this.screenOffsetY = await PreferencesUtil.get<number>(SettingsKeys.SCREEN_OFFSET_Y, 0);
       this.fullRange = await this.loadBoolean(SettingsKeys.FULL_RANGE, false);
@@ -592,7 +604,7 @@ struct SettingsPageV2 {
       this.rotableScreen = await this.loadBoolean(SettingsKeys.ROTABLE_SCREEN, false);
       
       // 音频设置
-      this.audioConfig = await PreferencesUtil.get<string>(SettingsKeys.AUDIO_CONFIG, '立体声');
+      this.audioConfig = await this.getEnumSetting(SettingsKeys.AUDIO_CONFIG, AudioConfigIds.STEREO);
       this.enableLocalAudio = await this.loadBoolean(SettingsKeys.ENABLE_LOCAL_AUDIO, false);
       this.enableSpatializer = await this.loadBoolean(SettingsKeys.ENABLE_SPATIALIZER, false);
       this.controlOnly = await this.loadBoolean(SettingsKeys.CONTROL_ONLY, false);
@@ -606,11 +618,11 @@ struct SettingsPageV2 {
       
       // 输入 - 手柄设置
       this.enableVibration = await this.loadBoolean(SettingsKeys.ENABLE_VIBRATION, true);
-      this.vibrationMode = await PreferencesUtil.get<string>(SettingsKeys.VIBRATION_MODE, '自动');
+      this.vibrationMode = await this.getEnumSetting(SettingsKeys.VIBRATION_MODE, VibrationModeIds.AUTO);
       this.gameVibrationStrength = await this.loadGameVibrationStrength();
       this.enableAudioVibration = await this.loadBoolean(SettingsKeys.ENABLE_AUDIO_VIBRATION, false);
       this.audioVibrationStrength = await PreferencesUtil.get<number>(SettingsKeys.AUDIO_VIBRATION_STRENGTH, 60);
-      this.audioVibrationSceneMode = await PreferencesUtil.get<string>(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, '游戏/电影');
+      this.audioVibrationSceneMode = await this.getEnumSetting(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, AudioVibrationSceneIds.GAME_MOVIE);
       this.multiController = await this.loadBoolean(SettingsKeys.MULTI_CONTROLLER, true);
       this.flipFaceButtons = await this.loadBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
       this.deadzone = await PreferencesUtil.get<number>(SettingsKeys.DEADZONE, 7);
@@ -659,7 +671,7 @@ struct SettingsPageV2 {
       
       // 主机设置
       this.enableSops = await this.loadBoolean(SettingsKeys.ENABLE_SOPS, true);
-      this.screenCombinationMode = await PreferencesUtil.get<string>(SettingsKeys.SCREEN_COMBINATION_MODE, '主机默认');
+      this.screenCombinationMode = await this.getEnumSetting(SettingsKeys.SCREEN_COMBINATION_MODE, ScreenCombinationModeIds.HOST_DEFAULT);
       this.lockScreenAfterDisconnect = await this.loadBoolean(SettingsKeys.LOCK_SCREEN_AFTER_DISCONNECT, false);
       
       // 高级设置
@@ -681,19 +693,19 @@ struct SettingsPageV2 {
       this.sdrToHdrContrast = await PreferencesUtil.get<number>(SettingsKeys.SDR_TO_HDR_CONTRAST, 100);
       this.performanceMode = await this.loadBoolean(SettingsKeys.PERFORMANCE_MODE, false);  // 性能模式默认禁用
       this.enablePerfOverlay = await this.loadBoolean(SettingsKeys.ENABLE_PERF_OVERLAY, false);
-      this.perfOverlayOrientation = await PreferencesUtil.get<string>(SettingsKeys.PERF_OVERLAY_ORIENTATION, '垂直');
-      this.perfOverlayPosition = await PreferencesUtil.get<string>(SettingsKeys.PERF_OVERLAY_POSITION, '右上角');
+      this.perfOverlayOrientation = await this.getEnumSetting(SettingsKeys.PERF_OVERLAY_ORIENTATION, PerfOverlayOrientationIds.VERTICAL);
+      this.perfOverlayPosition = await this.getEnumSetting(SettingsKeys.PERF_OVERLAY_POSITION, GridPositionIds.TOP_RIGHT);
       this.perfOverlayLocked = await this.loadBoolean(SettingsKeys.PERF_OVERLAY_LOCKED, false);
       await this.appearanceSettingsWriter.load();
       if (!this.settingsPageVisible) return;
       this.appearanceWriterOwner = this.appearanceSettingsWriter.attach(
         (saved: number): void => {
           this.perfOverlayVerticalPadding = saved;
-          if (this.settingsPageVisible) this.showToast('覆盖层设置保存失败，请重新调整');
+          if (this.settingsPageVisible) this.showToast(Str.get($r('app.string.settings_overlay_save_failed')));
         },
         (saved: number): void => {
           this.perfOverlayFontSize = saved;
-          if (this.settingsPageVisible) this.showToast('覆盖层设置保存失败，请重新调整');
+          if (this.settingsPageVisible) this.showToast(Str.get($r('app.string.settings_overlay_save_failed')));
         }, (): void => { SettingsBackupService.scheduleAutoSave(); });
       const appearance: OverlayAppearanceValues = this.appearanceSettingsWriter.snapshot();
       this.perfOverlayVerticalPadding = appearance.padding;
@@ -725,7 +737,7 @@ struct SettingsPageV2 {
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to load settings:', error);
       if (!this.appearanceSettingsReady && this.settingsPageVisible) {
-        this.showToast('覆盖层设置加载失败，请重新打开设置页');
+        this.showToast(Str.get($r('app.string.settings_overlay_load_failed')));
       }
     } finally {
       this.isLoading = false;
@@ -740,13 +752,13 @@ struct SettingsPageV2 {
    */
   private getHomeButtonActionDescription(): string {
     switch (this.gcButtonHomeMapping) {
-      case 'guide': return '发送 Guide 键';
-      case 'select': return '发送 Select 键';
-      case 'toggle_mouse': return '切换鼠标模式';
-      case 'toggle_perf': return '切换性能图层';
-      case 'show_menu': return '显示游戏菜单';
-      case 'none': return '无动作';
-      default: return '发送 Guide 键';
+      case 'guide': return Str.get($r('app.string.settings_home_send_guide'));
+      case 'select': return Str.get($r('app.string.settings_home_send_select'));
+      case 'toggle_mouse': return Str.get($r('app.string.settings_home_toggle_mouse'));
+      case 'toggle_perf': return Str.get($r('app.string.settings_home_toggle_perf'));
+      case 'show_menu': return Str.get($r('app.string.settings_home_show_menu'));
+      case 'none': return Str.get($r('app.string.settings_home_none'));
+      default: return Str.get($r('app.string.settings_home_send_guide'));
     }
   }
 
@@ -788,13 +800,24 @@ struct SettingsPageV2 {
     return normalizedValue;
   }
 
+  /**
+   * 读取枚举类设置
+   *
+   * 这类设置的存储值是 SettingValueIds 里的 ASCII ID，但老版本存的是中文显示
+   * 文字。SettingsMigration 会在启动时改写，这里再归一化一次以防迁移尚未落盘。
+   */
+  private async getEnumSetting(key: string, defaultValue: string): Promise<string> {
+    const stored = await PreferencesUtil.get<string>(key, defaultValue);
+    return normalizeSettingValue(key, stored);
+  }
+
   private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
     try {
       await PreferencesUtil.put(key, value);
       SettingsBackupService.scheduleAutoSave();
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
-      this.showToast('保存设置失败');
+      this.showToast(Str.get($r('app.string.settings_save_failed')));
     }
   }
 
@@ -825,11 +848,11 @@ struct SettingsPageV2 {
   /** USB 网段设置项副标题：未自定义时说明当前使用的是哪个内置网段 */
   private getUsbSubnetsSubtitle(): string {
     if (this.usbSubnetsReadFailed) {
-      return '读取失败，点按重试';
+      return Str.get($r('app.string.settings_usb_subnets_tap_retry'));
     }
     const extra = parseUsbSubnetList(this.usbSubnetsText).valid;
     if (extra.length === 0) {
-      return `默认 ${UsbTetherMonitor.getDefaultSubnets().join(', ')}`;
+      return Str.get($r('app.string.settings_usb_subnets_default'), UsbTetherMonitor.getDefaultSubnets().join(', '));
     }
     return extra.join(', ');
   }
@@ -837,15 +860,15 @@ struct SettingsPageV2 {
   private async showUsbSubnetsInput(): Promise<void> {
     // 页面刚打开还没读完、或上次读取失败：输入框里的值不是已存的网段，保存会把它覆盖掉。先读一次，读不到就不打开输入框
     if (!this.usbSubnetsTextIsStored() && !(await this.loadUsbSubnetsText())) {
-      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      this.showToast(Str.get($r('app.string.settings_usb_subnets_read_failed')));
       return;
     }
     // 等待读取期间用户已经离开，或者打开了别的底部输入框：不把它换成这一个，否则正在编辑的内容会丢
     if (!this.settingsPageVisible || this.showTextInputDialog) {
       return;
     }
-    this.textInputTitle = 'USB 共享网络网段';
-    this.textInputPlaceholder = '如 192.168.11.0/24，多个用逗号分隔；留空恢复默认';
+    this.textInputTitle = Str.get($r('app.string.settings_usb_subnets_title'));
+    this.textInputPlaceholder = Str.get($r('app.string.settings_usb_subnets_placeholder'));
     this.textInputValue = this.usbSubnetsText;
     this.textInputCallback = (value: string) => {
       this.applyUsbSubnets(value);
@@ -857,7 +880,7 @@ struct SettingsPageV2 {
   private async applyUsbSubnets(value: string): Promise<void> {
     if (!this.usbSubnetsTextIsStored()) {
       // 输入框打开之后设置被重新加载且读取失败：显示的值不可信，不拿它覆盖已存的网段
-      this.showToast('读取 USB 共享网络网段失败，请稍后重试');
+      this.showToast(Str.get($r('app.string.settings_usb_subnets_read_failed')));
       return;
     }
     const parsed = parseUsbSubnetList(value);
@@ -868,11 +891,11 @@ struct SettingsPageV2 {
       SettingsBackupService.scheduleAutoSave();
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save USB subnets:', error);
-      this.showToast('保存 USB 共享网络网段失败');
+      this.showToast(Str.get($r('app.string.settings_usb_subnets_save_failed')));
       return;
     }
     if (parsed.invalid.length > 0) {
-      this.showToast(`已忽略无法识别的网段：${parsed.invalid.join('、')}`);
+      this.showToast(Str.get($r('app.string.settings_usb_subnets_ignored'), parsed.invalid.join(', ')));
     }
   }
   
@@ -964,7 +987,7 @@ struct SettingsPageV2 {
       
       // 按钮行
       Row({ space: AppSpacing.Medium }) {
-        Button('清除')
+        Button(Str.get($r('app.string.settings_clear')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.Error)
           .backgroundColor(Color.Transparent)
@@ -978,7 +1001,7 @@ struct SettingsPageV2 {
             this.showTextInputDialog = false;
           })
         
-        Button('取消')
+        Button(Str.get($r('app.string.settings_cancel')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .backgroundColor(Color.Transparent)
@@ -988,7 +1011,7 @@ struct SettingsPageV2 {
             this.showTextInputDialog = false;
           })
         
-        Button('确定')
+        Button(Str.get($r('app.string.settings_ok')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextOnPrimary)
           .backgroundColor(AppColors.Primary)
@@ -1022,8 +1045,8 @@ struct SettingsPageV2 {
     const ratio = w / h;
     if (Math.abs(ratio - 16 / 9) < 0.02) return '16:9';
     if (Math.abs(ratio - 16 / 10) < 0.02) return '16:10';
-    if (Math.abs(ratio - 21 / 9) < 0.05) return '21:9 超宽';
-    if (Math.abs(ratio - 32 / 9) < 0.05) return '32:9 超超宽';
+    if (Math.abs(ratio - 21 / 9) < 0.05) return Str.get($r('app.string.settings_ratio_21_9'));
+    if (Math.abs(ratio - 32 / 9) < 0.05) return Str.get($r('app.string.settings_ratio_32_9'));
     if (Math.abs(ratio - 4 / 3) < 0.02) return '4:3';
     if (Math.abs(ratio - 3 / 2) < 0.02) return '3:2';
     if (Math.abs(ratio - 5 / 4) < 0.02) return '5:4';
@@ -1039,7 +1062,7 @@ struct SettingsPageV2 {
     Column({ space: AppSpacing.Medium }) {
       // 宽度 × 高度 输入行
       Row({ space: AppSpacing.Small }) {
-        TextInput({ text: this.customResWidth, placeholder: '宽度' })
+        TextInput({ text: this.customResWidth, placeholder: Str.get($r('app.string.settings_width')) })
           .type(InputType.Number)
           .width(0)
           .layoutWeight(1)
@@ -1063,7 +1086,7 @@ struct SettingsPageV2 {
           .fontColor(AppColors.TextSecondary)
           .fontWeight(FontWeight.Bold)
 
-        TextInput({ text: this.customResHeight, placeholder: '高度' })
+        TextInput({ text: this.customResHeight, placeholder: Str.get($r('app.string.settings_height')) })
           .type(InputType.Number)
           .width(0)
           .layoutWeight(1)
@@ -1087,7 +1110,7 @@ struct SettingsPageV2 {
 
       // 宽高比提示 + 验证提示
       if (this.customResAspectRatio.length > 0) {
-        Text(`宽高比: ${this.customResAspectRatio}`)
+        Text(Str.get($r('app.string.settings_aspect_ratio'), this.customResAspectRatio))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.Primary)
           .width('100%')
@@ -1095,7 +1118,7 @@ struct SettingsPageV2 {
       }
 
       // 常用分辨率快捷按钮
-      Text('快速选择')
+      Text(Str.get($r('app.string.settings_quick_select')))
         .fontSize(AppSizes.FontCaption)
         .fontColor(AppColors.TextSecondary)
         .width('100%')
@@ -1103,8 +1126,8 @@ struct SettingsPageV2 {
 
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
         ForEach([
-          new ResolutionPreset('2K 超宽', '2560', '1080'),
-          new ResolutionPreset('QHD 超宽', '3440', '1440'),
+          new ResolutionPreset(Str.get($r('app.string.settings_uw_2k')), '2560', '1080'),
+          new ResolutionPreset(Str.get($r('app.string.settings_uw_qhd')), '3440', '1440'),
           new ResolutionPreset('1920×1200', '1920', '1200'),
           new ResolutionPreset('2560×1600', '2560', '1600'),
           new ResolutionPreset('1280×1024', '1280', '1024'),
@@ -1135,7 +1158,7 @@ struct SettingsPageV2 {
 
       // 按钮行
       Row({ space: AppSpacing.Medium }) {
-        Button('取消')
+        Button(Str.get($r('app.string.settings_cancel')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .backgroundColor(Color.Transparent)
@@ -1145,7 +1168,7 @@ struct SettingsPageV2 {
             this.showTextInputDialog = false;
           })
         
-        Button('添加')
+        Button(Str.get($r('app.string.settings_add')))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextOnPrimary)
           .backgroundColor(AppColors.Primary)
@@ -1158,7 +1181,7 @@ struct SettingsPageV2 {
             if (w.length > 0 && h.length > 0) {
               this.addCustomResolution(`${w}x${h}`);
             } else {
-              this.showToast('请输入宽度和高度');
+              this.showToast(Str.get($r('app.string.settings_custom_res_enter_both')));
             }
             this.showTextInputDialog = false;
           })
@@ -1202,30 +1225,30 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'video',
             icon: $r('sys.symbol.video_fill'),
-            title: '视频',
+            title: Str.get($r('app.string.settings_video')),
             items: [
               {
-                title: '分辨率',
+                title: Str.get($r('app.string.settings_resolution')),
                 subtitle: this.resolution === 'native'
-                  ? `本机 (${this.nativeWidth}×${this.nativeHeight})`
+                  ? Str.get($r('app.string.settings_resolution_native_value'), this.nativeWidth, this.nativeHeight)
                   : this.resolution,
                 type: 'select',
                 action: () => this.showResolutionPicker()
               },
               {
-                title: '帧率',
-                subtitle: this.fps.startsWith('自定义:') 
-                  ? `${this.fps.split(':')[1]} FPS (自定义)` 
+                title: Str.get($r('app.string.settings_fps')),
+                subtitle: FpsValues.isCustom(this.fps)
+                  ? Str.get($r('app.string.settings_fps_custom_value'), FpsValues.parseCustom(this.fps))
                   : this.fps,
                 type: 'select',
                 action: () => this.showFpsPicker()
               },
               {
-                title: '码率上限',
+                title: Str.get($r('app.string.settings_bitrate_max')),
                 subtitle: this.bitrate === 0 
-                  ? `自动 (推荐: ${this.getRecommendedBitrateForCurrentSettings()} Mbps)` 
+                  ? Str.get($r('app.string.settings_bitrate_auto_recommended'), this.getRecommendedBitrateForCurrentSettings()) 
                   : (this.bandwidthProbeEnabled || this.adaptiveBitrate)
-                    ? '自动选码率和动态调节的上限' : '视频传输比特率上限',
+                    ? Str.get($r('app.string.settings_bitrate_max_auto_desc')) : Str.get($r('app.string.settings_bitrate_max_desc')),
                 type: 'slider',
                 value: this.bitrate,
                 min: 1,  // 对数滑块最小值为1（0单独处理为"自动"）
@@ -1236,15 +1259,15 @@ struct SettingsPageV2 {
                 // 常用码率吸附值（会自动在对数转换后应用）
                 snapValues: [5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 150, 200, 300, 400, 500],
                 snapThreshold: 8,  // 比例阈值 8%（对数滑块自动按比例计算吸附范围）
-                formatValue: (v: number) => v === 0 ? '自动' : `${Math.round(v)} Mbps`,
+                formatValue: (v: number) => v === 0 ? Str.get($r('app.string.settings_auto')) : `${Math.round(v)} Mbps`,
                 onSliderChange: (value: number) => {
                   this.bitrate = value;
                   this.saveSetting(SettingsKeys.BITRATE, value);
                 }
               },
               {
-                title: '启用远程串流设置',
-                subtitle: '互联网或 VPN 串流时使用，未修改的项目跟随全局',
+                title: Str.get($r('app.string.settings_remote_enable')),
+                subtitle: Str.get($r('app.string.settings_remote_enable_desc')),
                 type: 'toggle',
                 value: this.remoteStreamEnabled,
                 action: () => {
@@ -1253,25 +1276,25 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '远程分辨率',
+                title: Str.get($r('app.string.settings_remote_resolution')),
                 isRemoteChild: true,
-                subtitle: this.remoteResolution === '' ? '跟随全局 · ' + this.formatResolution(this.resolution) :
+                subtitle: this.remoteResolution === '' ? Str.get($r('app.string.settings_follow_global_value'), this.formatResolution(this.resolution)) :
                   this.formatResolution(this.remoteResolution),
                 type: 'select',
                 visible: this.remoteStreamEnabled,
                 action: () => this.showResolutionPicker(true)
               },
               {
-                title: '远程帧率',
+                title: Str.get($r('app.string.settings_remote_fps')),
                 isRemoteChild: true,
-                subtitle: this.remoteFps === '' ? '跟随全局 · ' + this.formatFps(this.fps) :
+                subtitle: this.remoteFps === '' ? Str.get($r('app.string.settings_follow_global_value'), this.formatFps(this.fps)) :
                   this.formatFps(this.remoteFps),
                 type: 'select',
                 visible: this.remoteStreamEnabled,
                 action: () => this.showFpsPicker(true)
               },
               {
-                title: '远程码率上限',
+                title: Str.get($r('app.string.settings_remote_bitrate_max')),
                 isRemoteChild: true,
                 subtitle: this.remoteBitrateDescription(),
                 type: 'select',
@@ -1279,9 +1302,9 @@ struct SettingsPageV2 {
                 action: () => this.showRemoteBitratePicker()
               },
               {
-                title: '远程码率数值',
+                title: Str.get($r('app.string.settings_remote_bitrate_value')),
                 isRemoteChild: true,
-                subtitle: '作为测速和串流中自动调节的上限',
+                subtitle: Str.get($r('app.string.settings_remote_bitrate_value_desc')),
                 type: 'slider',
                 value: this.remoteBitrate > 0 ? this.remoteBitrate : 20,
                 min: 1,
@@ -1298,8 +1321,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '开流前自动选码率',
-                subtitle: this.bandwidthProbeEnabled ? '连接前预估带宽，自动选择初始码率' : '关闭后直接使用码率上限',
+                title: Str.get($r('app.string.settings_probe')),
+                subtitle: this.bandwidthProbeEnabled ? Str.get($r('app.string.settings_probe_on_desc')) : Str.get($r('app.string.settings_probe_off_desc')),
                 type: 'toggle',
                 value: this.bandwidthProbeEnabled,
                 action: () => {
@@ -1308,9 +1331,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '允许计费网络测速',
-                subtitle: '允许在蜂窝或计费网络传输最多 ' +
-                  (METERED_BANDWIDTH_PROBE_MAX_BYTES / 1024).toString() + ' KiB 探测数据',
+                title: Str.get($r('app.string.settings_probe_metered')),
+                subtitle: Str.get($r('app.string.settings_probe_metered_desc'), METERED_BANDWIDTH_PROBE_MAX_BYTES / 1024),
                 type: 'toggle',
                 value: this.meteredBandwidthProbeEnabled,
                 visible: this.bandwidthProbeEnabled,
@@ -1321,9 +1343,9 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '串流中自动调节码率',
-                subtitle: this.adaptiveBitrate ? '根据网络状况自动调节码率，不超过码率上限' : '关闭后使用固定码率',
-                tooltip: '实时上报丢包率、延迟、帧率等网络指标，由本地 PID 控制器自动调节码率；连接基地阳光的米塔智能体时，服务端 LLM 可综合游戏类型和画面复杂度给出更精准的码率推荐',
+                title: Str.get($r('app.string.settings_abr')),
+                subtitle: this.adaptiveBitrate ? Str.get($r('app.string.settings_abr_on_desc')) : Str.get($r('app.string.settings_abr_off_desc')),
+                tooltip: Str.get($r('app.string.settings_abr_tip')),
                 type: 'toggle',
                 value: this.adaptiveBitrate,
                 action: () => {
@@ -1332,17 +1354,17 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '丢包保护（FEC）',
-                subtitle: this.videoFecPercentage === VIDEO_FEC_HOST ? '跟随主机' :
-                  this.videoFecPercentage === VIDEO_FEC_AUTOMATIC ? '自动 · 在码率预算内调整画质与保护' :
-                  `固定 ${this.videoFecPercentage}% · 优先使用客户端指定值`,
-                tooltip: '自动模式由支持此功能的主机根据网络反馈选择冗余，与自动调节码率独立。旧主机保持原有保护方式；设置在下次串流生效。',
+                title: Str.get($r('app.string.settings_fec')),
+                subtitle: this.videoFecPercentage === VIDEO_FEC_HOST ? Str.get($r('app.string.settings_fec_host')) :
+                  this.videoFecPercentage === VIDEO_FEC_AUTOMATIC ? Str.get($r('app.string.settings_fec_auto_desc')) :
+                  Str.get($r('app.string.settings_fec_fixed_desc'), this.videoFecPercentage),
+                tooltip: Str.get($r('app.string.settings_fec_tip')),
                 type: 'select',
                 action: () => this.showVideoFecPicker()
               },
               {
-                title: '保护比例',
-                subtitle: '相对视频数据的额外冗余；0% 关闭纠错，增加保护会占用码率预算',
+                title: Str.get($r('app.string.settings_fec_ratio')),
+                subtitle: Str.get($r('app.string.settings_fec_ratio_desc')),
                 type: 'slider',
                 visible: this.videoFecPercentage >= 0,
                 value: this.fixedVideoFecPercentage,
@@ -1358,8 +1380,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '主机分辨率缩放',
-                subtitle: '按所选串流分辨率调整主机渲染分辨率',
+                title: Str.get($r('app.string.settings_host_scale')),
+                subtitle: Str.get($r('app.string.settings_host_scale_desc')),
                 type: 'slider',
                 value: this.hostScale,
                 min: 50,   // Android: 50-400%, step 10
@@ -1376,38 +1398,41 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '视频格式',
+                title: Str.get($r('app.string.settings_video_format')),
                 type: 'segment',
                 value: this.videoFormat,
-                segmentLabels: ['自动', 'H.264', 'HEVC', 'AV1'],
+                segmentLabels: [Str.get($r('app.string.settings_auto')), 'H.264', 'HEVC', 'AV1'],
+                segmentValues: [
+                  VideoFormatIds.AUTO, VideoFormatIds.H264, VideoFormatIds.HEVC, VideoFormatIds.AV1
+                ],
                 onSegmentChange: (value: string) => {
-                  if ((value === 'HEVC' && !(this.decoderCapabilities?.supportsHEVC)) ||
-                      (value === 'AV1' && !(this.decoderCapabilities?.supportsAV1)) ||
-                      (value === 'H.264' && !(this.decoderCapabilities?.supportsH264 ?? true))) {
-                    this.showToast(`警告: 设备不支持 ${value}，串流可能失败`, 3000);
+                  if ((value === VideoFormatIds.HEVC && !(this.decoderCapabilities?.supportsHEVC)) ||
+                      (value === VideoFormatIds.AV1 && !(this.decoderCapabilities?.supportsAV1)) ||
+                      (value === VideoFormatIds.H264 && !(this.decoderCapabilities?.supportsH264 ?? true))) {
+                    this.showToast(Str.get($r('app.string.settings_codec_unsupported_warning'), this.getVideoFormatLabel(value)), 3000);
                   }
                   this.videoFormat = value;
                   this.saveSetting(SettingsKeys.VIDEO_FORMAT, value);
-                  if (value === 'H.264' && this.enableHdr) {
+                  if (value === VideoFormatIds.H264 && this.enableHdr) {
                     this.enableHdr = false;
                     this.hdrBrightnessOverride = false;
                     this.saveSetting(SettingsKeys.ENABLE_HDR, false);
                     this.saveSetting(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
-                    this.showToast('H.264 不支持 HDR，已自动关闭');
+                    this.showToast(Str.get($r('app.string.settings_hdr_auto_off_h264')));
                   }
                 }
               },
               {
-                title: '串流 HDR',
-                subtitle: this.videoFormat === 'H.264' 
-                  ? 'H.264 不支持 HDR' 
-                  : '需要支持 HDR 的显示器',
+                title: Str.get($r('app.string.settings_hdr')),
+                subtitle: this.videoFormat === VideoFormatIds.H264 
+                  ? Str.get($r('app.string.settings_h264_no_hdr')) 
+                  : Str.get($r('app.string.settings_hdr_needs_display')),
                 type: 'toggle',
                 value: this.enableHdr,
-                disabled: this.videoFormat === 'H.264',
+                disabled: this.videoFormat === VideoFormatIds.H264,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
-                    this.showToast('H.264 编码不支持 HDR，请选择 HEVC 或 AV1');
+                  if (this.videoFormat === VideoFormatIds.H264) {
+                    this.showToast(Str.get($r('app.string.settings_h264_no_hdr_choose')));
                     return;
                   }
                   this.enableHdr = !this.enableHdr;
@@ -1419,14 +1444,14 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'HDR 模式',
+                title: Str.get($r('app.string.settings_hdr_mode')),
                 tooltip: this.hdrMode === 'HLG'
-                  ? 'HLG (Hybrid Log-Gamma)\n• 需要 Sunshine Foundation 版本\n• 无需色调映射，亮度更自然\n• 兼容 HDR Vivid 显示设备'
-                  : 'HDR10 (PQ)\n• 兼容所有主流串流服务端\n• 使用 PQ 传输曲线，高亮细节更丰富\n• 部分设备可能出现偏暗',
+                  ? Str.get($r('app.string.settings_hdr_hlg_tip'))
+                  : Str.get($r('app.string.settings_hdr_pq_tip')),
                 type: 'segment',
                 value: this.hdrMode,
                 visible: this.enableHdr,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 segmentLabels: ['HDR10 (PQ)', 'HLG'],
                 segmentValues: ['HDR10', 'HLG'],
                 onSegmentChange: (value: string) => {
@@ -1435,17 +1460,17 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '本机 HDR 屏幕增亮',
-                subtitle: this.videoFormat === 'H.264'
-                  ? '需要 HEVC/AV1'
-                  : '提高本机屏幕亮度，与上报给主机的峰值亮度无关',
+                title: Str.get($r('app.string.settings_hdr_boost')),
+                subtitle: this.videoFormat === VideoFormatIds.H264
+                  ? Str.get($r('app.string.settings_needs_hevc_av1'))
+                  : Str.get($r('app.string.settings_hdr_boost_desc')),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.enableHdrHighBrightness,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
-                    this.showToast('H.264 编码不支持 HDR');
+                  if (this.videoFormat === VideoFormatIds.H264) {
+                    this.showToast(Str.get($r('app.string.settings_h264_codec_no_hdr')));
                     return;
                   }
                   this.enableHdrHighBrightness = !this.enableHdrHighBrightness;
@@ -1453,17 +1478,17 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'HDR 峰值亮度校准',
+                title: Str.get($r('app.string.settings_hdr_peak_override')),
                 subtitle: this.hdrBrightnessOverride
-                  ? '向主机上报 ' + this.hdrPeakBrightnessNits.toString() + ' nits，重新连接后生效'
-                  : '自动测量本机亮度；过曝或偏暗时可手动指定上报值',
+                  ? Str.get($r('app.string.settings_hdr_peak_override_desc'), this.hdrPeakBrightnessNits)
+                  : Str.get($r('app.string.settings_hdr_peak_auto_desc')),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr,
                 action: () => {
-                  if (this.videoFormat === 'H.264') {
-                    this.showToast('H.264 编码不支持 HDR');
+                  if (this.videoFormat === VideoFormatIds.H264) {
+                    this.showToast(Str.get($r('app.string.settings_h264_codec_no_hdr')));
                     return;
                   }
                   this.hdrBrightnessOverride = !this.hdrBrightnessOverride;
@@ -1471,8 +1496,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'HDR 峰值亮度（上报主机）',
-                subtitle: '告知主机本机屏幕的最高亮度，不改变屏幕实际亮度',
+                title: Str.get($r('app.string.settings_hdr_peak')),
+                subtitle: Str.get($r('app.string.settings_hdr_peak_desc')),
                 type: 'slider',
                 visible: this.enableHdr && this.hdrBrightnessOverride,
                 value: this.hdrPeakBrightnessNits,
@@ -1480,7 +1505,7 @@ struct SettingsPageV2 {
                 max: 4000,
                 step: 50,
                 unit: ' nits',
-                disabled: this.videoFormat === 'H.264' || !this.enableHdr || !this.hdrBrightnessOverride,
+                disabled: this.videoFormat === VideoFormatIds.H264 || !this.enableHdr || !this.hdrBrightnessOverride,
                 snapValues: [300, 500, 800, 1000, 1500, 2000, 4000],
                 snapThreshold: 25,
                 formatValue: (v: number) => v.toString() + ' nits',
@@ -1490,8 +1515,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '画面拉伸',
-                subtitle: '拉伸画面以填满屏幕',
+                title: Str.get($r('app.string.settings_stretch')),
+                subtitle: Str.get($r('app.string.settings_stretch_desc')),
                 type: 'toggle',
                 value: this.stretchVideo,
                 action: () => {
@@ -1500,13 +1525,17 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '画面位置',
-                subtitle: '非全屏分辨率时画面在屏幕上的位置',
+                title: Str.get($r('app.string.settings_screen_position')),
+                subtitle: Str.get($r('app.string.settings_screen_position_desc')),
                 type: 'grid',
                 visible: !this.stretchVideo,
                 value: this.screenPosition,
-                gridLabels: ['左上', '上', '右上', '左', '居中', '右', '左下', '下', '右下'],
-                gridValues: ['左上', '上', '右上', '左', '居中', '右', '左下', '下', '右下'],
+                gridLabels: [Str.get($r('app.string.settings_pos_top_left')), Str.get($r('app.string.settings_pos_top')), Str.get($r('app.string.settings_pos_top_right')), Str.get($r('app.string.settings_pos_left')), Str.get($r('app.string.settings_pos_center')), Str.get($r('app.string.settings_pos_right')), Str.get($r('app.string.settings_pos_bottom_left')), Str.get($r('app.string.settings_pos_bottom')), Str.get($r('app.string.settings_pos_bottom_right'))],
+                gridValues: [
+                  GridPositionIds.TOP_LEFT, GridPositionIds.TOP, GridPositionIds.TOP_RIGHT,
+                  GridPositionIds.CENTER_LEFT, GridPositionIds.CENTER, GridPositionIds.CENTER_RIGHT,
+                  GridPositionIds.BOTTOM_LEFT, GridPositionIds.BOTTOM, GridPositionIds.BOTTOM_RIGHT
+                ],
                 gridColumns: 3,
                 onGridSelect: (value: string) => {
                   this.screenPosition = value;
@@ -1514,8 +1543,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '水平偏移',
-                subtitle: '画面水平方向偏移',
+                title: Str.get($r('app.string.settings_offset_x')),
+                subtitle: Str.get($r('app.string.settings_offset_x_desc')),
                 type: 'slider',
                 visible: !this.stretchVideo,
                 value: this.screenOffsetX,
@@ -1532,8 +1561,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '垂直偏移',
-                subtitle: '画面垂直方向偏移',
+                title: Str.get($r('app.string.settings_offset_y')),
+                subtitle: Str.get($r('app.string.settings_offset_y_desc')),
                 type: 'slider',
                 visible: !this.stretchVideo,
                 value: this.screenOffsetY,
@@ -1550,11 +1579,11 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '全范围色彩',
+                title: Str.get($r('app.string.settings_full_range')),
                 subtitle: this.enableHdr
-                  ? 'HDR 模式下需与服务端编码范围一致'
-                  : '使用完整色彩范围（0–255）',
-                tooltip: '仅在服务端与解码器均使用全范围时开启；范围不一致会导致黑位或高光异常',
+                  ? Str.get($r('app.string.settings_full_range_hdr_desc'))
+                  : Str.get($r('app.string.settings_full_range_desc')),
+                tooltip: Str.get($r('app.string.settings_full_range_tip')),
                 type: 'toggle',
                 value: this.fullRange,
                 action: () => {
@@ -1563,8 +1592,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '反转分辨率',
-                subtitle: '交换宽度和高度',
+                title: Str.get($r('app.string.settings_reverse_res')),
+                subtitle: Str.get($r('app.string.settings_reverse_res_desc')),
                 type: 'toggle',
                 value: this.reverseResolution,
                 action: () => {
@@ -1573,9 +1602,9 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '可旋转屏幕',
-                subtitle: '允许屏幕旋转',
-                tooltip: '需要 Sunshine Foundation + 虚拟显示器\n开启后串流中可自由旋转屏幕，主机会通过虚拟显示器同步切换分辨率',
+                title: Str.get($r('app.string.settings_rotable')),
+                subtitle: Str.get($r('app.string.settings_rotable_desc')),
+                tooltip: Str.get($r('app.string.settings_rotable_tip')),
                 type: 'toggle',
                 value: this.rotableScreen,
                 action: () => {
@@ -1590,22 +1619,25 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'audio',
             icon: $r('sys.symbol.speaker_wave_2_fill'),
-            title: '音频',
+            title: Str.get($r('app.string.settings_audio')),
             items: [
               {
-                title: '音频配置',
-                tooltip: '选「5.1 / 7.1 环绕」后打开空间音频选项系统会把多声道下混成空间音频~\n即刻就能感受到身临其境的环绕声效果',
+                title: Str.get($r('app.string.settings_audio_config')),
+                tooltip: Str.get($r('app.string.settings_audio_config_tip')),
                 type: 'segment',
                 value: this.audioConfig,
-                segmentLabels: ['立体声', '5.1 环绕', '7.1 环绕'],
+                segmentLabels: [Str.get($r('app.string.settings_audio_stereo')), Str.get($r('app.string.settings_audio_51_short')), Str.get($r('app.string.settings_audio_71_short'))],
+                segmentValues: [
+                  AudioConfigIds.STEREO, AudioConfigIds.SURROUND_51, AudioConfigIds.SURROUND_71
+                ],
                 onSegmentChange: (value: string) => {
                   this.audioConfig = value;
                   this.saveSetting(SettingsKeys.AUDIO_CONFIG, value);
                 }
               },
               {
-                title: '主机同时播放音频',
-                subtitle: '同时在主机上播放音频',
+                title: Str.get($r('app.string.settings_local_audio')),
+                subtitle: Str.get($r('app.string.settings_local_audio_desc')),
                 type: 'toggle',
                 value: this.enableLocalAudio,
                 action: () => {
@@ -1614,8 +1646,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '空间音频',
-                subtitle: '启用空间音频效果（需系统支持）',
+                title: Str.get($r('app.string.settings_spatial_audio')),
+                subtitle: Str.get($r('app.string.settings_spatial_audio_desc')),
                 type: 'toggle',
                 value: this.enableSpatializer,
                 action: () => {
@@ -1624,8 +1656,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '音频兼容模式',
-                subtitle: '如果音频卡顿可尝试开启（增大缓冲区）',
+                title: Str.get($r('app.string.settings_audio_compat')),
+                subtitle: Str.get($r('app.string.settings_audio_compat_desc')),
                 type: 'toggle',
                 value: this.audioCompatMode,
                 action: () => {
@@ -1634,8 +1666,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '启用麦克风',
-                subtitle: this.developerMode ? '将麦克风音频传输到主机' : '需要开发者模式',
+                title: Str.get($r('app.string.settings_mic')),
+                subtitle: this.developerMode ? Str.get($r('app.string.settings_mic_desc')) : Str.get($r('app.string.settings_needs_dev_mode')),
                 type: 'toggle',
                 value: this.enableMic,
                 isPro: true,
@@ -1648,8 +1680,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '麦克风码率',
-                subtitle: this.developerMode ? '麦克风传输比特率' : '需要开发者模式',
+                title: Str.get($r('app.string.settings_mic_bitrate')),
+                subtitle: this.developerMode ? Str.get($r('app.string.settings_mic_bitrate_desc')) : Str.get($r('app.string.settings_needs_dev_mode')),
                 type: 'slider',
                 visible: this.enableMic,
                 value: this.micBitrate,
@@ -1673,11 +1705,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'vibration',
             icon: $r('sys.symbol.waveform'),
-            title: '振动',
+            title: Str.get($r('app.string.settings_vibration')),
             items: [
               {
-                title: '振动反馈',
-                subtitle: '串流游戏振动反馈',
+                title: Str.get($r('app.string.settings_rumble')),
+                subtitle: Str.get($r('app.string.settings_rumble_desc')),
                 type: 'toggle',
                 value: this.enableVibration,
                 action: () => {
@@ -1686,10 +1718,10 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '振动强度',
+                title: Str.get($r('app.string.settings_rumble_strength')),
                 subtitle: this.gameVibrationStrength > GAME_VIBRATION_STRENGTH_ORIGINAL ?
-                  '超过 100% 为 app 侧放大，不突破系统/硬件上限' :
-                  '串流游戏振动强度，100% 为原始强度',
+                  Str.get($r('app.string.settings_rumble_strength_over_desc')) :
+                  Str.get($r('app.string.settings_rumble_strength_desc')),
                 type: 'slider',
                 visible: this.enableVibration,
                 value: this.gameVibrationStrength,
@@ -1703,8 +1735,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '音频振动',
-                subtitle: '根据游戏音频低频内容驱动振动',
+                title: Str.get($r('app.string.settings_audio_haptics')),
+                subtitle: Str.get($r('app.string.settings_audio_haptics_desc')),
                 type: 'toggle',
                 value: this.enableAudioVibration,
                 action: () => {
@@ -1713,8 +1745,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '音频振动强度',
-                subtitle: '低频触发振动的强度',
+                title: Str.get($r('app.string.settings_audio_haptics_strength')),
+                subtitle: Str.get($r('app.string.settings_audio_haptics_strength_desc')),
                 type: 'slider',
                 visible: this.enableAudioVibration,
                 value: this.audioVibrationStrength,
@@ -1728,23 +1760,32 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '音频振动场景',
+                title: Str.get($r('app.string.settings_audio_haptics_scene')),
                 type: 'segment',
                 value: this.audioVibrationSceneMode,
                 visible: this.enableAudioVibration,
-                segmentLabels: ['游戏/电影', '音乐/节奏', '自动'],
+                segmentLabels: [Str.get($r('app.string.settings_scene_game_movie_short')), Str.get($r('app.string.settings_scene_music_short')), Str.get($r('app.string.settings_auto'))],
+                segmentValues: [
+                  AudioVibrationSceneIds.GAME_MOVIE,
+                  AudioVibrationSceneIds.MUSIC_RHYTHM,
+                  AudioVibrationSceneIds.AUTO
+                ],
                 onSegmentChange: (value: string) => {
                   this.audioVibrationSceneMode = value;
                   this.saveSetting(SettingsKeys.AUDIO_VIBRATION_SCENE_MODE, value);
                 }
               },
               {
-                title: '振动模式',
+                title: Str.get($r('app.string.settings_rumble_mode')),
                 subtitle: this.getVibrationModeSubtitle(),
                 type: 'segment',
                 value: this.vibrationMode,
                 visible: this.enableVibration || this.enableAudioVibration,
-                segmentLabels: ['自动', '仅手柄', '仅设备', '协同'],
+                segmentLabels: [Str.get($r('app.string.settings_auto')), Str.get($r('app.string.settings_rumble_mode_gamepad')), Str.get($r('app.string.settings_rumble_mode_device')), Str.get($r('app.string.settings_rumble_mode_coop'))],
+                segmentValues: [
+                  VibrationModeIds.AUTO, VibrationModeIds.GAMEPAD_ONLY,
+                  VibrationModeIds.DEVICE_ONLY, VibrationModeIds.COOP
+                ],
                 onSegmentChange: (value: string) => {
                   this.vibrationMode = value;
                   this.saveSetting(SettingsKeys.VIBRATION_MODE, value);
@@ -1757,11 +1798,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'gamepad',
             icon: $r('sys.symbol.gamecontroller_fill'),
-            title: '手柄',
+            title: Str.get($r('app.string.settings_gamepad')),
             items: [
               {
-                title: '多手柄输入',
-                subtitle: '允许多个手柄同时输入',
+                title: Str.get($r('app.string.settings_multi_controller')),
+                subtitle: Str.get($r('app.string.settings_multi_controller_desc')),
                 type: 'toggle',
                 value: this.multiController,
                 action: () => {
@@ -1770,8 +1811,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '翻转 A/B X/Y',
-                subtitle: '交换确认和取消按钮',
+                title: Str.get($r('app.string.settings_flip_buttons')),
+                subtitle: Str.get($r('app.string.settings_flip_buttons_desc')),
                 type: 'toggle',
                 value: this.flipFaceButtons,
                 action: () => {
@@ -1780,8 +1821,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '摇杆死区',
-                subtitle: '摇杆输入死区',
+                title: Str.get($r('app.string.settings_deadzone')),
+                subtitle: Str.get($r('app.string.settings_deadzone_desc')),
                 type: 'slider',
                 value: this.deadzone,
                 min: 0,
@@ -1794,8 +1835,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '手柄运动传感器',
-                subtitle: '把手柄的陀螺仪数据转发给主机（游戏需支持体感）',
+                title: Str.get($r('app.string.settings_gamepad_motion')),
+                subtitle: Str.get($r('app.string.settings_gamepad_motion_desc')),
                 type: 'toggle',
                 value: this.gamepadMotionSensors,
                 action: () => {
@@ -1804,8 +1845,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '体感助手',
-                subtitle: '本机陀螺仪直接操控右摇杆，无需游戏支持体感',
+                title: Str.get($r('app.string.settings_gyro_assist')),
+                subtitle: Str.get($r('app.string.settings_gyro_assist_desc')),
                 type: 'toggle',
                 value: this.gyroAssistEnabled,
                 action: () => {
@@ -1814,8 +1855,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '体感灵敏度',
-                subtitle: '倍率越高，越小的旋转幅度即可满偏',
+                title: Str.get($r('app.string.settings_gyro_sensitivity')),
+                subtitle: Str.get($r('app.string.settings_gyro_sensitivity_desc')),
                 type: 'slider',
                 visible: this.gyroAssistEnabled,
                 value: this.gyroSensitivity,
@@ -1829,7 +1870,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '体感 X 轴反转',
+                title: Str.get($r('app.string.settings_gyro_invert_x')),
                 type: 'toggle',
                 visible: this.gyroAssistEnabled,
                 value: this.gyroInvertX,
@@ -1839,7 +1880,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '体感 Y 轴反转',
+                title: Str.get($r('app.string.settings_gyro_invert_y')),
                 type: 'toggle',
                 visible: this.gyroAssistEnabled,
                 value: this.gyroInvertY,
@@ -1849,12 +1890,12 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '体感激活方式',
-                subtitle: '常开，或按住扳机时启用',
+                title: Str.get($r('app.string.settings_gyro_activation')),
+                subtitle: Str.get($r('app.string.settings_gyro_activation_desc')),
                 type: 'segment',
                 visible: this.gyroAssistEnabled,
                 value: String(this.gyroActivationKey),
-                segmentLabels: ['常开', 'LT', 'RT'],
+                segmentLabels: [Str.get($r('app.string.settings_gyro_always')), 'LT', 'RT'],
                 segmentValues: ['-1', '0', '1'],
                 onSegmentChange: (value: string) => {
                   this.gyroActivationKey = Math.round(Number(value));
@@ -1862,8 +1903,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '设备运动传感器回退',
-                subtitle: '手柄没有体感时，用本机传感器数据顶替转发',
+                title: Str.get($r('app.string.settings_motion_fallback')),
+                subtitle: Str.get($r('app.string.settings_motion_fallback_desc')),
                 type: 'toggle',
                 visible: this.gamepadMotionSensors,
                 value: this.gamepadMotionFallback,
@@ -1873,8 +1914,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '手柄触摸板作鼠标',
-                subtitle: 'DualSense/DS4 触摸板模拟鼠标（需 USB 驱动）',
+                title: Str.get($r('app.string.settings_gamepad_touchpad_mouse')),
+                subtitle: Str.get($r('app.string.settings_gamepad_touchpad_mouse_desc')),
                 type: 'toggle',
                 value: this.gamepadTouchpadMouse,
                 action: () => {
@@ -1883,8 +1924,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '长按 Start 菜单',
-                subtitle: '长按 Start 键显示菜单',
+                title: Str.get($r('app.string.settings_start_menu')),
+                subtitle: Str.get($r('app.string.settings_start_menu_desc')),
                 type: 'toggle',
                 value: this.enableStartKeyMenu,
                 action: () => {
@@ -1893,8 +1934,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '按键反劫持',
-                subtitle: '在系统之前接管按键，使 Alt+Tab 等系统快捷键能转发到主机；同时拦截蓝牙手柄 Guide/Mode 键退出 App。关闭后这类按键会被系统吞掉',
+                title: Str.get($r('app.string.settings_intercept')),
+                subtitle: Str.get($r('app.string.settings_intercept_desc')),
                 type: 'toggle',
                 value: this.enableKeyInterceptor,
                 visible: this.keyInterceptorAvailable,
@@ -1904,7 +1945,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'Guide/Mode 键动作',
+                title: Str.get($r('app.string.settings_home_action')),
                 subtitle: this.getHomeButtonActionDescription(),
                 type: 'select',
                 value: this.gcButtonHomeMapping,
@@ -1919,11 +1960,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'usb_driver',
             icon: $r('sys.symbol.charg_cable'),
-            title: 'USB 驱动',
+            title: Str.get($r('app.string.settings_usb_driver')),
             items: [
               {
-                title: 'USB 手柄振动与 LED',
-                subtitle: '启用 USB 手柄的振动和 LED 等高级功能。手柄输入仍由系统统一处理',
+                title: Str.get($r('app.string.settings_usb_rumble_led')),
+                subtitle: Str.get($r('app.string.settings_usb_rumble_led_desc')),
                 type: 'toggle',
                 value: this.usbDriverEnabled,
                 action: () => {
@@ -1935,14 +1976,14 @@ struct SettingsPageV2 {
                     this.saveSetting(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
                   }
                   ToastQueue.show({
-                    message: '下次串流时生效',
+                    message: Str.get($r('app.string.settings_next_stream_effect')),
                     duration: 2500
                   });
                 }
               },
               {
-                title: '强制 USB 驱动接管输入',
-                subtitle: '禁用系统手柄服务（GCK），由 USB 驱动直接处理输入。适用于 GCK 兼容性差的手柄，也可在串流菜单中临时切换',
+                title: Str.get($r('app.string.settings_usb_force')),
+                subtitle: Str.get($r('app.string.settings_usb_force_desc')),
                 type: 'toggle',
                 value: this.forceUsbDriverOnly,
                 visible: this.usbDriverEnabled,
@@ -1950,14 +1991,14 @@ struct SettingsPageV2 {
                   this.forceUsbDriverOnly = !this.forceUsbDriverOnly;
                   this.saveSetting(SettingsKeys.FORCE_USB_DRIVER_ONLY, this.forceUsbDriverOnly);
                   ToastQueue.show({
-                    message: '下次串流时生效',
+                    message: Str.get($r('app.string.settings_next_stream_effect')),
                     duration: 2500
                   });
                 }
               },
               {
-                title: 'USB 驱动高速轮询',
-                subtitle: '使用 DDK 内核级轮询降低输入延迟，但部分手柄（如 Razer）可能出现振动失效。关闭后使用标准 USB 通道',
+                title: Str.get($r('app.string.settings_usb_ddk')),
+                subtitle: Str.get($r('app.string.settings_usb_ddk_desc')),
                 type: 'toggle',
                 value: this.ddkHighSpeedPolling,
                 visible: this.usbDriverEnabled,
@@ -1965,28 +2006,28 @@ struct SettingsPageV2 {
                   this.ddkHighSpeedPolling = !this.ddkHighSpeedPolling;
                   this.saveSetting(SettingsKeys.DDK_HIGH_SPEED_POLLING, this.ddkHighSpeedPolling);
                   ToastQueue.show({
-                    message: '下次串流时生效',
+                    message: Str.get($r('app.string.settings_next_stream_effect')),
                     duration: 2500
                   });
                 }
               },
               {
-                title: 'USB 直通主机（实验）',
-                subtitle: '开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动',
+                title: Str.get($r('app.string.settings_usb_forward')),
+                subtitle: Str.get($r('app.string.settings_usb_forward_desc')),
                 type: 'toggle',
                 value: this.usbForwardingEnabled,
                 action: () => {
                   this.usbForwardingEnabled = !this.usbForwardingEnabled;
                   this.saveSetting(SettingsKeys.USB_FORWARDING_ENABLED, this.usbForwardingEnabled);
                   ToastQueue.show({
-                    message: '下次串流时生效',
+                    message: Str.get($r('app.string.settings_next_stream_effect')),
                     duration: 2500
                   });
                 }
               },
               {
-                title: '手柄测试',
-                subtitle: '测试 USB 和蓝牙/系统手柄',
+                title: Str.get($r('app.string.settings_gamepad_test')),
+                subtitle: Str.get($r('app.string.settings_gamepad_test_desc')),
                 type: 'action',
                 action: () => {
                   AppNav.push('ControllerTestPage');
@@ -1999,11 +2040,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'osc',
             icon: $r('sys.symbol.gamecontroller'),
-            title: '屏幕控制器',
+            title: Str.get($r('app.string.settings_osc')),
             items: [
               {
-                title: '显示屏幕控制器',
-                subtitle: '显示虚拟游戏手柄',
+                title: Str.get($r('app.string.settings_osc_show')),
+                subtitle: Str.get($r('app.string.settings_osc_show_desc')),
                 type: 'toggle',
                 value: this.enableOnscreenControls,
                 action: () => {
@@ -2012,8 +2053,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '显示屏幕键盘',
-                subtitle: '显示虚拟键盘按钮',
+                title: Str.get($r('app.string.settings_osk_show')),
+                subtitle: Str.get($r('app.string.settings_osk_show_desc')),
                 type: 'toggle',
                 value: this.enableOnscreenKeyboard,
                 action: () => {
@@ -2022,8 +2063,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '仅 L3/R3 按钮',
-                subtitle: '只显示 L3 和 R3 按钮',
+                title: Str.get($r('app.string.settings_osc_l3r3')),
+                subtitle: Str.get($r('app.string.settings_osc_l3r3_desc')),
                 type: 'toggle',
                 visible: this.enableOnscreenControls,
                 value: this.onlyL3R3,
@@ -2033,8 +2074,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '显示 Guide 按钮',
-                subtitle: '显示主页/Guide 按钮',
+                title: Str.get($r('app.string.settings_osc_guide')),
+                subtitle: Str.get($r('app.string.settings_osc_guide_desc')),
                 type: 'toggle',
                 visible: this.enableOnscreenControls,
                 value: this.showGuideButton,
@@ -2044,8 +2085,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '竖屏半高模式',
-                subtitle: '竖屏时控制器显示在下半屏',
+                title: Str.get($r('app.string.settings_osc_half')),
+                subtitle: Str.get($r('app.string.settings_osc_half_desc')),
                 type: 'toggle',
                 visible: this.enableOnscreenControls,
                 value: this.halfHeightOscPortrait,
@@ -2055,8 +2096,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '控制器透明度',
-                subtitle: '虚拟控制器不透明度',
+                title: Str.get($r('app.string.settings_osc_opacity')),
+                subtitle: Str.get($r('app.string.settings_osc_opacity_desc')),
                 type: 'slider',
                 visible: this.enableOnscreenControls,
                 value: this.oscOpacity,
@@ -2070,8 +2111,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '屏幕控制器振动',
-                subtitle: '按下按钮时振动',
+                title: Str.get($r('app.string.settings_osc_rumble')),
+                subtitle: Str.get($r('app.string.settings_osc_rumble_desc')),
                 type: 'toggle',
                 visible: this.enableOnscreenControls,
                 value: this.vibrateOsc,
@@ -2087,11 +2128,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'mouse',
             icon: $r('sys.symbol.mouse'),
-            title: '鼠标和触控',
+            title: Str.get($r('app.string.settings_mouse_and_touch')),
             items: [
               {
-                title: '显示本地光标',
-                subtitle: '保持系统光标可见',
+                title: Str.get($r('app.string.settings_local_cursor')),
+                subtitle: Str.get($r('app.string.settings_local_cursor_desc')),
                 type: 'toggle',
                 value: this.showLocalCursor,
                 action: () => {
@@ -2100,8 +2141,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '触屏作为触控板',
-                subtitle: '触摸屏幕模拟触控板',
+                title: Str.get($r('app.string.settings_touchpad')),
+                subtitle: Str.get($r('app.string.settings_touchpad_desc')),
                 type: 'toggle',
                 value: this.touchscreenTrackpad,
                 action: () => {
@@ -2112,8 +2153,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '三指唤出输入法',
-                subtitle: '三指同时触摸时打开系统输入法，关闭后触摸将发送到主机',
+                title: Str.get($r('app.string.settings_three_finger_ime')),
+                subtitle: Str.get($r('app.string.settings_three_finger_ime_desc')),
                 type: 'toggle',
                 value: this.enableThreeFingerIme,
                 action: () => {
@@ -2122,8 +2163,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '低延迟触摸参数',
-                subtitle: '缩短触摸点击确认和释放等待，响应更快但更敏感',
+                title: Str.get($r('app.string.settings_low_latency_touch')),
+                subtitle: Str.get($r('app.string.settings_low_latency_touch_desc')),
                 type: 'toggle',
                 value: this.lowLatencyTouch,
                 action: () => {
@@ -2132,8 +2173,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '双击拖动',
-                subtitle: '双击并按住可拖动',
+                title: Str.get($r('app.string.settings_double_tap_drag')),
+                subtitle: Str.get($r('app.string.settings_double_tap_drag_desc')),
                 type: 'toggle',
                 value: this.enableDoubleClickDrag,
                 action: () => {
@@ -2142,8 +2183,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '双击时间阈值',
-                subtitle: '双击判定时间间隔',
+                title: Str.get($r('app.string.settings_double_tap_time')),
+                subtitle: Str.get($r('app.string.settings_double_tap_time_desc')),
                 type: 'slider',
                 visible: this.enableDoubleClickDrag,
                 value: this.doubleTapTimeThreshold,
@@ -2157,8 +2198,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '鼠标导航按钮',
-                subtitle: '启用鼠标前进/后退按钮',
+                title: Str.get($r('app.string.settings_mouse_nav')),
+                subtitle: Str.get($r('app.string.settings_mouse_nav_desc')),
                 type: 'toggle',
                 value: this.mouseNavButtons,
                 action: () => {
@@ -2167,8 +2208,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '游戏鼠标模式',
-                subtitle: '相对输入+光标回弹，适合 FPS/TPS 游戏。搭配 Foundation Sunshine 的鼠标驱动效果更佳',
+                title: Str.get($r('app.string.settings_game_mouse')),
+                subtitle: Str.get($r('app.string.settings_game_mouse_desc')),
                 type: 'toggle',
                 value: this.gameMouseMode,
                 action: () => {
@@ -2183,11 +2224,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'host',
             icon: $r('sys.symbol.computer_host_fill'),
-            title: '主机',
+            title: Str.get($r('app.string.settings_host')),
             items: [
               {
-                title: 'NVIDIA 游戏优化',
-                subtitle: '让兼容的 NVIDIA 服务端自动优化游戏设置',
+                title: Str.get($r('app.string.settings_sops')),
+                subtitle: Str.get($r('app.string.settings_sops_desc')),
                 type: 'toggle',
                 value: this.enableSops,
                 action: () => {
@@ -2196,20 +2237,24 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '屏幕组合模式',
-                tooltip: '· 主机默认：使用 Sunshine 服务端配置\n· 不修改：保持当前屏幕布局不变\n· 确保开启：确保串流屏幕已点亮\n· 设为主屏：将串流屏幕设为主显示器\n· 仅此屏幕：仅使用串流屏幕，关闭其他显示器',
+                title: Str.get($r('app.string.settings_screen_mode')),
+                tooltip: Str.get($r('app.string.settings_screen_mode_tip')),
                 type: 'segment',
                 value: this.screenCombinationMode,
-                segmentLabels: ['默认', '不修改', '确保开启', '主屏', '仅此屏'],
-                segmentValues: ['主机默认', '不修改', '确保开启', '设为主屏', '仅此屏幕'],
+                segmentLabels: [Str.get($r('app.string.settings_default')), Str.get($r('app.string.settings_screen_mode_keep')), Str.get($r('app.string.settings_screen_mode_on')), Str.get($r('app.string.settings_screen_mode_primary_short')), Str.get($r('app.string.settings_screen_mode_only_short'))],
+                segmentValues: [
+                  ScreenCombinationModeIds.HOST_DEFAULT, ScreenCombinationModeIds.NO_OPERATION,
+                  ScreenCombinationModeIds.ENSURE_ACTIVE, ScreenCombinationModeIds.ENSURE_PRIMARY,
+                  ScreenCombinationModeIds.ENSURE_ONLY_DISPLAY
+                ],
                 onSegmentChange: (value: string) => {
                   this.screenCombinationMode = value;
                   this.saveSetting(SettingsKeys.SCREEN_COMBINATION_MODE, value);
                 }
               },
               {
-                title: '断开后锁定屏幕',
-                subtitle: '断开连接后锁定主机屏幕',
+                title: Str.get($r('app.string.settings_lock_after')),
+                subtitle: Str.get($r('app.string.settings_lock_after_desc')),
                 type: 'toggle',
                 value: this.lockScreenAfterDisconnect,
                 action: () => {
@@ -2218,8 +2263,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '剪贴板同步文本',
-                subtitle: 'Foundation Sunshine only - 与主机双向同步剪贴板文本',
+                title: Str.get($r('app.string.settings_clip_text')),
+                subtitle: Str.get($r('app.string.settings_clip_text_desc')),
                 type: 'toggle',
                 value: this.enableClipboardSyncText,
                 action: () => {
@@ -2228,8 +2273,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '剪贴板同步图片',
-                subtitle: 'Sunshine only - 与主机双向同步 PNG 图片',
+                title: Str.get($r('app.string.settings_clip_image')),
+                subtitle: Str.get($r('app.string.settings_clip_image_desc')),
                 type: 'toggle',
                 value: this.enableClipboardSyncImage,
                 action: () => {
@@ -2238,8 +2283,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '仅控制模式',
-                subtitle: '禁用音视频，仅传输输入',
+                title: Str.get($r('app.string.settings_control_only')),
+                subtitle: Str.get($r('app.string.settings_control_only_desc')),
                 type: 'toggle',
                 value: this.controlOnly,
                 action: () => {
@@ -2248,8 +2293,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'STUN 公网地址探测',
-                subtitle: '通过 STUN 探测主机公网地址，用于网络诊断',
+                title: Str.get($r('app.string.settings_stun')),
+                subtitle: Str.get($r('app.string.settings_stun_desc')),
                 type: 'toggle',
                 value: this.enableStun,
                 action: () => {
@@ -2275,10 +2320,10 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'USB 共享网络网段',
+                title: Str.get($r('app.string.settings_usb_subnets_title')),
                 subtitle: this.getUsbSubnetsSubtitle(),
-                tooltip: '平板开启「USB 共享网络」后，自动在该网段发现已添加的主机，并优先经 USB 线串流；关闭后自动回到 Wi-Fi。' +
-                  '留空使用内置默认网段；其他机型的网段不同时在此填写，多个网段用逗号分隔',
+                tooltip: Str.get($r('app.string.settings_usb_tether_desc')) + '\n' +
+                  Str.get($r('app.string.settings_usb_subnets_tip')),
                 type: 'select',
                 action: () => {
                   this.showUsbSubnetsInput();
@@ -2291,11 +2336,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'post_process',
             icon: $r('sys.symbol.wand_and_stars'),
-            title: '后处理',
+            title: Str.get($r('app.string.settings_post_process')),
             items: [
               {
-                title: 'OLED 暗部校正',
-                subtitle: '抖动补偿暗区灰阶断层，仅 HDR10(PQ) + MatePad Pro 12.2',
+                title: Str.get($r('app.string.settings_oled_dark')),
+                subtitle: Str.get($r('app.string.settings_oled_dark_desc')),
                 type: 'toggle',
                 value: this.enablePostProcess,
                 action: () => {
@@ -2304,17 +2349,17 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '超分辨率',
-                subtitle: ['关闭', 'XEngine 硬件超分', 'FSR 1 软件超分', '自动（推荐）'][this.upscaleMode] ?? '关闭',
+                title: Str.get($r('app.string.settings_upscale')),
+                subtitle: [Str.get($r('app.string.settings_off')), Str.get($r('app.string.settings_upscale_xengine')), Str.get($r('app.string.settings_upscale_fsr')), Str.get($r('app.string.settings_upscale_auto'))][this.upscaleMode] ?? Str.get($r('app.string.settings_off')),
                 type: 'select',
                 action: () => this.showUpscaleModePicker()
               },
               {
-                title: '超分锐度',
-                subtitle: this.upscaleSharpness <= 20 ? '柔和自然' : (this.upscaleSharpness <= 50 ? '适中锐化' : '强力锐化，可能出现液化伪影'),
+                title: Str.get($r('app.string.settings_upscale_sharpness')),
+                subtitle: this.upscaleSharpness <= 20 ? Str.get($r('app.string.settings_sharp_soft')) : (this.upscaleSharpness <= 50 ? Str.get($r('app.string.settings_sharp_medium')) : Str.get($r('app.string.settings_sharp_strong'))),
                 type: 'slider',
                 visible: this.upscaleMode !== 0,
-                tooltip: '控制超分辨率后的锐化强度\n· 0-20%：柔和自然，推荐写实类游戏\n· 25-50%：适中锐化，适合大多数场景\n· 55%+：强力锐化，可能产生液化/过锐伪影',
+                tooltip: Str.get($r('app.string.settings_sharp_tip')),
                 value: this.upscaleSharpness,
                 min: 0,
                 max: 100,
@@ -2327,14 +2372,14 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'HDR 映像增强',
-                subtitle: ['关闭', '自研 Shader（SDR→HDR 逆向色调映射）', 'AIHDR（系统 AI 增强）'][this.sdrToHdrMode] ?? '关闭',
+                title: Str.get($r('app.string.settings_hdr_enhance')),
+                subtitle: [Str.get($r('app.string.settings_off')), Str.get($r('app.string.settings_hdr_enhance_shader_desc')), Str.get($r('app.string.settings_hdr_enhance_aihdr_desc'))][this.sdrToHdrMode] ?? Str.get($r('app.string.settings_off')),
                 type: 'select',
                 action: () => this.showSdrToHdrModePicker()
               },
               {
-                title: 'SDR→HDR 亮度上限',
-                subtitle: '本机 SDR→HDR 映射的目标亮度，与报给主机的「HDR 峰值亮度」无关',
+                title: Str.get($r('app.string.settings_sdr_hdr_nits')),
+                subtitle: Str.get($r('app.string.settings_sdr_hdr_nits_desc')),
                 type: 'slider',
                 visible: this.sdrToHdrMode === 1,
                 value: this.sdrToHdrPeakNits,
@@ -2349,8 +2394,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '色彩鲜明度',
-                subtitle: 'HDR 增强画面的色彩饱和度',
+                title: Str.get($r('app.string.settings_sdr_hdr_saturation')),
+                subtitle: Str.get($r('app.string.settings_sdr_hdr_saturation_desc')),
                 type: 'slider',
                 visible: this.sdrToHdrMode === 1,
                 value: this.sdrToHdrSaturation,
@@ -2365,8 +2410,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '画面对比度',
-                subtitle: '降低可缓解高光过曝，提高可增强明暗层次',
+                title: Str.get($r('app.string.settings_sdr_hdr_contrast')),
+                subtitle: Str.get($r('app.string.settings_sdr_hdr_contrast_desc')),
                 type: 'slider',
                 visible: this.sdrToHdrMode === 1,
                 value: this.sdrToHdrContrast,
@@ -2387,17 +2432,17 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'performance',
             icon: $r('sys.symbol.slider_horizontal_2'),
-            title: '性能与调试',
+            title: Str.get($r('app.string.settings_performance_debug')),
             items: [
               {
-                title: '解码队列深度',
-                subtitle: '0=自动（2）；数值越大越平滑，延迟也可能增加',
+                title: Str.get($r('app.string.settings_decoder_queue')),
+                subtitle: Str.get($r('app.string.settings_decoder_queue_desc')),
                 type: 'slider',
                 value: this.decoderBufferCount,
                 min: 0,
                 max: 8,
                 step: 1,
-                unit: this.decoderBufferCount === 0 ? '(自动)' : ' 个',
+                unit: this.decoderBufferCount === 0 ? Str.get($r('app.string.settings_unit_auto')) : ' ' + Str.get($r('app.string.settings_unit_buffers')),
                 onSliderChange: (value: number) => {
                   // 跳过 1，因为单缓冲不可用
                   if (value === 1) {
@@ -2408,8 +2453,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '同步解码 / 极低延迟 (实验性)',
-                subtitle: 'API 20+，主动轮询并只保留最新输出帧；延迟更低，平滑性可能略受影响',
+                title: Str.get($r('app.string.settings_sync_decode')),
+                subtitle: Str.get($r('app.string.settings_sync_decode_desc')),
                 type: 'toggle',
                 value: this.enableSyncDecode,
                 action: () => {
@@ -2418,8 +2463,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'VRR 可变刷新率 (实验性)',
-                subtitle: '动态调整屏幕刷新率，可能丢帧以节能',
+                title: Str.get($r('app.string.settings_vrr')),
+                subtitle: Str.get($r('app.string.settings_vrr_desc')),
                 type: 'toggle',
                 value: this.enableVrr,
                 action: () => {
@@ -2428,8 +2473,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'VSync 渲染',
-                subtitle: '按时间戳精确呈现，减少撕裂；通常更平滑，但可能增加约 1 帧延迟',
+                title: Str.get($r('app.string.settings_vsync')),
+                subtitle: Str.get($r('app.string.settings_vsync_desc')),
                 type: 'toggle',
                 value: this.enableVsync,
                 action: () => {
@@ -2438,8 +2483,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '相位调谐 (实验性)',
-                subtitle: '配合 Foundation Sunshine 主机的帧律感知；不是更快，只是每一帧都很会挑时机',
+                title: Str.get($r('app.string.settings_phase')),
+                subtitle: Str.get($r('app.string.settings_phase_desc')),
                 type: 'toggle',
                 value: this.enableHostPacedPresentation,
                 action: () => {
@@ -2449,8 +2494,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '性能模式',
-                subtitle: '提高线程优先级，降低调度延迟，但会增加功耗和发热',
+                title: Str.get($r('app.string.settings_perf_mode')),
+                subtitle: Str.get($r('app.string.settings_perf_mode_desc')),
                 type: 'toggle',
                 value: this.performanceMode,
                 action: () => {
@@ -2459,8 +2504,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '性能覆盖层',
-                subtitle: '显示帧率和延迟信息',
+                title: Str.get($r('app.string.settings_overlay')),
+                subtitle: Str.get($r('app.string.settings_overlay_desc')),
                 type: 'toggle',
                 value: this.enablePerfOverlay,
                 action: () => {
@@ -2469,23 +2514,30 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '性能覆盖层方向',
+                title: Str.get($r('app.string.settings_overlay_orientation')),
                 type: 'segment',
                 value: this.perfOverlayOrientation,
                 visible: this.enablePerfOverlay,
-                segmentLabels: ['水平', '垂直'],
+                segmentLabels: [Str.get($r('app.string.settings_horizontal')), Str.get($r('app.string.settings_vertical'))],
+                segmentValues: [
+                  PerfOverlayOrientationIds.HORIZONTAL, PerfOverlayOrientationIds.VERTICAL
+                ],
                 onSegmentChange: (value: string) => {
                   this.perfOverlayOrientation = value;
                   this.saveSetting(SettingsKeys.PERF_OVERLAY_ORIENTATION, value);
                 }
               },
               {
-                title: '性能覆盖层位置',
+                title: Str.get($r('app.string.settings_overlay_position')),
                 type: 'grid',
                 visible: this.enablePerfOverlay,
                 value: this.perfOverlayPosition,
-                gridLabels: ['左上角', '顶部', '右上角', '左侧', '居中', '右侧', '左下角', '底部', '右下角'],
-                gridValues: ['左上角', '顶部', '右上角', '左侧', '居中', '右侧', '左下角', '底部', '右下角'],
+                gridLabels: [Str.get($r('app.string.settings_overlay_pos_top_left')), Str.get($r('app.string.settings_overlay_pos_top')), Str.get($r('app.string.settings_overlay_pos_top_right')), Str.get($r('app.string.settings_overlay_pos_left')), Str.get($r('app.string.settings_pos_center')), Str.get($r('app.string.settings_overlay_pos_right')), Str.get($r('app.string.settings_overlay_pos_bottom_left')), Str.get($r('app.string.settings_overlay_pos_bottom')), Str.get($r('app.string.settings_overlay_pos_bottom_right'))],
+                gridValues: [
+                  GridPositionIds.TOP_LEFT, GridPositionIds.TOP, GridPositionIds.TOP_RIGHT,
+                  GridPositionIds.CENTER_LEFT, GridPositionIds.CENTER, GridPositionIds.CENTER_RIGHT,
+                  GridPositionIds.BOTTOM_LEFT, GridPositionIds.BOTTOM, GridPositionIds.BOTTOM_RIGHT
+                ],
                 gridColumns: 3,
                 onGridSelect: (value: string) => {
                   this.perfOverlayPosition = value;
@@ -2493,8 +2545,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '锁定覆盖层',
-                subtitle: '锁定后不可拖动，触摸穿透',
+                title: Str.get($r('app.string.settings_overlay_lock')),
+                subtitle: Str.get($r('app.string.settings_overlay_lock_desc')),
                 type: 'toggle',
                 visible: this.enablePerfOverlay,
                 value: this.perfOverlayLocked,
@@ -2504,20 +2556,20 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '覆盖层显示项目',
-                subtitle: `已选 ${this.perfOverlayItems.length} 项`,
+                title: Str.get($r('app.string.settings_overlay_items')),
+                subtitle: Str.get($r('app.string.settings_overlay_items_count'), this.perfOverlayItems.length),
                 type: 'select',
                 visible: this.enablePerfOverlay,
                 action: () => this.showPerfOverlayItemsPicker()
               },
               {
-                title: '覆盖层预览',
+                title: Str.get($r('app.string.settings_overlay_preview')),
                 type: 'overlayPreview',
                 visible: this.enablePerfOverlay
               },
               {
-                title: '背景上下留白',
-                subtitle: '调整文字上下方的背景留白',
+                title: Str.get($r('app.string.settings_overlay_padding')),
+                subtitle: Str.get($r('app.string.settings_overlay_padding_desc')),
                 type: 'slider',
                 visible: this.enablePerfOverlay && this.appearanceSettingsReady,
                 value: this.perfOverlayVerticalPadding,
@@ -2531,7 +2583,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '覆盖层大小',
+                title: Str.get($r('app.string.settings_overlay_size')),
                 type: 'slider',
                 visible: this.enablePerfOverlay && this.appearanceSettingsReady,
                 value: this.perfOverlayFontSize,
@@ -2545,8 +2597,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '背景透明度',
-                subtitle: '0% 为不透明，100% 为完全透明',
+                title: Str.get($r('app.string.settings_overlay_transparency')),
+                subtitle: Str.get($r('app.string.settings_overlay_transparency_desc')),
                 type: 'slider',
                 visible: this.enablePerfOverlay,
                 value: this.perfOverlayBgOpacity,
@@ -2560,8 +2612,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '恢复覆盖层外观默认值',
-                subtitle: '恢复大小、留白和背景透明度',
+                title: Str.get($r('app.string.settings_overlay_reset')),
+                subtitle: Str.get($r('app.string.settings_overlay_reset_desc')),
                 type: 'action',
                 visible: this.enablePerfOverlay && this.appearanceSettingsReady,
                 action: () => {
@@ -2574,8 +2626,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '串流后延迟提示',
-                subtitle: '串流结束后显示延迟统计',
+                title: Str.get($r('app.string.settings_latency_toast')),
+                subtitle: Str.get($r('app.string.settings_latency_toast_desc')),
                 type: 'toggle',
                 value: this.latencyToast,
                 action: () => {
@@ -2584,8 +2636,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '禁用警告',
-                subtitle: '隐藏性能警告提示',
+                title: Str.get($r('app.string.settings_disable_warnings')),
+                subtitle: Str.get($r('app.string.settings_disable_warnings_desc')),
                 type: 'toggle',
                 value: this.disableWarnings,
                 action: () => {
@@ -2594,7 +2646,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '开发者模式',
+                title: Str.get($r('app.string.settings_dev_mode')),
                 subtitle: this.getDeveloperModeSubtitle(),
                 type: 'toggle',
                 value: this.developerMode,
@@ -2609,11 +2661,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'ui',
             icon: $r('sys.symbol.display'),
-            title: '界面',
+            title: Str.get($r('app.string.settings_ui')),
             items: [
               {
-                title: '小图标模式',
-                subtitle: '使用更小的应用图标',
+                title: Str.get($r('app.string.settings_small_icons')),
+                subtitle: Str.get($r('app.string.settings_small_icons_desc')),
                 type: 'toggle',
                 value: this.smallIconMode,
                 action: () => {
@@ -2621,20 +2673,20 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '背景图片',
+                title: Str.get($r('app.string.settings_bg_image')),
                 subtitle: this.getBackgroundImageTypeLabel(),
                 type: 'select',
                 action: () => this.showBackgroundImageTypePicker()
               },
               {
-                title: '自定义背景图 URL',
-                subtitle: this.backgroundImageUrl || '使用默认 API',
+                title: Str.get($r('app.string.settings_bg_image_url')),
+                subtitle: this.backgroundImageUrl || Str.get($r('app.string.settings_bg_image_default_api')),
                 type: 'action',
                 action: () => this.showBackgroundImageUrlInput()
               },
               {
-                title: '恢复串流',
-                subtitle: '启动时恢复上次串流',
+                title: Str.get($r('app.string.settings_resume_stream')),
+                subtitle: Str.get($r('app.string.settings_resume_stream_desc')),
                 type: 'toggle',
                 value: this.resumeStream,
                 action: () => {
@@ -2643,8 +2695,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '启用 ESC 菜单',
-                subtitle: '按 ESC 键显示菜单',
+                title: Str.get($r('app.string.settings_esc_menu')),
+                subtitle: Str.get($r('app.string.settings_esc_menu_desc')),
                 type: 'toggle',
                 value: this.enableEscMenu,
                 action: () => {
@@ -2653,7 +2705,7 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: 'ESC 菜单按键',
+                title: Str.get($r('app.string.settings_esc_menu_key')),
                 type: 'segment',
                 value: this.escMenuKey,
                 visible: this.enableEscMenu,
@@ -2664,8 +2716,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '后台保活',
-                subtitle: '串流时保持后台运行，防止切后台后画面冻结',
+                title: Str.get($r('app.string.settings_keep_alive')),
+                subtitle: Str.get($r('app.string.settings_keep_alive_desc')),
                 type: 'toggle',
                 value: this.enableBackgroundTask,
                 action: () => {
@@ -2680,11 +2732,11 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'backup',
             icon: $r('sys.symbol.share'),
-            title: '备份与恢复',
+            title: Str.get($r('app.string.settings_backup_restore')),
             items: [
               {
-                title: '自动备份',
-                subtitle: this.autoBackupEnabled ? '已开启，设置变更时自动保存' : '开启后每次修改设置自动备份到文件',
+                title: Str.get($r('app.string.settings_auto_backup')),
+                subtitle: this.autoBackupEnabled ? Str.get($r('app.string.settings_auto_backup_on_desc')) : Str.get($r('app.string.settings_auto_backup_off_desc')),
                 type: 'toggle',
                 value: this.autoBackupEnabled,
                 action: async () => {
@@ -2698,16 +2750,16 @@ struct SettingsPageV2 {
                 }
               } as SettingItem,
               {
-                title: '导出设置',
-                subtitle: '将所有设置、自定义按键、电脑列表导出为文件',
+                title: Str.get($r('app.string.settings_export')),
+                subtitle: Str.get($r('app.string.settings_export_desc')),
                 type: 'action',
                 action: () => {
                   SettingsBackupService.exportToFile();
                 }
               } as SettingItem,
               {
-                title: '导入设置',
-                subtitle: '从备份文件恢复全部设置（需重启应用）',
+                title: Str.get($r('app.string.settings_import')),
+                subtitle: Str.get($r('app.string.settings_import_desc')),
                 type: 'action',
                 action: async () => {
                   if (await SettingsBackupService.importFromFile()) {
@@ -2718,8 +2770,8 @@ struct SettingsPageV2 {
                 }
               } as SettingItem,
               {
-                title: '还原默认设置',
-                subtitle: '清除所有自定义设置，恢复出厂默认值',
+                title: Str.get($r('app.string.settings_reset')),
+                subtitle: Str.get($r('app.string.settings_reset_desc')),
                 type: 'action',
                 action: () => {
                   this.confirmResetSettings();
@@ -2732,36 +2784,36 @@ struct SettingsPageV2 {
           this.SettingsGroup({
             id: 'about',
             icon: $r('sys.symbol.info_circle_fill'),
-            title: '关于',
+            title: Str.get($r('app.string.settings_about')),
             items: [
               {
-                title: '版本',
+                title: Str.get($r('app.string.settings_version')),
                 subtitle: this.appVersion,
                 type: 'action',
                 action: () => {
                   const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.appVersion);
                   pasteboard.getSystemPasteboard().setDataSync(pasteData);
-                  this.showToast(`已复制版本号: ${this.appVersion}`);
+                  this.showToast(Str.get($r('app.string.settings_version_copied'), this.appVersion));
                 }
               },
               {
-                title: '上次串流诊断',
-                subtitle: '复制最近一次串流的帧率与 PTS 调度数据',
+                title: Str.get($r('app.string.settings_last_diag')),
+                subtitle: Str.get($r('app.string.settings_last_diag_desc')),
                 type: 'action',
                 action: async () => {
                   await this.copyLastStreamDiagnostics();
                 }
               },
               {
-                title: '更新日志',
-                subtitle: '查看版本更新历史',
+                title: Str.get($r('app.string.settings_changelog')),
+                subtitle: Str.get($r('app.string.settings_changelog_desc')),
                 type: 'action',
                 action: () => {
                   this.showChangelog();
                 }
               },
               {
-                title: '开源项目',
+                title: Str.get($r('app.string.settings_open_source')),
                 subtitle: 'github.com/AlkaidLab/moonlight-harmony',
                 type: 'action',
                 action: () => {
@@ -2770,31 +2822,31 @@ struct SettingsPageV2 {
               },
               {
                 title: 'Foundation Sunshine',
-                subtitle: '游戏串流服务端',
+                subtitle: Str.get($r('app.string.settings_streaming_host')),
                 type: 'action',
                 action: () => {
                   this.openUrl('https://github.com/qiin2333/foundation-sunshine');
                 }
               },
               {
-                title: '反馈与建议',
-                subtitle: '在 GitHub Issues 提交问题或建议',
+                title: Str.get($r('app.string.settings_feedback')),
+                subtitle: Str.get($r('app.string.settings_feedback_desc')),
                 type: 'action',
                 action: () => {
                   this.openUrl('https://github.com/AlkaidLab/moonlight-harmony/issues/new');
                 }
               },
               {
-                title: '开源库说明',
-                subtitle: '查看使用的开源库及许可证',
+                title: Str.get($r('app.string.settings_licenses')),
+                subtitle: Str.get($r('app.string.settings_licenses_desc')),
                 type: 'action',
                 action: () => {
                   this.showOpenSourceLicenses();
                 }
               },
               {
-                title: '隐私政策',
-                subtitle: '查看数据收集和使用说明',
+                title: Str.get($r('app.string.settings_privacy')),
+                subtitle: Str.get($r('app.string.settings_privacy_desc')),
                 type: 'action',
                 action: () => {
                   this.showPrivacyPolicy();
@@ -2864,11 +2916,11 @@ struct SettingsPageV2 {
       .onClick(() => AppNav.pop())
 
       Column() {
-        Text('设置')
+        Text(Str.get($r('app.string.settings_page_title')))
           .fontSize(AppSizes.FontTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.Primary)
-        Text('自定义串流体验')
+        Text(Str.get($r('app.string.settings_subtitle')))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextSecondary)
           .margin({ top: 2 })
@@ -2885,6 +2937,13 @@ struct SettingsPageV2 {
       top: this.topSafeHeight,
       bottom: AppSpacing.Large
     })
+  }
+
+  /** 九宫格当前值的显示文字：存储值是 ID，需换成对应格子的标签 */
+  private getGridValueLabel(item: SettingItem): string {
+    const value = item.value as string;
+    const index = item.gridValues?.indexOf(value) ?? -1;
+    return item.gridLabels?.[index] ?? value;
   }
 
   @Builder
@@ -2912,6 +2971,7 @@ struct SettingsPageV2 {
               .margin({ left: AppSpacing.Small })
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
           }
           .width('100%')
           .height(44)
@@ -2928,7 +2988,7 @@ struct SettingsPageV2 {
       .width('100%')
       .padding({ left: AppSpacing.Medium, right: AppSpacing.Small, top: AppSpacing.Medium })
     }
-    .width(180)
+    .width(208)
     .height('100%')
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
@@ -3065,7 +3125,7 @@ struct SettingsPageV2 {
           fontSize: this.perfOverlayFontSize,
           verticalPadding: this.perfOverlayVerticalPadding,
           backgroundTransparency: this.perfOverlayBgOpacity,
-          isVertical: this.perfOverlayOrientation === '垂直'
+          isVertical: this.perfOverlayOrientation === PerfOverlayOrientationIds.VERTICAL
         })
       }
       .width('100%')
@@ -3153,7 +3213,7 @@ struct SettingsPageV2 {
             .fontColor(item.disabled ? AppColors.TextSecondary : AppColors.TextPrimary)
           Blank()
           // 显示当前选中值
-          Text(item.value as string)
+          Text(this.getGridValueLabel(item))
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.Primary)
         }
@@ -3345,15 +3405,15 @@ struct SettingsPageV2 {
 
   private showUpscaleModePicker(): void {
     const options: PickerOption[] = [
-      { title: '关闭', subtitle: '不使用超分辨率', value: 0 } as PickerOption,
-      { title: 'XEngine 硬件超分', subtitle: '华为 GPU 加速空间超分（推荐）', value: 1 } as PickerOption,
-      { title: 'FSR 1 软件超分', subtitle: 'AMD FidelityFX 边缘自适应上采样', value: 2 } as PickerOption,
-      { title: '自动', subtitle: '优先 XEngine，不支持时回退 FSR 1', value: 3 } as PickerOption,
+      { title: Str.get($r('app.string.settings_off')), subtitle: Str.get($r('app.string.settings_upscale_off_desc')), value: 0 } as PickerOption,
+      { title: Str.get($r('app.string.settings_upscale_xengine')), subtitle: Str.get($r('app.string.settings_upscale_xengine_desc')), value: 1 } as PickerOption,
+      { title: Str.get($r('app.string.settings_upscale_fsr')), subtitle: Str.get($r('app.string.settings_upscale_fsr_desc')), value: 2 } as PickerOption,
+      { title: Str.get($r('app.string.settings_auto')), subtitle: Str.get($r('app.string.settings_upscale_auto_desc')), value: 3 } as PickerOption,
     ];
 
     const config: PickerConfig = {
-      title: '超分辨率模式',
-      subtitle: '低分辨率串流 + GPU 超分 = 低带宽高画质',
+      title: Str.get($r('app.string.settings_upscale_mode')),
+      subtitle: Str.get($r('app.string.settings_upscale_mode_desc')),
       selectedValue: this.upscaleMode,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3367,16 +3427,16 @@ struct SettingsPageV2 {
 
   private showSdrToHdrModePicker(): void {
     const options: PickerOption[] = [
-      { title: '关闭', subtitle: '不进行 HDR 增强', value: 0 } as PickerOption,
-      { title: '自研 Shader', subtitle: 'SDR→HDR 逆向色调映射，可调亮度/饱和度/对比度', value: 1 } as PickerOption,
+      { title: Str.get($r('app.string.settings_off')), subtitle: Str.get($r('app.string.settings_hdr_enhance_off_desc')), value: 0 } as PickerOption,
+      { title: Str.get($r('app.string.settings_hdr_enhance_shader')), subtitle: Str.get($r('app.string.settings_hdr_enhance_shader_opt')), value: 1 } as PickerOption,
     ];
     if (this.aihdrSupported) {
-      options.push({ title: 'AIHDR', subtitle: '系统 AI HDR 增强，画质更自然', value: 2 } as PickerOption);
+      options.push({ title: 'AIHDR', subtitle: Str.get($r('app.string.settings_hdr_enhance_aihdr_opt')), value: 2 } as PickerOption);
     }
 
     const config: PickerConfig = {
-      title: 'HDR 映像增强',
-      subtitle: this.aihdrSupported ? '将 SDR 画面增强为 HDR 显示效果' : '将 SDR 画面增强为 HDR 显示效果（当前设备不支持 AIHDR）',
+      title: Str.get($r('app.string.settings_hdr_enhance')),
+      subtitle: this.aihdrSupported ? Str.get($r('app.string.settings_hdr_enhance_picker_desc')) : Str.get($r('app.string.settings_hdr_enhance_picker_no_ai')),
       selectedValue: this.sdrToHdrMode,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3417,7 +3477,7 @@ struct SettingsPageV2 {
       
       if (!isPreset) {
         nativeOptions.push({
-          title: '本机分辨率',
+          title: Str.get($r('app.string.settings_native_res')),
           subtitle: `${this.nativeWidth}×${this.nativeHeight}`,
           value: 'native'
         } as PickerOption);
@@ -3435,15 +3495,15 @@ struct SettingsPageV2 {
         const parts = res.split('x');
         return { 
           title: res, 
-          subtitle: `自定义: ${parts[0]}×${parts[1]}`, 
+          subtitle: Str.get($r('app.string.settings_custom_res_value'), parts[0], parts[1]), 
           value: res 
         } as PickerOption;
       });
     
     // 添加"自定义..."选项
     const customActionOption: PickerOption = {
-      title: '自定义...',
-      subtitle: '输入任意分辨率',
+      title: Str.get($r('app.string.settings_custom_more')),
+      subtitle: Str.get($r('app.string.settings_custom_res_any')),
       value: 'custom_input'
     } as PickerOption;
     
@@ -3451,19 +3511,19 @@ struct SettingsPageV2 {
     const manageOptions: PickerOption[] = [];
     if (this.customResolutions.length > 0) {
       manageOptions.push(
-        { title: '管理自定义分辨率', subtitle: `已添加 ${this.customResolutions.length} 个，点击管理`, value: 'manage_custom' } as PickerOption
+        { title: Str.get($r('app.string.settings_custom_res_manage')), subtitle: Str.get($r('app.string.settings_custom_res_manage_desc'), this.customResolutions.length), value: 'manage_custom' } as PickerOption
       );
     }
     
     const inheritOptions: PickerOption[] = remote ? [
-      { title: '跟随全局', subtitle: '当前：' + this.formatResolution(this.resolution), value: '' } as PickerOption
+      { title: Str.get($r('app.string.settings_follow_global')), subtitle: Str.get($r('app.string.settings_current_value'), this.formatResolution(this.resolution)), value: '' } as PickerOption
     ] : [];
     const allOptions = [...inheritOptions, ...presetOptions, ...nativeOptions, ...customOptions,
       customActionOption, ...manageOptions];
     
     const config: PickerConfig = {
-      title: remote ? '选择远程分辨率' : '选择分辨率',
-      subtitle: '选择适合您显示器的分辨率',
+      title: remote ? Str.get($r('app.string.settings_select_remote_res')) : Str.get($r('app.string.settings_select_res')),
+      subtitle: Str.get($r('app.string.settings_select_res_desc')),
       selectedValue: remote ? this.remoteResolution : this.resolution,
       options: allOptions,
       onSelect: (option: PickerOption) => {
@@ -3500,26 +3560,26 @@ struct SettingsPageV2 {
       const ratio = this.calcAspectRatio(w, h);
       return {
         title: `${parts[0]}×${parts[1]}`,
-        subtitle: ratio ? `${ratio} — 点击删除` : '点击删除',
+        subtitle: ratio ? Str.get($r('app.string.settings_custom_res_tap_delete_ratio'), ratio) : Str.get($r('app.string.settings_custom_res_tap_delete')),
         value: `delete:${res}`
       } as PickerOption;
     });
 
     // 添加操作选项
     const actionOptions: PickerOption[] = [
-      { title: '+ 添加新分辨率', subtitle: '输入宽度和高度', value: 'action:add' } as PickerOption,
+      { title: Str.get($r('app.string.settings_custom_res_add_new')), subtitle: Str.get($r('app.string.settings_custom_res_enter')), value: 'action:add' } as PickerOption,
     ];
     if (this.customResolutions.length > 0) {
       actionOptions.push(
-        { title: '清空全部', subtitle: `删除所有 ${this.customResolutions.length} 个自定义分辨率`, value: 'action:clear' } as PickerOption
+        { title: Str.get($r('app.string.settings_custom_res_clear')), subtitle: Str.get($r('app.string.settings_custom_res_clear_desc'), this.customResolutions.length), value: 'action:clear' } as PickerOption
       );
     }
 
     const allOptions = [...existingOptions, ...actionOptions];
     
     const config: PickerConfig = {
-      title: '自定义分辨率管理',
-      subtitle: this.customResolutions.length > 0 ? `已添加 ${this.customResolutions.length} 个` : '暂无自定义分辨率',
+      title: Str.get($r('app.string.settings_custom_res_manage_title')),
+      subtitle: this.customResolutions.length > 0 ? Str.get($r('app.string.settings_custom_res_count'), this.customResolutions.length) : Str.get($r('app.string.settings_custom_res_none')),
       selectedValue: '',
       options: allOptions,
       onSelect: (option: PickerOption) => {
@@ -3554,11 +3614,11 @@ struct SettingsPageV2 {
    */
   private showPredefinedCustomResolutions(): void {
     const predefinedResolutions: PickerOption[] = [
-      { title: '21:9 超宽 2K', subtitle: '2560×1080', value: '2560x1080' } as PickerOption,
-      { title: '21:9 超宽 QHD', subtitle: '3440×1440', value: '3440x1440' } as PickerOption,
-      { title: '21:9 超宽 4K', subtitle: '5120×2160', value: '5120x2160' } as PickerOption,
-      { title: '32:9 超超宽 1080p', subtitle: '3840×1080', value: '3840x1080' } as PickerOption,
-      { title: '32:9 超超宽 1440p', subtitle: '5120×1440', value: '5120x1440' } as PickerOption,
+      { title: Str.get($r('app.string.settings_uw21_2k')), subtitle: '2560×1080', value: '2560x1080' } as PickerOption,
+      { title: Str.get($r('app.string.settings_uw21_qhd')), subtitle: '3440×1440', value: '3440x1440' } as PickerOption,
+      { title: Str.get($r('app.string.settings_uw21_4k')), subtitle: '5120×2160', value: '5120x2160' } as PickerOption,
+      { title: Str.get($r('app.string.settings_uw32_1080')), subtitle: '3840×1080', value: '3840x1080' } as PickerOption,
+      { title: Str.get($r('app.string.settings_uw32_1440')), subtitle: '5120×1440', value: '5120x1440' } as PickerOption,
       { title: '16:10 WUXGA', subtitle: '1920×1200', value: '1920x1200' } as PickerOption,
       { title: '16:10 WQXGA', subtitle: '2560×1600', value: '2560x1600' } as PickerOption,
       { title: '4:3 XGA', subtitle: '1024×768', value: '1024x768' } as PickerOption,
@@ -3568,13 +3628,13 @@ struct SettingsPageV2 {
     ].filter(opt => !this.customResolutions.includes(opt.value as string));
 
     if (predefinedResolutions.length === 0) {
-      this.showToast('所有预设分辨率都已添加');
+      this.showToast(Str.get($r('app.string.settings_custom_res_all_added')));
       return;
     }
 
     const config: PickerConfig = {
-      title: '选择自定义分辨率',
-      subtitle: '选择要添加的非标准分辨率',
+      title: Str.get($r('app.string.settings_custom_res_select')),
+      subtitle: Str.get($r('app.string.settings_custom_res_select_desc')),
       selectedValue: '',
       options: predefinedResolutions,
       onSelect: (option: PickerOption) => {
@@ -3591,7 +3651,7 @@ struct SettingsPageV2 {
     // 验证格式
     const match = resolution.match(/^(\d+)x(\d+)$/);
     if (!match) {
-      this.showToast('分辨率格式无效，应为: 宽度x高度');
+      this.showToast(Str.get($r('app.string.settings_custom_res_bad_format')));
       return;
     }
 
@@ -3600,11 +3660,11 @@ struct SettingsPageV2 {
 
     // 验证范围
     if (width < 320 || width > 7680) {
-      this.showToast('宽度必须在 320-7680 之间');
+      this.showToast(Str.get($r('app.string.settings_custom_res_width_range')));
       return;
     }
     if (height < 240 || height > 4320) {
-      this.showToast('高度必须在 240-4320 之间');
+      this.showToast(Str.get($r('app.string.settings_custom_res_height_range')));
       return;
     }
     
@@ -3612,7 +3672,7 @@ struct SettingsPageV2 {
     if (width % 2 !== 0 || height % 2 !== 0) {
       const correctedWidth = width % 2 !== 0 ? width + 1 : width;
       const correctedHeight = height % 2 !== 0 ? height + 1 : height;
-      this.showToast(`宽高必须为偶数，建议使用: ${correctedWidth}x${correctedHeight}`, 3000);
+      this.showToast(Str.get($r('app.string.settings_custom_res_even'), correctedWidth, correctedHeight), 3000);
       return;
     }
 
@@ -3622,9 +3682,9 @@ struct SettingsPageV2 {
         this.remoteResolution = resolution;
         this.saveSetting(SettingsKeys.REMOTE_RESOLUTION, resolution);
         this.customResolutionForRemote = false;
-        this.showToast(`已选择远程分辨率: ${resolution}`);
+        this.showToast(Str.get($r('app.string.settings_remote_res_selected'), resolution));
       } else {
-        this.showToast('该分辨率已存在');
+        this.showToast(Str.get($r('app.string.settings_custom_res_exists')));
       }
       return;
     }
@@ -3637,7 +3697,7 @@ struct SettingsPageV2 {
       this.saveSetting(SettingsKeys.REMOTE_RESOLUTION, resolution);
       this.customResolutionForRemote = false;
     }
-    this.showToast(`已添加: ${resolution}`);
+    this.showToast(Str.get($r('app.string.settings_custom_res_added'), resolution));
   }
 
   /**
@@ -3646,7 +3706,7 @@ struct SettingsPageV2 {
   private removeCustomResolution(resolution: string): void {
     const idx = this.customResolutions.indexOf(resolution);
     if (idx === -1) {
-      this.showToast('该分辨率不存在');
+      this.showToast(Str.get($r('app.string.settings_custom_res_missing')));
       return;
     }
     this.customResolutions = this.customResolutions.filter(r => r !== resolution);
@@ -3659,9 +3719,9 @@ struct SettingsPageV2 {
     if (this.resolution === resolution) {
       this.resolution = '1080p';
       this.saveSetting(SettingsKeys.RESOLUTION, '1080p');
-      this.showToast(`已删除 ${resolution}，分辨率已回退为 1080p`);
+      this.showToast(Str.get($r('app.string.settings_custom_res_deleted_fallback'), resolution));
     } else {
-      this.showToast(`已删除: ${resolution}`);
+      this.showToast(Str.get($r('app.string.settings_custom_res_deleted'), resolution));
     }
   }
 
@@ -3670,18 +3730,18 @@ struct SettingsPageV2 {
    */
   private clearAllCustomResolutions(): void {
     if (this.customResolutions.length === 0) {
-      this.showToast('没有自定义分辨率需要清空');
+      this.showToast(Str.get($r('app.string.settings_custom_res_nothing_to_clear')));
       return;
     }
 
     try {
       // 官方替代 API：UIContext 作用域的 showDialog（全局 promptAction.showDialog 已废弃）
       this.getUIContext().getPromptAction().showDialog({
-        title: '确认清空',
-        message: `确定要清空所有 ${this.customResolutions.length} 个自定义分辨率吗？`,
+        title: Str.get($r('app.string.settings_custom_res_clear_confirm')),
+        message: Str.get($r('app.string.settings_custom_res_clear_confirm_msg'), this.customResolutions.length),
         buttons: [
-          { text: '确定', color: AppColors.Error },
-          { text: '取消', color: AppColors.TextSecondary }
+          { text: Str.get($r('app.string.settings_ok')), color: AppColors.Error },
+          { text: Str.get($r('app.string.settings_cancel')), color: AppColors.TextSecondary }
         ]
       }).then((result) => {
         if (result.index === 0) {
@@ -3691,7 +3751,7 @@ struct SettingsPageV2 {
             this.remoteResolution = '';
             this.saveSetting(SettingsKeys.REMOTE_RESOLUTION, '');
           }
-          this.showToast('已清空所有自定义分辨率');
+          this.showToast(Str.get($r('app.string.settings_custom_res_cleared')));
         }
       }).catch((err: Error) => {
         Logger.warn('SettingsPageV2', `清空自定义分辨率弹窗交互失败: ${err.message}`);
@@ -3708,11 +3768,11 @@ struct SettingsPageV2 {
   private confirmResetSettings(): void {
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: '还原默认设置',
-        message: '确定要将所有设置恢复为默认值吗？此操作不可撤销。\n\n已添加的电脑和配对信息不会受到影响。',
+        title: Str.get($r('app.string.settings_reset')),
+        message: Str.get($r('app.string.settings_reset_confirm_msg')),
         buttons: [
-          { text: '还原', color: AppColors.Error },
-          { text: '取消', color: AppColors.TextSecondary }
+          { text: Str.get($r('app.string.settings_reset_confirm_button')), color: AppColors.Error },
+          { text: Str.get($r('app.string.settings_cancel')), color: AppColors.TextSecondary }
         ]
       }).then(async (result) => {
         if (result.index === 0) {
@@ -3728,10 +3788,10 @@ struct SettingsPageV2 {
               ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
                 (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
             this.loadSettings();
-            this.showToast('已还原默认设置');
+            this.showToast(Str.get($r('app.string.settings_reset_done')));
           } catch (e) {
             this.appearanceSettingsReady = appearanceWasReady;
-            this.showToast('还原失败，请重试');
+            this.showToast(Str.get($r('app.string.settings_reset_failed')));
           }
         }
       }).catch((err: Error) => {
@@ -3760,29 +3820,29 @@ struct SettingsPageV2 {
 
     // 基础帧率选项（所有设备通用）
     const presetOptions: PickerOption[] = [
-      { title: '30 FPS', subtitle: '流畅，低带宽', value: '30 FPS' } as PickerOption,
-      { title: '60 FPS', subtitle: '推荐，平衡', value: '60 FPS' } as PickerOption,
+      { title: '30 FPS', subtitle: Str.get($r('app.string.settings_fps_30_desc')), value: '30 FPS' } as PickerOption,
+      { title: '60 FPS', subtitle: Str.get($r('app.string.settings_fps_60_desc')), value: '60 FPS' } as PickerOption,
     ];
 
     // 根据设备刷新率动态添加高帧率选项
     if (matchedRate >= 90) {
-      presetOptions.push({ title: '90 FPS', subtitle: '高刷新率', value: '90 FPS' } as PickerOption);
+      presetOptions.push({ title: '90 FPS', subtitle: Str.get($r('app.string.settings_fps_90_desc')), value: '90 FPS' } as PickerOption);
     }
     if (matchedRate >= 120) {
       presetOptions.push(
-        { title: '119.88 FPS', subtitle: '视频标准 (NTSC)', value: '119.88 FPS' } as PickerOption,
-        { title: '120 FPS', subtitle: '极致体验', value: '120 FPS' } as PickerOption
+        { title: '119.88 FPS', subtitle: Str.get($r('app.string.settings_fps_ntsc_desc')), value: '119.88 FPS' } as PickerOption,
+        { title: '120 FPS', subtitle: Str.get($r('app.string.settings_fps_120_desc')), value: '120 FPS' } as PickerOption
       );
     }
     if (matchedRate >= 144) {
-      presetOptions.push({ title: '144 FPS', subtitle: '高刷屏专属', value: '144 FPS' } as PickerOption);
+      presetOptions.push({ title: '144 FPS', subtitle: Str.get($r('app.string.settings_fps_144_desc')), value: '144 FPS' } as PickerOption);
     }
     // 如果设备刷新率不在预设中（如 165Hz, 240Hz 等），动态添加
     const knownRates: number[] = [30, 60, 90, 120, 144];
     if (matchedRate > 60 && matchedRate <= 360 && !knownRates.includes(matchedRate)) {
       presetOptions.push({
         title: matchedRate.toString() + ' FPS',
-        subtitle: '匹配设备屏幕 (' + deviceRefreshRate.toString() + 'Hz)',
+        subtitle: Str.get($r('app.string.settings_fps_match_screen'), deviceRefreshRate),
         value: matchedRate.toString() + ' FPS'
       } as PickerOption);
     }
@@ -3792,42 +3852,42 @@ struct SettingsPageV2 {
     if (this.customFps > 0) {
       customOptions.push({
         title: `${this.customFps} FPS`,
-        subtitle: '自定义帧率',
-        value: `自定义:${this.customFps}`
+        subtitle: Str.get($r('app.string.settings_custom_fps')),
+        value: FpsValues.makeCustom(this.customFps)
       } as PickerOption);
     }
-    if (!remote && this.fps.startsWith('自定义:') &&
-      this.fps !== '自定义:' + this.customFps.toString()) {
+    if (!remote && FpsValues.isCustom(this.fps) &&
+      this.fps !== FpsValues.makeCustom(this.customFps)) {
       customOptions.push({
         title: this.fps.split(':')[1] + ' FPS',
-        subtitle: '当前全局自定义帧率',
+        subtitle: Str.get($r('app.string.settings_custom_fps_global')),
         value: this.fps
       });
     }
-    if (remote && this.remoteFps.startsWith('自定义:') &&
-      this.remoteFps !== '自定义:' + this.customFps.toString()) {
+    if (remote && FpsValues.isCustom(this.remoteFps) &&
+      this.remoteFps !== FpsValues.makeCustom(this.customFps)) {
       customOptions.push({
         title: `${this.remoteFps.split(':')[1]} FPS`,
-        subtitle: '当前远程自定义帧率',
+        subtitle: Str.get($r('app.string.settings_custom_fps_remote')),
         value: this.remoteFps
       } as PickerOption);
     }
     
     // 添加"自定义..."选项
     const customActionOption: PickerOption = {
-      title: '自定义...',
-      subtitle: '输入任意帧率值',
+      title: Str.get($r('app.string.settings_custom_more')),
+      subtitle: Str.get($r('app.string.settings_custom_fps_any')),
       value: 'custom_input'
     } as PickerOption;
     
     const inheritOptions: PickerOption[] = remote ? [
-      { title: '跟随全局', subtitle: '当前：' + this.formatFps(this.fps), value: '' } as PickerOption
+      { title: Str.get($r('app.string.settings_follow_global')), subtitle: Str.get($r('app.string.settings_current_value'), this.formatFps(this.fps)), value: '' } as PickerOption
     ] : [];
     const options = [...inheritOptions, ...presetOptions, ...customOptions, customActionOption];
     
     const config: PickerConfig = {
-      title: remote ? '选择远程帧率' : '选择帧率',
-      subtitle: supportedRates.length > 0 ? `屏幕最高 ${deviceRefreshRate}Hz · 更高帧率需要更多带宽` : '屏幕最高刷新率未知 · 请按设备能力选择',
+      title: remote ? Str.get($r('app.string.settings_select_remote_fps')) : Str.get($r('app.string.settings_select_fps')),
+      subtitle: supportedRates.length > 0 ? Str.get($r('app.string.settings_select_fps_desc'), deviceRefreshRate) : Str.get($r('app.string.settings_select_fps_unknown_desc')),
       selectedValue: remote ? this.remoteFps : this.fps,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3854,17 +3914,17 @@ struct SettingsPageV2 {
    */
   private showHomeButtonActionPicker(): void {
     const options: PickerOption[] = [
-      { title: '发送 Guide 键', subtitle: 'Xbox Guide / PS Home / Mode', value: 'guide' } as PickerOption,
-      { title: '发送 Select 键', subtitle: '返回/选择键', value: 'select' } as PickerOption,
-      { title: '切换鼠标模式', subtitle: '切换触摸屏鼠标模拟', value: 'toggle_mouse' } as PickerOption,
-      { title: '切换性能图层', subtitle: '显示/隐藏性能监控', value: 'toggle_perf' } as PickerOption,
-      { title: '显示游戏菜单', subtitle: '打开 ESC 菜单', value: 'show_menu' } as PickerOption,
-      { title: '无动作', subtitle: '忽略此按键', value: 'none' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_send_guide')), subtitle: 'Xbox Guide / PS Home / Mode', value: 'guide' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_send_select')), subtitle: Str.get($r('app.string.settings_home_select_desc')), value: 'select' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_toggle_mouse')), subtitle: Str.get($r('app.string.settings_home_toggle_mouse_desc')), value: 'toggle_mouse' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_toggle_perf')), subtitle: Str.get($r('app.string.settings_home_toggle_perf_desc')), value: 'toggle_perf' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_show_menu')), subtitle: Str.get($r('app.string.settings_home_show_menu_desc')), value: 'show_menu' } as PickerOption,
+      { title: Str.get($r('app.string.settings_home_none')), subtitle: Str.get($r('app.string.settings_home_none_desc')), value: 'none' } as PickerOption,
     ];
 
     const config: PickerConfig = {
-      title: 'Guide/Mode 键动作',
-      subtitle: '设置 2313 兼容键的动作；部分手柄会把 Home/Guide/Mode 映射到这里',
+      title: Str.get($r('app.string.settings_home_action')),
+      subtitle: Str.get($r('app.string.settings_home_picker_desc')),
       selectedValue: this.gcButtonHomeMapping,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3882,9 +3942,9 @@ struct SettingsPageV2 {
    * 显示自定义帧率输入框
    */
   private showCustomFpsInput(): void {
-    this.textInputTitle = '自定义帧率';
-    this.textInputPlaceholder = '输入帧率值 (如: 144)';
-    this.textInputValue = this.customFpsForRemote && this.remoteFps.startsWith('自定义:') ?
+    this.textInputTitle = Str.get($r('app.string.settings_custom_fps'));
+    this.textInputPlaceholder = Str.get($r('app.string.settings_custom_fps_placeholder'));
+    this.textInputValue = this.customFpsForRemote && FpsValues.isCustom(this.remoteFps) ?
       this.remoteFps.split(':')[1] : this.customFps > 0 ? this.customFps.toString() : '';
     this.textInputCallback = (value: string) => {
       if (value && value.trim()) {
@@ -3903,28 +3963,28 @@ struct SettingsPageV2 {
     
     // 验证帧率值
     if (!/^\d+$/.test(value) || isNaN(fps)) {
-      this.showToast('请输入有效的整数');
+      this.showToast(Str.get($r('app.string.settings_custom_fps_invalid')));
       return;
     }
     
     if (fps < 10 || fps > 360) {
-      this.showToast('帧率必须在 10-360 之间');
+      this.showToast(Str.get($r('app.string.settings_custom_fps_range')));
       return;
     }
     
     // 远程帧率保存在独立设置中，避免覆盖全局的自定义选项。
     if (this.customFpsForRemote) {
-      this.remoteFps = `自定义:${fps}`;
+      this.remoteFps = FpsValues.makeCustom(fps);
       this.saveSetting(SettingsKeys.REMOTE_FPS, this.remoteFps);
       this.customFpsForRemote = false;
     } else {
       this.customFps = fps;
       this.saveSetting(SettingsKeys.CUSTOM_FPS, fps);
-      this.fps = `自定义:${fps}`;
+      this.fps = FpsValues.makeCustom(fps);
       this.saveSetting(SettingsKeys.FPS, this.fps);
     }
     
-    this.showToast(`已设置帧率为 ${fps} FPS`);
+    this.showToast(Str.get($r('app.string.settings_custom_fps_set'), fps));
   }
 
   // 已转换为 Slider，保留空方法以防未来需要
@@ -3932,13 +3992,13 @@ struct SettingsPageV2 {
 
   private showRemoteBitratePicker(): void {
     const options: PickerOption[] = [
-      { title: '跟随全局', subtitle: this.bitrate === 0 ? '自动（按远程画面推荐）' :
+      { title: Str.get($r('app.string.settings_follow_global')), subtitle: this.bitrate === 0 ? Str.get($r('app.string.settings_remote_bitrate_auto')) :
         this.bitrate.toString() + ' Mbps', value: -1 } as PickerOption,
-      { title: '自动推荐', subtitle: '按远程分辨率和帧率计算', value: 0 } as PickerOption,
-      { title: '手动设置', subtitle: '设置独立的远程码率上限', value: 1 } as PickerOption
+      { title: Str.get($r('app.string.settings_auto_recommended')), subtitle: Str.get($r('app.string.settings_remote_bitrate_auto_desc')), value: 0 } as PickerOption,
+      { title: Str.get($r('app.string.settings_manual')), subtitle: Str.get($r('app.string.settings_remote_bitrate_manual_desc')), value: 1 } as PickerOption
     ];
     this.showPicker({
-      title: '远程码率上限',
+      title: Str.get($r('app.string.settings_remote_bitrate_max')),
       selectedValue: this.remoteBitrate > 0 ? 1 : this.remoteBitrate,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3953,13 +4013,13 @@ struct SettingsPageV2 {
 
   private showAudioConfigPicker(): void {
     const options: PickerOption[] = [
-      { title: '立体声', subtitle: '双声道', value: '立体声' } as PickerOption,
-      { title: '5.1 环绕', subtitle: '家庭影院', value: '5.1 环绕' } as PickerOption,
-      { title: '7.1 环绕', subtitle: '专业音响', value: '7.1 环绕' } as PickerOption
+      { title: Str.get($r('app.string.settings_audio_stereo')), subtitle: Str.get($r('app.string.settings_audio_stereo_desc')), value: AudioConfigIds.STEREO } as PickerOption,
+      { title: Str.get($r('app.string.settings_audio_51')), subtitle: Str.get($r('app.string.settings_audio_51_desc')), value: AudioConfigIds.SURROUND_51 } as PickerOption,
+      { title: Str.get($r('app.string.settings_audio_71')), subtitle: Str.get($r('app.string.settings_audio_71_desc')), value: AudioConfigIds.SURROUND_71 } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择音频配置',
-      subtitle: '根据您的音响设备选择',
+      title: Str.get($r('app.string.settings_select_audio')),
+      subtitle: Str.get($r('app.string.settings_select_audio_desc')),
       selectedValue: this.audioConfig,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -3972,13 +4032,13 @@ struct SettingsPageV2 {
 
   private showVideoFecPicker(): void {
     this.showPicker({
-      title: '丢包保护（FEC）',
-      subtitle: '下次串流生效；需要主机支持，旧主机保持原有保护方式',
+      title: Str.get($r('app.string.settings_fec')),
+      subtitle: Str.get($r('app.string.settings_fec_picker_desc')),
       selectedValue: this.videoFecPercentage,
       options: [
-        { title: '跟随主机', subtitle: '使用主机的保护设置', value: VIDEO_FEC_HOST } as PickerOption,
-        { title: '自动', subtitle: '根据网络反馈，在码率预算内调整画质与保护', value: VIDEO_FEC_AUTOMATIC } as PickerOption,
-        { title: '固定比例', subtitle: '优先使用客户端指定值，0% 关闭纠错', value: this.fixedVideoFecPercentage } as PickerOption
+        { title: Str.get($r('app.string.settings_fec_host')), subtitle: Str.get($r('app.string.settings_fec_host_desc')), value: VIDEO_FEC_HOST } as PickerOption,
+        { title: Str.get($r('app.string.settings_auto')), subtitle: Str.get($r('app.string.settings_fec_auto_opt')), value: VIDEO_FEC_AUTOMATIC } as PickerOption,
+        { title: Str.get($r('app.string.settings_fec_fixed')), subtitle: Str.get($r('app.string.settings_fec_fixed_opt')), value: this.fixedVideoFecPercentage } as PickerOption
       ],
       onSelect: (option: PickerOption) => {
         this.videoFecPercentage = option.value as number;
@@ -3994,53 +4054,53 @@ struct SettingsPageV2 {
     const av1Supported = caps?.supportsAV1 ?? false;
     
     const options: PickerOption[] = [
-      { title: '自动', subtitle: '系统自动选择', value: '自动' } as PickerOption,
+      { title: Str.get($r('app.string.settings_auto')), subtitle: Str.get($r('app.string.settings_codec_auto_desc')), value: VideoFormatIds.AUTO } as PickerOption,
       { 
         title: 'H.264', 
-        subtitle: h264Supported ? '兼容性最好' : '设备不支持', 
-        value: 'H.264' 
+        subtitle: h264Supported ? Str.get($r('app.string.settings_codec_h264_desc')) : Str.get($r('app.string.settings_codec_unsupported')), 
+        value: VideoFormatIds.H264 
       } as PickerOption,
       { 
         title: 'HEVC', 
-        subtitle: hevcSupported ? 'H.265，高效压缩' : '设备不支持（可能是模拟器）', 
-        value: 'HEVC' 
+        subtitle: hevcSupported ? Str.get($r('app.string.settings_codec_hevc_desc')) : Str.get($r('app.string.settings_codec_unsupported_emulator')), 
+        value: VideoFormatIds.HEVC 
       } as PickerOption,
       { 
         title: 'AV1', 
-        subtitle: av1Supported ? '最新编码，高效压缩' : '设备不支持', 
-        value: 'AV1' 
+        subtitle: av1Supported ? Str.get($r('app.string.settings_codec_av1_desc')) : Str.get($r('app.string.settings_codec_unsupported')), 
+        value: VideoFormatIds.AV1 
       } as PickerOption
     ];
     
     // 生成能力信息提示
-    let supportInfo = '设备支持: ';
     const supportedCodecs: string[] = [];
     if (h264Supported) supportedCodecs.push('H.264');
     if (hevcSupported) supportedCodecs.push('HEVC');
     if (av1Supported) supportedCodecs.push('AV1');
-    supportInfo += supportedCodecs.length > 0 ? supportedCodecs.join(', ') : '无硬件解码';
+    const codecList = supportedCodecs.length > 0 ? supportedCodecs.join(', ') : Str.get($r('app.string.settings_codec_none'));
+    const supportInfo = Str.get($r('app.string.settings_codec_supported'), codecList);
     
     const config: PickerConfig = {
-      title: '选择视频格式',
+      title: Str.get($r('app.string.settings_select_codec')),
       subtitle: supportInfo,
       selectedValue: this.videoFormat,
       options: options,
       onSelect: (option: PickerOption) => {
         const value = option.value as string;
         // 警告用户选择了不支持的编码
-        if ((value === 'HEVC' && !hevcSupported) || 
-            (value === 'AV1' && !av1Supported) ||
-            (value === 'H.264' && !h264Supported)) {
-          this.showToast(`警告: 设备不支持 ${value}，串流可能失败`, 3000);
+        if ((value === VideoFormatIds.HEVC && !hevcSupported) ||
+            (value === VideoFormatIds.AV1 && !av1Supported) ||
+            (value === VideoFormatIds.H264 && !h264Supported)) {
+          this.showToast(Str.get($r('app.string.settings_codec_unsupported_warning'), this.getVideoFormatLabel(value)), 3000);
         }
         this.videoFormat = value;
         this.saveSetting(SettingsKeys.VIDEO_FORMAT, value);
         // H.264 不支持 HDR，自动禁用
-        if (value === 'H.264' && this.enableHdr) {
+        if (value === VideoFormatIds.H264 && this.enableHdr) {
           this.enableHdr = false;
           this.saveSetting(SettingsKeys.ENABLE_HDR, false);
           ToastQueue.show({
-            message: 'H.264 不支持 HDR，已自动关闭',
+            message: Str.get($r('app.string.settings_hdr_auto_off_h264')),
             duration: 2000
           });
         }
@@ -4053,19 +4113,19 @@ struct SettingsPageV2 {
     const options: PickerOption[] = [
       { 
         title: 'HDR10 (PQ)', 
-        subtitle: '标准 HDR10，使用 ST.2084 传输函数', 
+        subtitle: Str.get($r('app.string.settings_hdr_pq_desc')), 
         value: 'HDR10' 
       } as PickerOption,
       { 
         title: 'HLG', 
-        subtitle: '需要 Sunshine Foundation 版本，适用于 HDR Vivid', 
+        subtitle: Str.get($r('app.string.settings_hdr_hlg_desc')), 
         value: 'HLG' 
       } as PickerOption
     ];
     
     const config: PickerConfig = {
-      title: '选择 HDR 模式',
-      subtitle: 'HLG 模式需要 Sunshine Foundation 版本支持',
+      title: Str.get($r('app.string.settings_select_hdr_mode')),
+      subtitle: Str.get($r('app.string.settings_select_hdr_mode_desc')),
       selectedValue: this.hdrMode,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -4132,7 +4192,7 @@ struct SettingsPageV2 {
       context.startAbility(want);
     } catch (err) {
       Logger.error('SettingsPageV2', '打开链接失败:', err);
-      ToastQueue.show({ message: '打开链接失败', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.settings_open_link_failed')), duration: 2000 });
     }
   }
 
@@ -4151,22 +4211,33 @@ struct SettingsPageV2 {
   /** 振动模式分段项下方的说明文字，随所选模式变化。 */
   private getVibrationModeSubtitle(): string {
     switch (this.vibrationMode) {
-      case '仅手柄': return '只使用手柄振动';
-      case '仅设备': return '只使用设备振动';
-      case '协同': return '手柄承载高频细节，机身补充低频量感';
-      case '自动':
-      default: return '有手柄用手柄振动，无手柄用设备振动';
+      case VibrationModeIds.GAMEPAD_ONLY: return Str.get($r('app.string.settings_rumble_gamepad_desc'));
+      case VibrationModeIds.DEVICE_ONLY: return Str.get($r('app.string.settings_rumble_device_desc'));
+      case VibrationModeIds.COOP: return Str.get($r('app.string.settings_rumble_coop_desc'));
+      case VibrationModeIds.AUTO:
+      default: return Str.get($r('app.string.settings_rumble_auto_desc'));
+    }
+  }
+
+  /** 视频编码格式 ID 对应的显示文字 */
+  private getVideoFormatLabel(formatId: string): string {
+    switch (formatId) {
+      case VideoFormatIds.H264: return 'H.264';
+      case VideoFormatIds.HEVC: return 'HEVC';
+      case VideoFormatIds.AV1: return 'AV1';
+      case VideoFormatIds.AUTO:
+      default: return Str.get($r('app.string.settings_auto'));
     }
   }
   private showAudioVibrationSceneModePicker(): void {
     const options: PickerOption[] = [
-      { title: '游戏/电影', subtitle: '持续低频驱动，适合爆炸、枪声、引擎等场景', value: '游戏/电影' } as PickerOption,
-      { title: '音乐/节奏', subtitle: '鼓点节拍检测，按节奏脉冲振动', value: '音乐/节奏' } as PickerOption,
-      { title: '自动', subtitle: '根据音频特征自动切换振动策略', value: '自动' } as PickerOption
+      { title: Str.get($r('app.string.settings_scene_game_movie')), subtitle: Str.get($r('app.string.settings_scene_game_movie_desc')), value: AudioVibrationSceneIds.GAME_MOVIE } as PickerOption,
+      { title: Str.get($r('app.string.settings_scene_music')), subtitle: Str.get($r('app.string.settings_scene_music_desc')), value: AudioVibrationSceneIds.MUSIC_RHYTHM } as PickerOption,
+      { title: Str.get($r('app.string.settings_auto')), subtitle: Str.get($r('app.string.settings_scene_auto_desc')), value: AudioVibrationSceneIds.AUTO } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择音频振动场景',
-      subtitle: '不同场景使用不同的振动策略',
+      title: Str.get($r('app.string.settings_select_scene')),
+      subtitle: Str.get($r('app.string.settings_select_scene_desc')),
       selectedValue: this.audioVibrationSceneMode,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -4180,15 +4251,15 @@ struct SettingsPageV2 {
   
   private showScreenCombinationModePicker(): void {
     const options: PickerOption[] = [
-      { title: '主机默认', subtitle: '使用 Sunshine 服务端配置', value: '主机默认' } as PickerOption,
-      { title: '不修改', subtitle: '保持当前屏幕布局不变', value: '不修改' } as PickerOption,
-      { title: '确保开启', subtitle: '确保串流屏幕已点亮', value: '确保开启' } as PickerOption,
-      { title: '设为主屏', subtitle: '将串流屏幕设为主显示器', value: '设为主屏' } as PickerOption,
-      { title: '仅此屏幕', subtitle: '仅使用串流屏幕，关闭其他显示器', value: '仅此屏幕' } as PickerOption
+      { title: Str.get($r('app.string.settings_screen_mode_default')), subtitle: Str.get($r('app.string.settings_screen_mode_default_desc')), value: ScreenCombinationModeIds.HOST_DEFAULT } as PickerOption,
+      { title: Str.get($r('app.string.settings_screen_mode_keep')), subtitle: Str.get($r('app.string.settings_screen_mode_keep_desc')), value: ScreenCombinationModeIds.NO_OPERATION } as PickerOption,
+      { title: Str.get($r('app.string.settings_screen_mode_on')), subtitle: Str.get($r('app.string.settings_screen_mode_on_desc')), value: ScreenCombinationModeIds.ENSURE_ACTIVE } as PickerOption,
+      { title: Str.get($r('app.string.settings_screen_mode_primary')), subtitle: Str.get($r('app.string.settings_screen_mode_primary_desc')), value: ScreenCombinationModeIds.ENSURE_PRIMARY } as PickerOption,
+      { title: Str.get($r('app.string.settings_screen_mode_only')), subtitle: Str.get($r('app.string.settings_screen_mode_only_desc')), value: ScreenCombinationModeIds.ENSURE_ONLY_DISPLAY } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择屏幕组合模式',
-      subtitle: '选择多屏组合方式',
+      title: Str.get($r('app.string.settings_select_screen_mode')),
+      subtitle: Str.get($r('app.string.settings_select_screen_mode_desc')),
       selectedValue: this.screenCombinationMode,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -4201,12 +4272,12 @@ struct SettingsPageV2 {
   
   private showPerfOverlayOrientationPicker(): void {
     const options: PickerOption[] = [
-      { title: '水平', value: '水平' } as PickerOption,
-      { title: '垂直', value: '垂直' } as PickerOption
+      { title: Str.get($r('app.string.settings_horizontal')), value: PerfOverlayOrientationIds.HORIZONTAL } as PickerOption,
+      { title: Str.get($r('app.string.settings_vertical')), value: PerfOverlayOrientationIds.VERTICAL } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择性能覆盖层方向',
-      subtitle: '选择显示方向',
+      title: Str.get($r('app.string.settings_select_overlay_orientation')),
+      subtitle: Str.get($r('app.string.settings_select_orientation')),
       selectedValue: this.perfOverlayOrientation,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -4240,8 +4311,8 @@ struct SettingsPageV2 {
     });
     
     this.multiOptionPickerDialogConfig = {
-      title: '选择显示项目',
-      subtitle: '点击项目切换显示/隐藏',
+      title: Str.get($r('app.string.settings_select_overlay_items')),
+      subtitle: Str.get($r('app.string.settings_select_overlay_items_desc')),
       options: options,
       selectedKeys: [...this.perfOverlayItems],
       minSelected: 1,
@@ -4271,8 +4342,8 @@ struct SettingsPageV2 {
       { title: '~', value: '~' } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择 ESC 菜单按键',
-      subtitle: '选择触发菜单的按键',
+      title: Str.get($r('app.string.settings_select_esc_key')),
+      subtitle: Str.get($r('app.string.settings_select_esc_key_desc')),
       selectedValue: this.escMenuKey,
       options: options,
       onSelect: (option: PickerOption) => {
@@ -4287,28 +4358,28 @@ struct SettingsPageV2 {
     switch (this.backgroundImageType) {
       case 'default':
       case 'pipw':
-        return 'Pipw 二次元 (默认)';
+        return Str.get($r('app.string.settings_bg_pipw_default'));
       case 'picsum':
-        return 'Lorem Picsum (摄影)';
+        return Str.get($r('app.string.settings_bg_picsum'));
       case 'api':
-        return '自定义 URL';
+        return Str.get($r('app.string.settings_bg_custom_url'));
       case 'none':
-        return '关闭';
+        return Str.get($r('app.string.settings_off'));
       default:
-        return 'Pipw 二次元 (默认)';
+        return Str.get($r('app.string.settings_bg_pipw_default'));
     }
   }
   
   private showBackgroundImageTypePicker(): void {
     const options: PickerOption[] = [
-      { title: 'Pipw 二次元', subtitle: '二次元壁纸 (默认)', value: 'default' } as PickerOption,
-      { title: 'Lorem Picsum', subtitle: '摄影壁纸 (Unsplash授权)', value: 'picsum' } as PickerOption,
-      { title: '自定义 URL', subtitle: '使用自定义图片链接', value: 'api' } as PickerOption,
-      { title: '关闭', subtitle: '不使用背景图片', value: 'none' } as PickerOption
+      { title: Str.get($r('app.string.settings_bg_pipw')), subtitle: Str.get($r('app.string.settings_bg_pipw_desc')), value: 'default' } as PickerOption,
+      { title: 'Lorem Picsum', subtitle: Str.get($r('app.string.settings_bg_picsum_desc')), value: 'picsum' } as PickerOption,
+      { title: Str.get($r('app.string.settings_bg_custom_url')), subtitle: Str.get($r('app.string.settings_bg_custom_desc')), value: 'api' } as PickerOption,
+      { title: Str.get($r('app.string.settings_off')), subtitle: Str.get($r('app.string.settings_bg_none_desc')), value: 'none' } as PickerOption
     ];
     const config: PickerConfig = {
-      title: '选择背景图片类型',
-      subtitle: '选择背景图片来源',
+      title: Str.get($r('app.string.settings_select_bg_type')),
+      subtitle: Str.get($r('app.string.settings_select_bg_type_desc')),
       selectedValue: this.backgroundImageType,
       options: options,
       onSelect: async (option: PickerOption) => {
@@ -4320,15 +4391,15 @@ struct SettingsPageV2 {
         if (option.value === 'none') {
           await bgUtil.disableBackgroundImage();
         }
-        this.showToast(`背景图片设置为: ${option.title}，重启应用后生效`);
+        this.showToast(Str.get($r('app.string.settings_bg_type_set'), option.title));
       }
     };
     this.showPicker(config);
   }
   
   private showBackgroundImageUrlInput(): void {
-    this.textInputTitle = '设置自定义背景图片 URL';
-    this.textInputPlaceholder = '输入图片网址，留空使用默认 API';
+    this.textInputTitle = Str.get($r('app.string.settings_bg_url_title'));
+    this.textInputPlaceholder = Str.get($r('app.string.settings_bg_url_placeholder'));
     this.textInputValue = this.backgroundImageUrl;
     this.textInputCallback = async (value: string) => {
       try {
@@ -4339,10 +4410,10 @@ struct SettingsPageV2 {
         await this.saveSetting(SettingsKeys.BACKGROUND_IMAGE_TYPE, value ? 'api' : 'default');
         this.backgroundImageUrl = value;
         this.backgroundImageType = value ? 'api' : 'default';
-        this.showToast(value ? '自定义背景图片已设置' : '已恢复使用默认 API');
+        this.showToast(value ? Str.get($r('app.string.settings_bg_url_set')) : Str.get($r('app.string.settings_bg_url_reset')));
       } catch (err) {
         Logger.error('SettingsPageV2', 'Failed to save background URL:', err);
-        this.showToast('设置失败，请重试');
+        this.showToast(Str.get($r('app.string.settings_set_failed')));
       }
     };
     this.showTextInputDialog = true;
@@ -4350,23 +4421,23 @@ struct SettingsPageV2 {
 
   private getDeveloperModeSubtitle(): string {
     if (this.developerUnlockBusy) {
-      return '正在验证 GitHub Star';
+      return Str.get($r('app.string.settings_dev_verifying'));
     }
     if (this.developerMode) {
-      return '已开启';
+      return Str.get($r('app.string.settings_dev_on'));
     }
     if (this.devKeyActivated) {
-      return DeveloperUnlockService.isGitHubConfigured() ? '已验证 Star，点击开启' : '已授权，点击开启';
+      return DeveloperUnlockService.isGitHubConfigured() ? Str.get($r('app.string.settings_dev_star_verified')) : Str.get($r('app.string.settings_dev_authorized'));
     }
     if (DeveloperUnlockService.isGitHubConfigured()) {
-      return `验证 ${DeveloperUnlockService.projectFullName()} Star 后开启`;
+      return Str.get($r('app.string.settings_dev_star_required'), DeveloperUnlockService.projectFullName());
     }
-    return '需要激活码';
+    return Str.get($r('app.string.settings_dev_code_required'));
   }
 
   private async toggleDeveloperMode(): Promise<void> {
     if (this.developerUnlockBusy) {
-      ToastQueue.show({ message: '开发者模式验证正在进行中', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.settings_dev_verify_in_progress')), duration: 2000 });
       return;
     }
 
@@ -4403,12 +4474,12 @@ struct SettingsPageV2 {
 
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: '激活开发者模式',
-        message: `开发者功能面向项目支持者开放。登录 GitHub 后，应用会验证当前账号是否 Star 了 ${DeveloperUnlockService.projectFullName()}。\n\n说明：该验证会跳转 GitHub，并仅用于确认 Star 状态。`,
+        title: Str.get($r('app.string.settings_dev_activate_title')),
+        message: Str.get($r('app.string.settings_dev_activate_msg'), DeveloperUnlockService.projectFullName()),
         buttons: [
-          { text: '验证 Star', color: AppColors.Primary },
-          { text: '打开项目', color: AppColors.TextSecondary },
-          { text: '激活码', color: AppColors.TextSecondary }
+          { text: Str.get($r('app.string.settings_dev_verify_star')), color: AppColors.Primary },
+          { text: Str.get($r('app.string.settings_dev_open_project')), color: AppColors.TextSecondary },
+          { text: Str.get($r('app.string.settings_dev_code')), color: AppColors.TextSecondary }
         ]
       }).then((result) => {
         if (result.index === 0) {
@@ -4430,7 +4501,7 @@ struct SettingsPageV2 {
 
   private async startDeveloperUnlockVerification(): Promise<void> {
     if (this.developerUnlockBusy) {
-      ToastQueue.show({ message: '开发者模式验证正在进行中', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.settings_dev_verify_in_progress')), duration: 2000 });
       return;
     }
 
@@ -4462,7 +4533,7 @@ struct SettingsPageV2 {
 
   private async requestDeveloperDeviceCode(): Promise<void> {
     this.developerUnlockBusy = true;
-    ToastQueue.show({ message: '正在发起 GitHub 授权...', duration: 2000 });
+    ToastQueue.show({ message: Str.get($r('app.string.settings_dev_requesting_auth')), duration: 2000 });
     try {
       const result = await DeveloperUnlockService.requestDeviceCode();
       await this.applyDeveloperUnlockResult(result, true);
@@ -4479,12 +4550,12 @@ struct SettingsPageV2 {
     this.developerPendingDialogVisible = true;
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: 'GitHub Star 验证',
-        message: `1. 打开授权页并输入代码：${deviceCode.userCode}\n2. 确认已 Star ${DeveloperUnlockService.projectFullName()}\n3. 回到这里点击“我已授权”\n\n授权页：${deviceCode.verificationUri}`,
+        title: Str.get($r('app.string.settings_dev_star_title')),
+        message: Str.get($r('app.string.settings_dev_star_steps'), deviceCode.userCode, DeveloperUnlockService.projectFullName(), deviceCode.verificationUri),
         buttons: [
-          { text: '打开授权页', color: AppColors.Primary },
-          { text: '我已授权', color: AppColors.Primary },
-          { text: '打开项目', color: AppColors.TextSecondary }
+          { text: Str.get($r('app.string.settings_dev_open_auth')), color: AppColors.Primary },
+          { text: Str.get($r('app.string.settings_dev_done_auth')), color: AppColors.Primary },
+          { text: Str.get($r('app.string.settings_dev_open_project')), color: AppColors.TextSecondary }
         ]
       }).then((result) => {
         this.developerPendingDialogVisible = false;
@@ -4532,7 +4603,7 @@ struct SettingsPageV2 {
         break;
       case DeveloperUnlockStatus.PENDING:
         if (showPendingToast) {
-          ToastQueue.show({ message: '仍在等待 GitHub 授权，请稍后再试', duration: 2500 });
+          ToastQueue.show({ message: Str.get($r('app.string.settings_dev_auth_pending')), duration: 2500 });
           if (result.deviceCode && !this.devKeyActivated && !this.developerMode) {
             this.showDeveloperDeviceCodeDialog(result.deviceCode);
           }
@@ -4546,11 +4617,11 @@ struct SettingsPageV2 {
         break;
       case DeveloperUnlockStatus.EXPIRED:
         if (showPendingToast) {
-          ToastQueue.show({ message: result.message ?? 'GitHub 授权已过期，请重新开始', duration: 2500 });
+          ToastQueue.show({ message: result.message ?? Str.get($r('app.string.settings_dev_auth_expired')), duration: 2500 });
         }
         break;
       case DeveloperUnlockStatus.FAILED:
-        await this.failDeveloperUnlockVerification(result.message ?? 'GitHub 授权失败');
+        await this.failDeveloperUnlockVerification(result.message ?? Str.get($r('app.string.settings_dev_auth_failed')));
         break;
     }
   }
@@ -4560,8 +4631,8 @@ struct SettingsPageV2 {
     this.devKeyActivated = true;
     await this.saveSetting(SettingsKeys.DEVELOPER_MODE, true);
     await this.saveSetting(SettingsKeys.DEV_KEY_ACTIVATED, true);
-    const suffix = login ? `，${login}` : '';
-    ToastQueue.show({ message: `开发者模式已激活${suffix}`, duration: 2500 });
+    const message = login ? Str.get($r('app.string.settings_dev_activated_login'), login) : Str.get($r('app.string.settings_dev_activated'));
+    ToastQueue.show({ message: message, duration: 2500 });
   }
 
   private async showDeveloperNotStarredDialog(): Promise<void> {
@@ -4571,11 +4642,11 @@ struct SettingsPageV2 {
     await this.saveSetting(SettingsKeys.DEV_KEY_ACTIVATED, false);
     try {
       this.getUIContext().getPromptAction().showDialog({
-        title: '未检测到 Star',
-        message: `GitHub 授权成功，但当前账号尚未 Star ${DeveloperUnlockService.projectFullName()}。如果刚刚 Star，请稍等片刻后重新验证。`,
+        title: Str.get($r('app.string.settings_dev_not_starred')),
+        message: Str.get($r('app.string.settings_dev_not_starred_msg'), DeveloperUnlockService.projectFullName()),
         buttons: [
-          { text: '打开项目', color: AppColors.Primary },
-          { text: '取消', color: AppColors.TextSecondary }
+          { text: Str.get($r('app.string.settings_dev_open_project')), color: AppColors.Primary },
+          { text: Str.get($r('app.string.settings_cancel')), color: AppColors.TextSecondary }
         ]
       }).then((result) => {
         if (result.index === 0) {
@@ -4592,7 +4663,7 @@ struct SettingsPageV2 {
 
   private async failDeveloperUnlockVerification(message: string): Promise<void> {
     this.developerMode = false;
-    ToastQueue.show({ message: `开发者模式验证失败: ${message}`, duration: 3000 });
+    ToastQueue.show({ message: Str.get($r('app.string.settings_dev_verify_failed'), message), duration: 3000 });
   }
 
   private async copyLastStreamDiagnostics(): Promise<void> {
@@ -4600,16 +4671,16 @@ struct SettingsPageV2 {
       const diagnostics = await PreferencesUtil.get<string>(
         SettingsKeys.LAST_STREAM_DIAGNOSTICS, '');
       if (diagnostics.length === 0) {
-        this.showToast('暂无串流诊断数据');
+        this.showToast(Str.get($r('app.string.settings_diag_none')));
         return;
       }
       const pasteData = pasteboard.createData(
         pasteboard.MIMETYPE_TEXT_PLAIN, diagnostics);
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
-      this.showToast('上次串流诊断已复制');
+      this.showToast(Str.get($r('app.string.settings_diag_copied')));
     } catch (err) {
       Logger.error('SettingsPageV2', '[SettingsPage] 复制串流诊断失败:', JSON.stringify(err));
-      this.showToast('复制串流诊断失败');
+      this.showToast(Str.get($r('app.string.settings_diag_copy_failed')));
     }
   }
 
@@ -4622,21 +4693,21 @@ struct SettingsPageV2 {
     const deviceId = DevKeyVerifier.getDeviceId(context);
     if (!deviceId) {
       this.developerMode = false;
-      ToastQueue.show({ message: '无法获取设备 ID，请先连接一次服务器', duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.settings_dev_no_device_id')), duration: 3000 });
       return;
     }
     const displayId = deviceId.toUpperCase();
     // 自动复制设备 ID 到剪贴板（复制失败不阻断激活流程，但标题不再声称已复制）
-    let copySuffix = '（已复制）';
+    let copySuffix = Str.get($r('app.string.settings_dev_copied'));
     try {
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, displayId);
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
     } catch (e) {
-      copySuffix = '（复制失败，请手动复制）';
+      copySuffix = Str.get($r('app.string.settings_dev_copy_failed'));
       Logger.warn('SettingsPageV2', `复制设备 ID 到剪贴板失败: ${e}`);
     }
-    this.textInputTitle = `激活开发者模式\n设备 ID: ${displayId}${copySuffix}`;
-    this.textInputPlaceholder = '请输入 8 位激活码';
+    this.textInputTitle = Str.get($r('app.string.settings_dev_code_title'), displayId, copySuffix);
+    this.textInputPlaceholder = Str.get($r('app.string.settings_dev_code_placeholder'));
     this.textInputValue = '';
     this.textInputCallback = (value: string) => {
       // 确定按钮点击，清除 dismiss 回调以免重复触发
@@ -4650,10 +4721,10 @@ struct SettingsPageV2 {
         this.devKeyActivated = true;
         this.saveSetting(SettingsKeys.DEVELOPER_MODE, true);
         this.saveSetting(SettingsKeys.DEV_KEY_ACTIVATED, true);
-        ToastQueue.show({ message: '开发者模式已激活', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.settings_dev_activated')), duration: 2000 });
       } else {
         this.developerMode = false;
-        ToastQueue.show({ message: '激活码无效', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.settings_dev_code_invalid')), duration: 2000 });
       }
     };
     // 弹窗被取消/滑动关闭时回退 Toggle
@@ -4700,6 +4771,34 @@ function loadOpenSourceLibraries(context: common.Context): OpenSourceLibrary[] {
   }
 }
 
+/** 开源库简介：按库名取本地化文案，未登记的库回退到清单里的原文 */
+function getLibraryDescription(library: OpenSourceLibrary): string {
+  switch (library.name) {
+    case 'Moonlight':
+      return Str.get($r('app.string.settings_lib_moonlight'));
+    case 'moonlight-common-c':
+      return Str.get($r('app.string.settings_lib_common_c'));
+    case 'ENet':
+      return Str.get($r('app.string.settings_lib_enet'));
+    case 'OpenSSL':
+      return Str.get($r('app.string.settings_lib_openssl'));
+    case 'ohos-openssl':
+      return Str.get($r('app.string.settings_lib_ohos_openssl'));
+    case 'Reed-Solomon':
+      return Str.get($r('app.string.settings_lib_reed_solomon'));
+    case 'Moonlight Audio Haptics SDK':
+      return Str.get($r('app.string.settings_lib_audio_haptics'));
+    case 'libfvad / WebRTC VAD':
+      return Str.get($r('app.string.settings_lib_webrtc_vad'));
+    case 'AOSP HapticGenerator':
+      return Str.get($r('app.string.settings_lib_haptic_generator'));
+    case 'SDL GameControllerDB':
+      return Str.get($r('app.string.settings_lib_controller_db'));
+    default:
+      return library.desc;
+  }
+}
+
 /**
  * 隐私政策章节接口
  */
@@ -4727,7 +4826,7 @@ struct OpenSourceLicensesDialog {
     Column() {
       // 标题栏
       Row() {
-        Text('开源库说明')
+        Text(Str.get($r('app.string.settings_licenses')))
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -4738,7 +4837,7 @@ struct OpenSourceLicensesDialog {
       .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 说明文字
-      Text('本应用基于 Moonlight 开源项目开发，遵循 GPLv3 协议。以下是使用的开源库：')
+      Text(Str.get($r('app.string.settings_licenses_intro')))
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
         .padding({ left: 24, right: 24, bottom: 12 })
@@ -4764,7 +4863,7 @@ struct OpenSourceLicensesDialog {
               }
               .width('100%')
 
-              Text(lib.desc)
+              Text(getLibraryDescription(lib))
                 .fontSize(13)
                 .fontColor(AppColors.TextSecondary)
                 .width('100%')
@@ -4789,7 +4888,7 @@ struct OpenSourceLicensesDialog {
       .scrollBar(BarState.Off)
 
       // 底部说明
-      Text('完整的开源库说明请查看项目仓库中的 OPEN_SOURCE_LICENSES.md')
+      Text(Str.get($r('app.string.settings_licenses_footer')))
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
         .padding({ left: 24, right: 24, top: 20, bottom: 20 })
@@ -4815,24 +4914,24 @@ struct PrivacyPolicyDialog {
   // 隐私政策章节
   private sections: PrivacySection[] = [
     { 
-      title: '数据收集', 
-      content: '本应用不会主动收集、存储或传输任何用户的个人身份信息。所有配置数据（如服务器地址、偏好设置）仅存储在您的设备本地。若您主动使用 GitHub Star 验证开发者模式，仅会本地保存验证状态和 GitHub 登录名。'
+      title: Str.get($r('app.string.settings_privacy_collect_title')), 
+      content: Str.get($r('app.string.settings_privacy_collect'))
     } as PrivacySection,
     { 
-      title: '网络通信', 
-      content: '应用主要在您的本地网络内与电脑建立连接，用于传输游戏音视频流和输入指令。仅当您主动使用开发者模式的 GitHub Star 验证时，应用会连接 GitHub OAuth 与 GitHub API。'
+      title: Str.get($r('app.string.settings_privacy_network_title')), 
+      content: Str.get($r('app.string.settings_privacy_network'))
     } as PrivacySection,
     { 
-      title: '权限使用', 
-      content: '• 网络权限：建立与电脑的连接\n• 麦克风：语音聊天功能（可选）\n• 振动：手柄振动反馈\n• 传感器：体感控制功能（可选）'
+      title: Str.get($r('app.string.settings_privacy_permissions_title')), 
+      content: Str.get($r('app.string.settings_privacy_permissions'))
     } as PrivacySection,
     { 
-      title: '第三方服务', 
-      content: '本应用不集成任何第三方分析或广告服务。GitHub OAuth Device Flow 和 GitHub API 仅用于可选的开发者模式 Star 验证，不参与游戏串流核心功能。'
+      title: Str.get($r('app.string.settings_privacy_third_title')), 
+      content: Str.get($r('app.string.settings_privacy_third'))
     } as PrivacySection,
     { 
-      title: '开源合规', 
-      content: '本应用基于 Moonlight 项目开发，遵循 GPLv3 开源协议。源代码可在 GitHub 获取。'
+      title: Str.get($r('app.string.settings_privacy_license_title')), 
+      content: Str.get($r('app.string.settings_privacy_license'))
     } as PrivacySection
   ];
 
@@ -4840,7 +4939,7 @@ struct PrivacyPolicyDialog {
     Column() {
       // 标题栏
       Row() {
-        Text('隐私政策')
+        Text(Str.get($r('app.string.settings_privacy')))
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -4851,7 +4950,7 @@ struct PrivacyPolicyDialog {
       .padding({ left: 24, right: 24, top: 20, bottom: 12 })
 
       // 概述
-      Text(`「${APP_NAME}」尊重并保护您的隐私。以下是我们的隐私政策摘要。`)
+      Text(Str.get($r('app.string.settings_privacy_intro'), APP_NAME))
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
         .padding({ left: 24, right: 24, bottom: 12 })
@@ -4887,7 +4986,7 @@ struct PrivacyPolicyDialog {
       .scrollBar(BarState.Off)
 
       // 底部说明
-      Text('完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2026年12月14日')
+      Text(Str.get($r('app.string.settings_privacy_footer')))
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
         .padding({ left: 24, right: 24, top: 20, bottom: 20 })
@@ -4915,7 +5014,7 @@ struct ChangelogDialog {
     Column() {
       // 标题栏
       Row() {
-        Text('更新日志')
+        Text(Str.get($r('app.string.settings_changelog')))
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -4937,7 +5036,7 @@ struct ChangelogDialog {
                   .fontWeight(FontWeight.Bold)
                   .fontColor(AppColors.TextPrimary)
                 if (index === 0) {
-                  Text('最新')
+                  Text(Str.get($r('app.string.settings_latest')))
                     .fontSize(11)
                     .fontColor(AppColors.Primary)
                     .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -4995,7 +5094,7 @@ struct ChangelogDialog {
       .scrollBar(BarState.Off)
 
       // 底部提示
-      Text('在 GitHub 发布页查看完整更新历史')
+      Text(Str.get($r('app.string.settings_changelog_more')))
         .fontSize(12)
         .fontColor(AppColors.TextTertiary)
         .padding({ left: 24, right: 24, top: 20, bottom: 20 })

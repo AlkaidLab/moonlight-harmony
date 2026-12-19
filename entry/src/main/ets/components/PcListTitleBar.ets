@@ -13,6 +13,7 @@
  */
 import { APP_NAME, APP_SUBTITLE } from '../common/AppBrand';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
+import { Str } from '../common/Str';
 
 /**
  * 标题栏配置

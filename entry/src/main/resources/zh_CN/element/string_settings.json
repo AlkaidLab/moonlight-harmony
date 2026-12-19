@@ -1,0 +1,2276 @@
+{
+  "string": [
+    {
+      "name": "settings_video",
+      "value": "视频"
+    },
+    {
+      "name": "settings_audio",
+      "value": "音频"
+    },
+    {
+      "name": "settings_vibration",
+      "value": "振动"
+    },
+    {
+      "name": "settings_gamepad",
+      "value": "手柄"
+    },
+    {
+      "name": "settings_usb_driver",
+      "value": "USB 驱动"
+    },
+    {
+      "name": "settings_osc",
+      "value": "屏幕控制器"
+    },
+    {
+      "name": "settings_mouse_touch",
+      "value": "鼠标触控"
+    },
+    {
+      "name": "settings_host",
+      "value": "主机"
+    },
+    {
+      "name": "settings_post_process",
+      "value": "后处理"
+    },
+    {
+      "name": "settings_performance_debug",
+      "value": "性能与调试"
+    },
+    {
+      "name": "settings_ui",
+      "value": "界面"
+    },
+    {
+      "name": "settings_backup",
+      "value": "备份"
+    },
+    {
+      "name": "settings_about",
+      "value": "关于"
+    },
+    {
+      "name": "settings_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "settings_resolution_native_value",
+      "value": "本机 (%1$s×%2$s)"
+    },
+    {
+      "name": "settings_fps_custom_value",
+      "value": "%1$s FPS (自定义)"
+    },
+    {
+      "name": "settings_remote_bitrate_follow_auto",
+      "value": "跟随全局 · 自动（按远程画面推荐）"
+    },
+    {
+      "name": "settings_remote_bitrate_follow",
+      "value": "跟随全局 · %1$s Mbps"
+    },
+    {
+      "name": "settings_auto_recommended",
+      "value": "自动推荐"
+    },
+    {
+      "name": "settings_overlay_save_failed",
+      "value": "覆盖层设置保存失败，请重新调整"
+    },
+    {
+      "name": "settings_overlay_load_failed",
+      "value": "覆盖层设置加载失败，请重新打开设置页"
+    },
+    {
+      "name": "settings_home_send_guide",
+      "value": "发送 Guide 键"
+    },
+    {
+      "name": "settings_home_send_select",
+      "value": "发送 Select 键"
+    },
+    {
+      "name": "settings_home_toggle_mouse",
+      "value": "切换鼠标模式"
+    },
+    {
+      "name": "settings_home_toggle_perf",
+      "value": "切换性能图层"
+    },
+    {
+      "name": "settings_home_show_menu",
+      "value": "显示游戏菜单"
+    },
+    {
+      "name": "settings_home_none",
+      "value": "无动作"
+    },
+    {
+      "name": "settings_save_failed",
+      "value": "保存设置失败"
+    },
+    {
+      "name": "settings_usb_subnets_tap_retry",
+      "value": "读取失败，点按重试"
+    },
+    {
+      "name": "settings_usb_subnets_default",
+      "value": "默认 %1$s"
+    },
+    {
+      "name": "settings_usb_subnets_read_failed",
+      "value": "读取 USB 共享网络网段失败，请稍后重试"
+    },
+    {
+      "name": "settings_usb_subnets_title",
+      "value": "USB 共享网络网段"
+    },
+    {
+      "name": "settings_usb_subnets_placeholder",
+      "value": "如 192.168.11.0/24，多个用逗号分隔；留空恢复默认"
+    },
+    {
+      "name": "settings_usb_subnets_save_failed",
+      "value": "保存 USB 共享网络网段失败"
+    },
+    {
+      "name": "settings_usb_subnets_ignored",
+      "value": "已忽略无法识别的网段：%1$s"
+    },
+    {
+      "name": "settings_clear",
+      "value": "清除"
+    },
+    {
+      "name": "settings_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "settings_ok",
+      "value": "确定"
+    },
+    {
+      "name": "settings_ratio_21_9",
+      "value": "21:9 超宽"
+    },
+    {
+      "name": "settings_ratio_32_9",
+      "value": "32:9 超超宽"
+    },
+    {
+      "name": "settings_custom_res_add_title",
+      "value": "添加自定义分辨率"
+    },
+    {
+      "name": "settings_width",
+      "value": "宽度"
+    },
+    {
+      "name": "settings_height",
+      "value": "高度"
+    },
+    {
+      "name": "settings_aspect_ratio",
+      "value": "宽高比: %1$s"
+    },
+    {
+      "name": "settings_quick_select",
+      "value": "快速选择"
+    },
+    {
+      "name": "settings_uw_2k",
+      "value": "2K 超宽"
+    },
+    {
+      "name": "settings_uw_qhd",
+      "value": "QHD 超宽"
+    },
+    {
+      "name": "settings_add",
+      "value": "添加"
+    },
+    {
+      "name": "settings_custom_res_enter_both",
+      "value": "请输入宽度和高度"
+    },
+    {
+      "name": "settings_resolution",
+      "value": "分辨率"
+    },
+    {
+      "name": "settings_fps",
+      "value": "帧率"
+    },
+    {
+      "name": "settings_bitrate_max",
+      "value": "码率上限"
+    },
+    {
+      "name": "settings_bitrate_auto_recommended",
+      "value": "自动 (推荐: %1$s Mbps)"
+    },
+    {
+      "name": "settings_bitrate_max_auto_desc",
+      "value": "自动选码率和动态调节的上限"
+    },
+    {
+      "name": "settings_bitrate_max_desc",
+      "value": "视频传输比特率上限"
+    },
+    {
+      "name": "settings_auto",
+      "value": "自动"
+    },
+    {
+      "name": "settings_remote_enable",
+      "value": "启用远程串流设置"
+    },
+    {
+      "name": "settings_remote_enable_desc",
+      "value": "互联网或 VPN 串流时使用，未修改的项目跟随全局"
+    },
+    {
+      "name": "settings_remote_resolution",
+      "value": "远程分辨率"
+    },
+    {
+      "name": "settings_follow_global_value",
+      "value": "跟随全局 · %1$s"
+    },
+    {
+      "name": "settings_remote_fps",
+      "value": "远程帧率"
+    },
+    {
+      "name": "settings_remote_bitrate_max",
+      "value": "远程码率上限"
+    },
+    {
+      "name": "settings_remote_bitrate_value",
+      "value": "远程码率数值"
+    },
+    {
+      "name": "settings_remote_bitrate_value_desc",
+      "value": "作为测速和串流中自动调节的上限"
+    },
+    {
+      "name": "settings_probe",
+      "value": "开流前自动选码率"
+    },
+    {
+      "name": "settings_probe_on_desc",
+      "value": "连接前预估带宽，自动选择初始码率"
+    },
+    {
+      "name": "settings_probe_off_desc",
+      "value": "关闭后直接使用码率上限"
+    },
+    {
+      "name": "settings_probe_metered",
+      "value": "允许计费网络测速"
+    },
+    {
+      "name": "settings_probe_metered_desc",
+      "value": "允许在蜂窝或计费网络传输最多 %1$s KiB 探测数据"
+    },
+    {
+      "name": "settings_abr",
+      "value": "串流中自动调节码率"
+    },
+    {
+      "name": "settings_abr_on_desc",
+      "value": "根据网络状况自动调节码率，不超过码率上限"
+    },
+    {
+      "name": "settings_abr_off_desc",
+      "value": "关闭后使用固定码率"
+    },
+    {
+      "name": "settings_abr_tip",
+      "value": "实时上报丢包率、延迟、帧率等网络指标，由本地 PID 控制器自动调节码率；连接基地阳光的米塔智能体时，服务端 LLM 可综合游戏类型和画面复杂度给出更精准的码率推荐"
+    },
+    {
+      "name": "settings_fec",
+      "value": "丢包保护（FEC）"
+    },
+    {
+      "name": "settings_fec_host",
+      "value": "跟随主机"
+    },
+    {
+      "name": "settings_fec_auto_desc",
+      "value": "自动 · 在码率预算内调整画质与保护"
+    },
+    {
+      "name": "settings_fec_fixed_desc",
+      "value": "固定 %1$s%% · 优先使用客户端指定值"
+    },
+    {
+      "name": "settings_fec_tip",
+      "value": "自动模式由支持此功能的主机根据网络反馈选择冗余，与自动调节码率独立。旧主机保持原有保护方式；设置在下次串流生效。"
+    },
+    {
+      "name": "settings_fec_ratio",
+      "value": "保护比例"
+    },
+    {
+      "name": "settings_fec_ratio_desc",
+      "value": "相对视频数据的额外冗余；0% 关闭纠错，增加保护会占用码率预算"
+    },
+    {
+      "name": "settings_host_scale",
+      "value": "主机分辨率缩放"
+    },
+    {
+      "name": "settings_host_scale_desc",
+      "value": "按所选串流分辨率调整主机渲染分辨率"
+    },
+    {
+      "name": "settings_video_format",
+      "value": "视频格式"
+    },
+    {
+      "name": "settings_codec_unsupported_warning",
+      "value": "警告: 设备不支持 %1$s，串流可能失败"
+    },
+    {
+      "name": "settings_hdr_auto_off_h264",
+      "value": "H.264 不支持 HDR，已自动关闭"
+    },
+    {
+      "name": "settings_hdr",
+      "value": "串流 HDR"
+    },
+    {
+      "name": "settings_h264_no_hdr",
+      "value": "H.264 不支持 HDR"
+    },
+    {
+      "name": "settings_hdr_needs_display",
+      "value": "需要支持 HDR 的显示器"
+    },
+    {
+      "name": "settings_h264_no_hdr_choose",
+      "value": "H.264 编码不支持 HDR，请选择 HEVC 或 AV1"
+    },
+    {
+      "name": "settings_hdr_mode",
+      "value": "HDR 模式"
+    },
+    {
+      "name": "settings_hdr_hlg_tip",
+      "value": "HLG (Hybrid Log-Gamma)\n• 需要 Sunshine Foundation 版本\n• 无需色调映射，亮度更自然\n• 兼容 HDR Vivid 显示设备"
+    },
+    {
+      "name": "settings_hdr_pq_tip",
+      "value": "HDR10 (PQ)\n• 兼容所有主流串流服务端\n• 使用 PQ 传输曲线，高亮细节更丰富\n• 部分设备可能出现偏暗"
+    },
+    {
+      "name": "settings_hdr_boost",
+      "value": "本机 HDR 屏幕增亮"
+    },
+    {
+      "name": "settings_needs_hevc_av1",
+      "value": "需要 HEVC/AV1"
+    },
+    {
+      "name": "settings_hdr_boost_desc",
+      "value": "提高本机屏幕亮度，与上报给主机的峰值亮度无关"
+    },
+    {
+      "name": "settings_h264_codec_no_hdr",
+      "value": "H.264 编码不支持 HDR"
+    },
+    {
+      "name": "settings_hdr_peak_override",
+      "value": "HDR 峰值亮度校准"
+    },
+    {
+      "name": "settings_hdr_peak_override_desc",
+      "value": "向主机上报 %1$s nits，重新连接后生效"
+    },
+    {
+      "name": "settings_hdr_peak_auto_desc",
+      "value": "自动测量本机亮度；过曝或偏暗时可手动指定上报值"
+    },
+    {
+      "name": "settings_hdr_peak",
+      "value": "HDR 峰值亮度（上报主机）"
+    },
+    {
+      "name": "settings_hdr_peak_desc",
+      "value": "告知主机本机屏幕的最高亮度，不改变屏幕实际亮度"
+    },
+    {
+      "name": "settings_stretch",
+      "value": "画面拉伸"
+    },
+    {
+      "name": "settings_stretch_desc",
+      "value": "拉伸画面以填满屏幕"
+    },
+    {
+      "name": "settings_screen_position",
+      "value": "画面位置"
+    },
+    {
+      "name": "settings_screen_position_desc",
+      "value": "非全屏分辨率时画面在屏幕上的位置"
+    },
+    {
+      "name": "settings_pos_top_left",
+      "value": "左上"
+    },
+    {
+      "name": "settings_pos_top",
+      "value": "上"
+    },
+    {
+      "name": "settings_pos_top_right",
+      "value": "右上"
+    },
+    {
+      "name": "settings_pos_left",
+      "value": "左"
+    },
+    {
+      "name": "settings_pos_center",
+      "value": "居中"
+    },
+    {
+      "name": "settings_pos_right",
+      "value": "右"
+    },
+    {
+      "name": "settings_pos_bottom_left",
+      "value": "左下"
+    },
+    {
+      "name": "settings_pos_bottom",
+      "value": "下"
+    },
+    {
+      "name": "settings_pos_bottom_right",
+      "value": "右下"
+    },
+    {
+      "name": "settings_offset_x",
+      "value": "水平偏移"
+    },
+    {
+      "name": "settings_offset_x_desc",
+      "value": "画面水平方向偏移"
+    },
+    {
+      "name": "settings_offset_y",
+      "value": "垂直偏移"
+    },
+    {
+      "name": "settings_offset_y_desc",
+      "value": "画面垂直方向偏移"
+    },
+    {
+      "name": "settings_full_range",
+      "value": "全范围色彩"
+    },
+    {
+      "name": "settings_full_range_hdr_desc",
+      "value": "HDR 模式下需与服务端编码范围一致"
+    },
+    {
+      "name": "settings_full_range_desc",
+      "value": "使用完整色彩范围（0–255）"
+    },
+    {
+      "name": "settings_full_range_tip",
+      "value": "仅在服务端与解码器均使用全范围时开启；范围不一致会导致黑位或高光异常"
+    },
+    {
+      "name": "settings_reverse_res",
+      "value": "反转分辨率"
+    },
+    {
+      "name": "settings_reverse_res_desc",
+      "value": "交换宽度和高度"
+    },
+    {
+      "name": "settings_rotable",
+      "value": "可旋转屏幕"
+    },
+    {
+      "name": "settings_rotable_desc",
+      "value": "允许屏幕旋转"
+    },
+    {
+      "name": "settings_rotable_tip",
+      "value": "需要 Sunshine Foundation + 虚拟显示器\n开启后串流中可自由旋转屏幕，主机会通过虚拟显示器同步切换分辨率"
+    },
+    {
+      "name": "settings_audio_config",
+      "value": "音频配置"
+    },
+    {
+      "name": "settings_audio_config_tip",
+      "value": "选「5.1 / 7.1 环绕」后打开空间音频选项系统会把多声道下混成空间音频~\n即刻就能感受到身临其境的环绕声效果"
+    },
+    {
+      "name": "settings_audio_stereo",
+      "value": "立体声"
+    },
+    {
+      "name": "settings_audio_51",
+      "value": "5.1 环绕"
+    },
+    {
+      "name": "settings_audio_71",
+      "value": "7.1 环绕"
+    },
+    {
+      "name": "settings_audio_51_short",
+      "value": "5.1 环绕"
+    },
+    {
+      "name": "settings_audio_71_short",
+      "value": "7.1 环绕"
+    },
+    {
+      "name": "settings_local_audio",
+      "value": "主机同时播放音频"
+    },
+    {
+      "name": "settings_local_audio_desc",
+      "value": "同时在主机上播放音频"
+    },
+    {
+      "name": "settings_spatial_audio",
+      "value": "空间音频"
+    },
+    {
+      "name": "settings_spatial_audio_desc",
+      "value": "启用空间音频效果（需系统支持）"
+    },
+    {
+      "name": "settings_audio_compat",
+      "value": "音频兼容模式"
+    },
+    {
+      "name": "settings_audio_compat_desc",
+      "value": "如果音频卡顿可尝试开启（增大缓冲区）"
+    },
+    {
+      "name": "settings_mic",
+      "value": "启用麦克风"
+    },
+    {
+      "name": "settings_mic_desc",
+      "value": "将麦克风音频传输到主机"
+    },
+    {
+      "name": "settings_needs_dev_mode",
+      "value": "需要开发者模式"
+    },
+    {
+      "name": "settings_mic_bitrate",
+      "value": "麦克风码率"
+    },
+    {
+      "name": "settings_mic_bitrate_desc",
+      "value": "麦克风传输比特率"
+    },
+    {
+      "name": "settings_rumble",
+      "value": "振动反馈"
+    },
+    {
+      "name": "settings_rumble_desc",
+      "value": "串流游戏振动反馈"
+    },
+    {
+      "name": "settings_rumble_strength",
+      "value": "振动强度"
+    },
+    {
+      "name": "settings_rumble_strength_over_desc",
+      "value": "超过 100% 为 app 侧放大，不突破系统/硬件上限"
+    },
+    {
+      "name": "settings_rumble_strength_desc",
+      "value": "串流游戏振动强度，100% 为原始强度"
+    },
+    {
+      "name": "settings_audio_haptics",
+      "value": "音频振动"
+    },
+    {
+      "name": "settings_audio_haptics_desc",
+      "value": "根据游戏音频低频内容驱动振动"
+    },
+    {
+      "name": "settings_audio_haptics_strength",
+      "value": "音频振动强度"
+    },
+    {
+      "name": "settings_audio_haptics_strength_desc",
+      "value": "低频触发振动的强度"
+    },
+    {
+      "name": "settings_audio_haptics_scene",
+      "value": "音频振动场景"
+    },
+    {
+      "name": "settings_scene_game_movie",
+      "value": "游戏/电影"
+    },
+    {
+      "name": "settings_scene_music",
+      "value": "音乐/节奏"
+    },
+    {
+      "name": "settings_scene_game_movie_short",
+      "value": "游戏/电影"
+    },
+    {
+      "name": "settings_scene_music_short",
+      "value": "音乐/节奏"
+    },
+    {
+      "name": "settings_rumble_mode",
+      "value": "振动模式"
+    },
+    {
+      "name": "settings_rumble_mode_gamepad",
+      "value": "仅手柄"
+    },
+    {
+      "name": "settings_rumble_mode_device",
+      "value": "仅设备"
+    },
+    {
+      "name": "settings_rumble_mode_coop",
+      "value": "协同"
+    },
+    {
+      "name": "settings_multi_controller",
+      "value": "多手柄输入"
+    },
+    {
+      "name": "settings_multi_controller_desc",
+      "value": "允许多个手柄同时输入"
+    },
+    {
+      "name": "settings_flip_buttons",
+      "value": "翻转 A/B X/Y"
+    },
+    {
+      "name": "settings_flip_buttons_desc",
+      "value": "交换确认和取消按钮"
+    },
+    {
+      "name": "settings_deadzone",
+      "value": "摇杆死区"
+    },
+    {
+      "name": "settings_deadzone_desc",
+      "value": "摇杆输入死区"
+    },
+    {
+      "name": "settings_gamepad_motion",
+      "value": "手柄运动传感器"
+    },
+    {
+      "name": "settings_gamepad_motion_desc",
+      "value": "把手柄的陀螺仪数据转发给主机（游戏需支持体感）"
+    },
+    {
+      "name": "settings_gyro_assist",
+      "value": "体感助手"
+    },
+    {
+      "name": "settings_gyro_assist_desc",
+      "value": "本机陀螺仪直接操控右摇杆，无需游戏支持体感"
+    },
+    {
+      "name": "settings_gyro_sensitivity",
+      "value": "体感灵敏度"
+    },
+    {
+      "name": "settings_gyro_sensitivity_desc",
+      "value": "倍率越高，越小的旋转幅度即可满偏"
+    },
+    {
+      "name": "settings_gyro_invert_x",
+      "value": "体感 X 轴反转"
+    },
+    {
+      "name": "settings_gyro_invert_y",
+      "value": "体感 Y 轴反转"
+    },
+    {
+      "name": "settings_gyro_activation",
+      "value": "体感激活方式"
+    },
+    {
+      "name": "settings_gyro_activation_desc",
+      "value": "常开，或按住扳机时启用"
+    },
+    {
+      "name": "settings_gyro_always",
+      "value": "常开"
+    },
+    {
+      "name": "settings_motion_fallback",
+      "value": "设备运动传感器回退"
+    },
+    {
+      "name": "settings_motion_fallback_desc",
+      "value": "手柄没有体感时，用本机传感器数据顶替转发"
+    },
+    {
+      "name": "settings_gamepad_touchpad_mouse",
+      "value": "手柄触摸板作鼠标"
+    },
+    {
+      "name": "settings_gamepad_touchpad_mouse_desc",
+      "value": "DualSense/DS4 触摸板模拟鼠标（需 USB 驱动）"
+    },
+    {
+      "name": "settings_start_menu",
+      "value": "长按 Start 菜单"
+    },
+    {
+      "name": "settings_start_menu_desc",
+      "value": "长按 Start 键显示菜单"
+    },
+    {
+      "name": "settings_intercept",
+      "value": "按键反劫持"
+    },
+    {
+      "name": "settings_intercept_desc",
+      "value": "在系统之前接管按键，使 Alt+Tab 等系统快捷键能转发到主机；同时拦截蓝牙手柄 Guide/Mode 键退出 App。关闭后这类按键会被系统吞掉"
+    },
+    {
+      "name": "settings_home_action",
+      "value": "Guide/Mode 键动作"
+    },
+    {
+      "name": "settings_usb_rumble_led",
+      "value": "USB 手柄振动与 LED"
+    },
+    {
+      "name": "settings_usb_rumble_led_desc",
+      "value": "启用 USB 手柄的振动和 LED 等高级功能。手柄输入仍由系统统一处理"
+    },
+    {
+      "name": "settings_next_stream_effect",
+      "value": "下次串流时生效"
+    },
+    {
+      "name": "settings_usb_force",
+      "value": "强制 USB 驱动接管输入"
+    },
+    {
+      "name": "settings_usb_force_desc",
+      "value": "禁用系统手柄服务（GCK），由 USB 驱动直接处理输入。适用于 GCK 兼容性差的手柄，也可在串流菜单中临时切换"
+    },
+    {
+      "name": "settings_usb_ddk",
+      "value": "USB 驱动高速轮询"
+    },
+    {
+      "name": "settings_usb_ddk_desc",
+      "value": "使用 DDK 内核级轮询降低输入延迟，但部分手柄（如 Razer）可能出现振动失效。关闭后使用标准 USB 通道"
+    },
+    {
+      "name": "settings_usb_forward",
+      "value": "USB 直通主机（实验）"
+    },
+    {
+      "name": "settings_usb_forward_desc",
+      "value": "开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动"
+    },
+    {
+      "name": "settings_gamepad_test",
+      "value": "手柄测试"
+    },
+    {
+      "name": "settings_gamepad_test_desc",
+      "value": "测试 USB 和蓝牙/系统手柄"
+    },
+    {
+      "name": "settings_osc_show",
+      "value": "显示屏幕控制器"
+    },
+    {
+      "name": "settings_osc_show_desc",
+      "value": "显示虚拟游戏手柄"
+    },
+    {
+      "name": "settings_osk_show",
+      "value": "显示屏幕键盘"
+    },
+    {
+      "name": "settings_osk_show_desc",
+      "value": "显示虚拟键盘按钮"
+    },
+    {
+      "name": "settings_osc_l3r3",
+      "value": "仅 L3/R3 按钮"
+    },
+    {
+      "name": "settings_osc_l3r3_desc",
+      "value": "只显示 L3 和 R3 按钮"
+    },
+    {
+      "name": "settings_osc_guide",
+      "value": "显示 Guide 按钮"
+    },
+    {
+      "name": "settings_osc_guide_desc",
+      "value": "显示主页/Guide 按钮"
+    },
+    {
+      "name": "settings_osc_half",
+      "value": "竖屏半高模式"
+    },
+    {
+      "name": "settings_osc_half_desc",
+      "value": "竖屏时控制器显示在下半屏"
+    },
+    {
+      "name": "settings_osc_opacity",
+      "value": "控制器透明度"
+    },
+    {
+      "name": "settings_osc_opacity_desc",
+      "value": "虚拟控制器不透明度"
+    },
+    {
+      "name": "settings_osc_rumble",
+      "value": "屏幕控制器振动"
+    },
+    {
+      "name": "settings_osc_rumble_desc",
+      "value": "按下按钮时振动"
+    },
+    {
+      "name": "settings_mouse_and_touch",
+      "value": "鼠标和触控"
+    },
+    {
+      "name": "settings_local_cursor",
+      "value": "显示本地光标"
+    },
+    {
+      "name": "settings_local_cursor_desc",
+      "value": "保持系统光标可见"
+    },
+    {
+      "name": "settings_touchpad",
+      "value": "触屏作为触控板"
+    },
+    {
+      "name": "settings_touchpad_desc",
+      "value": "触摸屏幕模拟触控板"
+    },
+    {
+      "name": "settings_three_finger_ime",
+      "value": "三指唤出输入法"
+    },
+    {
+      "name": "settings_three_finger_ime_desc",
+      "value": "三指同时触摸时打开系统输入法，关闭后触摸将发送到主机"
+    },
+    {
+      "name": "settings_low_latency_touch",
+      "value": "低延迟触摸参数"
+    },
+    {
+      "name": "settings_low_latency_touch_desc",
+      "value": "缩短触摸点击确认和释放等待，响应更快但更敏感"
+    },
+    {
+      "name": "settings_double_tap_drag",
+      "value": "双击拖动"
+    },
+    {
+      "name": "settings_double_tap_drag_desc",
+      "value": "双击并按住可拖动"
+    },
+    {
+      "name": "settings_double_tap_time",
+      "value": "双击时间阈值"
+    },
+    {
+      "name": "settings_double_tap_time_desc",
+      "value": "双击判定时间间隔"
+    },
+    {
+      "name": "settings_mouse_nav",
+      "value": "鼠标导航按钮"
+    },
+    {
+      "name": "settings_mouse_nav_desc",
+      "value": "启用鼠标前进/后退按钮"
+    },
+    {
+      "name": "settings_game_mouse",
+      "value": "游戏鼠标模式"
+    },
+    {
+      "name": "settings_game_mouse_desc",
+      "value": "相对输入+光标回弹，适合 FPS/TPS 游戏。搭配 Foundation Sunshine 的鼠标驱动效果更佳"
+    },
+    {
+      "name": "settings_sops",
+      "value": "NVIDIA 游戏优化"
+    },
+    {
+      "name": "settings_sops_desc",
+      "value": "让兼容的 NVIDIA 服务端自动优化游戏设置"
+    },
+    {
+      "name": "settings_screen_mode",
+      "value": "屏幕组合模式"
+    },
+    {
+      "name": "settings_screen_mode_tip",
+      "value": "· 主机默认：使用 Sunshine 服务端配置\n· 不修改：保持当前屏幕布局不变\n· 确保开启：确保串流屏幕已点亮\n· 设为主屏：将串流屏幕设为主显示器\n· 仅此屏幕：仅使用串流屏幕，关闭其他显示器"
+    },
+    {
+      "name": "settings_default",
+      "value": "默认"
+    },
+    {
+      "name": "settings_screen_mode_keep",
+      "value": "不修改"
+    },
+    {
+      "name": "settings_screen_mode_on",
+      "value": "确保开启"
+    },
+    {
+      "name": "settings_screen_mode_primary_short",
+      "value": "主屏"
+    },
+    {
+      "name": "settings_screen_mode_only_short",
+      "value": "仅此屏"
+    },
+    {
+      "name": "settings_lock_after",
+      "value": "断开后锁定屏幕"
+    },
+    {
+      "name": "settings_lock_after_desc",
+      "value": "断开连接后锁定主机屏幕"
+    },
+    {
+      "name": "settings_clip_text",
+      "value": "剪贴板同步文本"
+    },
+    {
+      "name": "settings_clip_text_desc",
+      "value": "Foundation Sunshine only - 与主机双向同步剪贴板文本"
+    },
+    {
+      "name": "settings_clip_image",
+      "value": "剪贴板同步图片"
+    },
+    {
+      "name": "settings_clip_image_desc",
+      "value": "Sunshine only - 与主机双向同步 PNG 图片"
+    },
+    {
+      "name": "settings_control_only",
+      "value": "仅控制模式"
+    },
+    {
+      "name": "settings_control_only_desc",
+      "value": "禁用音视频，仅传输输入"
+    },
+    {
+      "name": "settings_stun",
+      "value": "STUN 公网地址探测"
+    },
+    {
+      "name": "settings_stun_desc",
+      "value": "通过 STUN 探测主机公网地址，用于网络诊断"
+    },
+    {
+      "name": "settings_usb_tether_desc",
+      "value": "平板开启「USB 共享网络」后，自动在该网段发现已添加的主机，并优先经 USB 线串流；关闭后自动回到 Wi-Fi。"
+    },
+    {
+      "name": "settings_usb_subnets_tip",
+      "value": "留空使用内置默认网段；其他机型的网段不同时在此填写，多个网段用逗号分隔"
+    },
+    {
+      "name": "settings_oled_dark",
+      "value": "OLED 暗部校正"
+    },
+    {
+      "name": "settings_oled_dark_desc",
+      "value": "抖动补偿暗区灰阶断层，仅 HDR10(PQ) + MatePad Pro 12.2"
+    },
+    {
+      "name": "settings_upscale",
+      "value": "超分辨率"
+    },
+    {
+      "name": "settings_off",
+      "value": "关闭"
+    },
+    {
+      "name": "settings_upscale_xengine",
+      "value": "XEngine 硬件超分"
+    },
+    {
+      "name": "settings_upscale_fsr",
+      "value": "FSR 1 软件超分"
+    },
+    {
+      "name": "settings_upscale_auto",
+      "value": "自动（推荐）"
+    },
+    {
+      "name": "settings_upscale_sharpness",
+      "value": "超分锐度"
+    },
+    {
+      "name": "settings_sharp_soft",
+      "value": "柔和自然"
+    },
+    {
+      "name": "settings_sharp_medium",
+      "value": "适中锐化"
+    },
+    {
+      "name": "settings_sharp_strong",
+      "value": "强力锐化，可能出现液化伪影"
+    },
+    {
+      "name": "settings_sharp_tip",
+      "value": "控制超分辨率后的锐化强度\n· 0-20%：柔和自然，推荐写实类游戏\n· 25-50%：适中锐化，适合大多数场景\n· 55%+：强力锐化，可能产生液化/过锐伪影"
+    },
+    {
+      "name": "settings_hdr_enhance",
+      "value": "HDR 映像增强"
+    },
+    {
+      "name": "settings_hdr_enhance_shader_desc",
+      "value": "自研 Shader（SDR→HDR 逆向色调映射）"
+    },
+    {
+      "name": "settings_hdr_enhance_aihdr_desc",
+      "value": "AIHDR（系统 AI 增强）"
+    },
+    {
+      "name": "settings_sdr_hdr_nits",
+      "value": "SDR→HDR 亮度上限"
+    },
+    {
+      "name": "settings_sdr_hdr_nits_desc",
+      "value": "本机 SDR→HDR 映射的目标亮度，与报给主机的「HDR 峰值亮度」无关"
+    },
+    {
+      "name": "settings_sdr_hdr_saturation",
+      "value": "色彩鲜明度"
+    },
+    {
+      "name": "settings_sdr_hdr_saturation_desc",
+      "value": "HDR 增强画面的色彩饱和度"
+    },
+    {
+      "name": "settings_sdr_hdr_contrast",
+      "value": "画面对比度"
+    },
+    {
+      "name": "settings_sdr_hdr_contrast_desc",
+      "value": "降低可缓解高光过曝，提高可增强明暗层次"
+    },
+    {
+      "name": "settings_decoder_queue",
+      "value": "解码队列深度"
+    },
+    {
+      "name": "settings_decoder_queue_desc",
+      "value": "0=自动（2）；数值越大越平滑，延迟也可能增加"
+    },
+    {
+      "name": "settings_unit_auto",
+      "value": "(自动)"
+    },
+    {
+      "name": "settings_unit_buffers",
+      "value": "个"
+    },
+    {
+      "name": "settings_sync_decode",
+      "value": "同步解码 / 极低延迟 (实验性)"
+    },
+    {
+      "name": "settings_sync_decode_desc",
+      "value": "API 20+，主动轮询并只保留最新输出帧；延迟更低，平滑性可能略受影响"
+    },
+    {
+      "name": "settings_vrr",
+      "value": "VRR 可变刷新率 (实验性)"
+    },
+    {
+      "name": "settings_vrr_desc",
+      "value": "动态调整屏幕刷新率，可能丢帧以节能"
+    },
+    {
+      "name": "settings_vsync",
+      "value": "VSync 渲染"
+    },
+    {
+      "name": "settings_vsync_desc",
+      "value": "按时间戳精确呈现，减少撕裂；通常更平滑，但可能增加约 1 帧延迟"
+    },
+    {
+      "name": "settings_phase",
+      "value": "相位调谐 (实验性)"
+    },
+    {
+      "name": "settings_phase_desc",
+      "value": "配合 Foundation Sunshine 主机的帧律感知；不是更快，只是每一帧都很会挑时机"
+    },
+    {
+      "name": "settings_perf_mode",
+      "value": "性能模式"
+    },
+    {
+      "name": "settings_perf_mode_desc",
+      "value": "提高线程优先级，降低调度延迟，但会增加功耗和发热"
+    },
+    {
+      "name": "settings_overlay",
+      "value": "性能覆盖层"
+    },
+    {
+      "name": "settings_overlay_desc",
+      "value": "显示帧率和延迟信息"
+    },
+    {
+      "name": "settings_overlay_orientation",
+      "value": "性能覆盖层方向"
+    },
+    {
+      "name": "settings_horizontal",
+      "value": "水平"
+    },
+    {
+      "name": "settings_vertical",
+      "value": "垂直"
+    },
+    {
+      "name": "settings_overlay_position",
+      "value": "性能覆盖层位置"
+    },
+    {
+      "name": "settings_overlay_pos_top_left",
+      "value": "左上角"
+    },
+    {
+      "name": "settings_overlay_pos_top",
+      "value": "顶部"
+    },
+    {
+      "name": "settings_overlay_pos_top_right",
+      "value": "右上角"
+    },
+    {
+      "name": "settings_overlay_pos_left",
+      "value": "左侧"
+    },
+    {
+      "name": "settings_overlay_pos_right",
+      "value": "右侧"
+    },
+    {
+      "name": "settings_overlay_pos_bottom_left",
+      "value": "左下角"
+    },
+    {
+      "name": "settings_overlay_pos_bottom",
+      "value": "底部"
+    },
+    {
+      "name": "settings_overlay_pos_bottom_right",
+      "value": "右下角"
+    },
+    {
+      "name": "settings_overlay_lock",
+      "value": "锁定覆盖层"
+    },
+    {
+      "name": "settings_overlay_lock_desc",
+      "value": "锁定后不可拖动，触摸穿透"
+    },
+    {
+      "name": "settings_overlay_items",
+      "value": "覆盖层显示项目"
+    },
+    {
+      "name": "settings_overlay_items_count",
+      "value": "已选 %1$s 项"
+    },
+    {
+      "name": "settings_overlay_preview",
+      "value": "覆盖层预览"
+    },
+    {
+      "name": "settings_overlay_padding",
+      "value": "背景上下留白"
+    },
+    {
+      "name": "settings_overlay_padding_desc",
+      "value": "调整文字上下方的背景留白"
+    },
+    {
+      "name": "settings_overlay_size",
+      "value": "覆盖层大小"
+    },
+    {
+      "name": "settings_overlay_transparency",
+      "value": "背景透明度"
+    },
+    {
+      "name": "settings_overlay_transparency_desc",
+      "value": "0% 为不透明，100% 为完全透明"
+    },
+    {
+      "name": "settings_overlay_reset",
+      "value": "恢复覆盖层外观默认值"
+    },
+    {
+      "name": "settings_overlay_reset_desc",
+      "value": "恢复大小、留白和背景透明度"
+    },
+    {
+      "name": "settings_latency_toast",
+      "value": "串流后延迟提示"
+    },
+    {
+      "name": "settings_latency_toast_desc",
+      "value": "串流结束后显示延迟统计"
+    },
+    {
+      "name": "settings_disable_warnings",
+      "value": "禁用警告"
+    },
+    {
+      "name": "settings_disable_warnings_desc",
+      "value": "隐藏性能警告提示"
+    },
+    {
+      "name": "settings_dev_mode",
+      "value": "开发者模式"
+    },
+    {
+      "name": "settings_small_icons",
+      "value": "小图标模式"
+    },
+    {
+      "name": "settings_small_icons_desc",
+      "value": "使用更小的应用图标"
+    },
+    {
+      "name": "settings_bg_image",
+      "value": "背景图片"
+    },
+    {
+      "name": "settings_bg_image_url",
+      "value": "自定义背景图 URL"
+    },
+    {
+      "name": "settings_bg_image_default_api",
+      "value": "使用默认 API"
+    },
+    {
+      "name": "settings_resume_stream",
+      "value": "恢复串流"
+    },
+    {
+      "name": "settings_resume_stream_desc",
+      "value": "启动时恢复上次串流"
+    },
+    {
+      "name": "settings_esc_menu",
+      "value": "启用 ESC 菜单"
+    },
+    {
+      "name": "settings_esc_menu_desc",
+      "value": "按 ESC 键显示菜单"
+    },
+    {
+      "name": "settings_esc_menu_key",
+      "value": "ESC 菜单按键"
+    },
+    {
+      "name": "settings_keep_alive",
+      "value": "后台保活"
+    },
+    {
+      "name": "settings_keep_alive_desc",
+      "value": "串流时保持后台运行，防止切后台后画面冻结"
+    },
+    {
+      "name": "settings_backup_restore",
+      "value": "备份与恢复"
+    },
+    {
+      "name": "settings_auto_backup",
+      "value": "自动备份"
+    },
+    {
+      "name": "settings_auto_backup_on_desc",
+      "value": "已开启，设置变更时自动保存"
+    },
+    {
+      "name": "settings_auto_backup_off_desc",
+      "value": "开启后每次修改设置自动备份到文件"
+    },
+    {
+      "name": "settings_export",
+      "value": "导出设置"
+    },
+    {
+      "name": "settings_export_desc",
+      "value": "将所有设置、自定义按键、电脑列表导出为文件"
+    },
+    {
+      "name": "settings_import",
+      "value": "导入设置"
+    },
+    {
+      "name": "settings_import_desc",
+      "value": "从备份文件恢复全部设置（需重启应用）"
+    },
+    {
+      "name": "settings_reset",
+      "value": "还原默认设置"
+    },
+    {
+      "name": "settings_reset_desc",
+      "value": "清除所有自定义设置，恢复出厂默认值"
+    },
+    {
+      "name": "settings_version",
+      "value": "版本"
+    },
+    {
+      "name": "settings_version_copied",
+      "value": "已复制版本号: %1$s"
+    },
+    {
+      "name": "settings_last_diag",
+      "value": "上次串流诊断"
+    },
+    {
+      "name": "settings_last_diag_desc",
+      "value": "复制最近一次串流的帧率与 PTS 调度数据"
+    },
+    {
+      "name": "settings_changelog",
+      "value": "更新日志"
+    },
+    {
+      "name": "settings_changelog_desc",
+      "value": "查看版本更新历史"
+    },
+    {
+      "name": "settings_open_source",
+      "value": "开源项目"
+    },
+    {
+      "name": "settings_streaming_host",
+      "value": "游戏串流服务端"
+    },
+    {
+      "name": "settings_feedback",
+      "value": "反馈与建议"
+    },
+    {
+      "name": "settings_feedback_desc",
+      "value": "在 GitHub Issues 提交问题或建议"
+    },
+    {
+      "name": "settings_licenses",
+      "value": "开源库说明"
+    },
+    {
+      "name": "settings_licenses_desc",
+      "value": "查看使用的开源库及许可证"
+    },
+    {
+      "name": "settings_privacy",
+      "value": "隐私政策"
+    },
+    {
+      "name": "settings_privacy_desc",
+      "value": "查看数据收集和使用说明"
+    },
+    {
+      "name": "settings_page_title",
+      "value": "设置"
+    },
+    {
+      "name": "settings_subtitle",
+      "value": "自定义串流体验"
+    },
+    {
+      "name": "settings_upscale_off_desc",
+      "value": "不使用超分辨率"
+    },
+    {
+      "name": "settings_upscale_xengine_desc",
+      "value": "华为 GPU 加速空间超分（推荐）"
+    },
+    {
+      "name": "settings_upscale_fsr_desc",
+      "value": "AMD FidelityFX 边缘自适应上采样"
+    },
+    {
+      "name": "settings_upscale_auto_desc",
+      "value": "优先 XEngine，不支持时回退 FSR 1"
+    },
+    {
+      "name": "settings_upscale_mode",
+      "value": "超分辨率模式"
+    },
+    {
+      "name": "settings_upscale_mode_desc",
+      "value": "低分辨率串流 + GPU 超分 = 低带宽高画质"
+    },
+    {
+      "name": "settings_hdr_enhance_off_desc",
+      "value": "不进行 HDR 增强"
+    },
+    {
+      "name": "settings_hdr_enhance_shader",
+      "value": "自研 Shader"
+    },
+    {
+      "name": "settings_hdr_enhance_shader_opt",
+      "value": "SDR→HDR 逆向色调映射，可调亮度/饱和度/对比度"
+    },
+    {
+      "name": "settings_hdr_enhance_aihdr_opt",
+      "value": "系统 AI HDR 增强，画质更自然"
+    },
+    {
+      "name": "settings_hdr_enhance_picker_desc",
+      "value": "将 SDR 画面增强为 HDR 显示效果"
+    },
+    {
+      "name": "settings_hdr_enhance_picker_no_ai",
+      "value": "将 SDR 画面增强为 HDR 显示效果（当前设备不支持 AIHDR）"
+    },
+    {
+      "name": "settings_native_res",
+      "value": "本机分辨率"
+    },
+    {
+      "name": "settings_custom_res_value",
+      "value": "自定义: %1$s×%2$s"
+    },
+    {
+      "name": "settings_custom_more",
+      "value": "自定义..."
+    },
+    {
+      "name": "settings_custom_res_any",
+      "value": "输入任意分辨率"
+    },
+    {
+      "name": "settings_custom_res_manage",
+      "value": "管理自定义分辨率"
+    },
+    {
+      "name": "settings_custom_res_manage_desc",
+      "value": "已添加 %1$s 个，点击管理"
+    },
+    {
+      "name": "settings_follow_global",
+      "value": "跟随全局"
+    },
+    {
+      "name": "settings_current_value",
+      "value": "当前：%1$s"
+    },
+    {
+      "name": "settings_select_remote_res",
+      "value": "选择远程分辨率"
+    },
+    {
+      "name": "settings_select_res",
+      "value": "选择分辨率"
+    },
+    {
+      "name": "settings_select_res_desc",
+      "value": "选择适合您显示器的分辨率"
+    },
+    {
+      "name": "settings_custom_res_tap_delete_ratio",
+      "value": "%1$s — 点击删除"
+    },
+    {
+      "name": "settings_custom_res_tap_delete",
+      "value": "点击删除"
+    },
+    {
+      "name": "settings_custom_res_add_new",
+      "value": "+ 添加新分辨率"
+    },
+    {
+      "name": "settings_custom_res_enter",
+      "value": "输入宽度和高度"
+    },
+    {
+      "name": "settings_custom_res_clear",
+      "value": "清空全部"
+    },
+    {
+      "name": "settings_custom_res_clear_desc",
+      "value": "删除所有 %1$s 个自定义分辨率"
+    },
+    {
+      "name": "settings_custom_res_manage_title",
+      "value": "自定义分辨率管理"
+    },
+    {
+      "name": "settings_custom_res_count",
+      "value": "已添加 %1$s 个"
+    },
+    {
+      "name": "settings_custom_res_none",
+      "value": "暂无自定义分辨率"
+    },
+    {
+      "name": "settings_uw21_2k",
+      "value": "21:9 超宽 2K"
+    },
+    {
+      "name": "settings_uw21_qhd",
+      "value": "21:9 超宽 QHD"
+    },
+    {
+      "name": "settings_uw21_4k",
+      "value": "21:9 超宽 4K"
+    },
+    {
+      "name": "settings_uw32_1080",
+      "value": "32:9 超超宽 1080p"
+    },
+    {
+      "name": "settings_uw32_1440",
+      "value": "32:9 超超宽 1440p"
+    },
+    {
+      "name": "settings_custom_res_all_added",
+      "value": "所有预设分辨率都已添加"
+    },
+    {
+      "name": "settings_custom_res_select",
+      "value": "选择自定义分辨率"
+    },
+    {
+      "name": "settings_custom_res_select_desc",
+      "value": "选择要添加的非标准分辨率"
+    },
+    {
+      "name": "settings_custom_res_bad_format",
+      "value": "分辨率格式无效，应为: 宽度x高度"
+    },
+    {
+      "name": "settings_custom_res_width_range",
+      "value": "宽度必须在 320-7680 之间"
+    },
+    {
+      "name": "settings_custom_res_height_range",
+      "value": "高度必须在 240-4320 之间"
+    },
+    {
+      "name": "settings_custom_res_even",
+      "value": "宽高必须为偶数，建议使用: %1$sx%2$s"
+    },
+    {
+      "name": "settings_remote_res_selected",
+      "value": "已选择远程分辨率: %1$s"
+    },
+    {
+      "name": "settings_custom_res_exists",
+      "value": "该分辨率已存在"
+    },
+    {
+      "name": "settings_custom_res_added",
+      "value": "已添加: %1$s"
+    },
+    {
+      "name": "settings_custom_res_missing",
+      "value": "该分辨率不存在"
+    },
+    {
+      "name": "settings_custom_res_deleted_fallback",
+      "value": "已删除 %1$s，分辨率已回退为 1080p"
+    },
+    {
+      "name": "settings_custom_res_deleted",
+      "value": "已删除: %1$s"
+    },
+    {
+      "name": "settings_custom_res_nothing_to_clear",
+      "value": "没有自定义分辨率需要清空"
+    },
+    {
+      "name": "settings_custom_res_clear_confirm",
+      "value": "确认清空"
+    },
+    {
+      "name": "settings_custom_res_clear_confirm_msg",
+      "value": "确定要清空所有 %1$s 个自定义分辨率吗？"
+    },
+    {
+      "name": "settings_custom_res_cleared",
+      "value": "已清空所有自定义分辨率"
+    },
+    {
+      "name": "settings_reset_confirm_msg",
+      "value": "确定要将所有设置恢复为默认值吗？此操作不可撤销。\n\n已添加的电脑和配对信息不会受到影响。"
+    },
+    {
+      "name": "settings_reset_confirm_button",
+      "value": "还原"
+    },
+    {
+      "name": "settings_reset_done",
+      "value": "已还原默认设置"
+    },
+    {
+      "name": "settings_reset_failed",
+      "value": "还原失败，请重试"
+    },
+    {
+      "name": "settings_fps_30_desc",
+      "value": "流畅，低带宽"
+    },
+    {
+      "name": "settings_fps_60_desc",
+      "value": "推荐，平衡"
+    },
+    {
+      "name": "settings_fps_90_desc",
+      "value": "高刷新率"
+    },
+    {
+      "name": "settings_fps_ntsc_desc",
+      "value": "视频标准 (NTSC)"
+    },
+    {
+      "name": "settings_fps_120_desc",
+      "value": "极致体验"
+    },
+    {
+      "name": "settings_fps_144_desc",
+      "value": "高刷屏专属"
+    },
+    {
+      "name": "settings_fps_match_screen",
+      "value": "匹配设备屏幕 (%1$sHz)"
+    },
+    {
+      "name": "settings_custom_fps",
+      "value": "自定义帧率"
+    },
+    {
+      "name": "settings_custom_fps_global",
+      "value": "当前全局自定义帧率"
+    },
+    {
+      "name": "settings_custom_fps_remote",
+      "value": "当前远程自定义帧率"
+    },
+    {
+      "name": "settings_custom_fps_any",
+      "value": "输入任意帧率值"
+    },
+    {
+      "name": "settings_select_remote_fps",
+      "value": "选择远程帧率"
+    },
+    {
+      "name": "settings_select_fps",
+      "value": "选择帧率"
+    },
+    {
+      "name": "settings_select_fps_desc",
+      "value": "屏幕最高 %1$sHz · 更高帧率需要更多带宽"
+    },
+    {
+      "name": "settings_select_fps_unknown_desc",
+      "value": "屏幕最高刷新率未知 · 请按设备能力选择"
+    },
+    {
+      "name": "settings_home_select_desc",
+      "value": "返回/选择键"
+    },
+    {
+      "name": "settings_home_toggle_mouse_desc",
+      "value": "切换触摸屏鼠标模拟"
+    },
+    {
+      "name": "settings_home_toggle_perf_desc",
+      "value": "显示/隐藏性能监控"
+    },
+    {
+      "name": "settings_home_show_menu_desc",
+      "value": "打开 ESC 菜单"
+    },
+    {
+      "name": "settings_home_none_desc",
+      "value": "忽略此按键"
+    },
+    {
+      "name": "settings_home_picker_desc",
+      "value": "设置 2313 兼容键的动作；部分手柄会把 Home/Guide/Mode 映射到这里"
+    },
+    {
+      "name": "settings_custom_fps_placeholder",
+      "value": "输入帧率值 (如: 144)"
+    },
+    {
+      "name": "settings_custom_fps_invalid",
+      "value": "请输入有效的整数"
+    },
+    {
+      "name": "settings_custom_fps_range",
+      "value": "帧率必须在 10-360 之间"
+    },
+    {
+      "name": "settings_custom_fps_set",
+      "value": "已设置帧率为 %1$s FPS"
+    },
+    {
+      "name": "settings_remote_bitrate_auto",
+      "value": "自动（按远程画面推荐）"
+    },
+    {
+      "name": "settings_remote_bitrate_auto_desc",
+      "value": "按远程分辨率和帧率计算"
+    },
+    {
+      "name": "settings_manual",
+      "value": "手动设置"
+    },
+    {
+      "name": "settings_remote_bitrate_manual_desc",
+      "value": "设置独立的远程码率上限"
+    },
+    {
+      "name": "settings_audio_stereo_desc",
+      "value": "双声道"
+    },
+    {
+      "name": "settings_audio_51_desc",
+      "value": "家庭影院"
+    },
+    {
+      "name": "settings_audio_71_desc",
+      "value": "专业音响"
+    },
+    {
+      "name": "settings_select_audio",
+      "value": "选择音频配置"
+    },
+    {
+      "name": "settings_select_audio_desc",
+      "value": "根据您的音响设备选择"
+    },
+    {
+      "name": "settings_fec_picker_desc",
+      "value": "下次串流生效；需要主机支持，旧主机保持原有保护方式"
+    },
+    {
+      "name": "settings_fec_host_desc",
+      "value": "使用主机的保护设置"
+    },
+    {
+      "name": "settings_fec_auto_opt",
+      "value": "根据网络反馈，在码率预算内调整画质与保护"
+    },
+    {
+      "name": "settings_fec_fixed",
+      "value": "固定比例"
+    },
+    {
+      "name": "settings_fec_fixed_opt",
+      "value": "优先使用客户端指定值，0% 关闭纠错"
+    },
+    {
+      "name": "settings_codec_auto_desc",
+      "value": "系统自动选择"
+    },
+    {
+      "name": "settings_codec_h264_desc",
+      "value": "兼容性最好"
+    },
+    {
+      "name": "settings_codec_unsupported",
+      "value": "设备不支持"
+    },
+    {
+      "name": "settings_codec_hevc_desc",
+      "value": "H.265，高效压缩"
+    },
+    {
+      "name": "settings_codec_unsupported_emulator",
+      "value": "设备不支持（可能是模拟器）"
+    },
+    {
+      "name": "settings_codec_av1_desc",
+      "value": "最新编码，高效压缩"
+    },
+    {
+      "name": "settings_codec_none",
+      "value": "无硬件解码"
+    },
+    {
+      "name": "settings_codec_supported",
+      "value": "设备支持: %1$s"
+    },
+    {
+      "name": "settings_select_codec",
+      "value": "选择视频格式"
+    },
+    {
+      "name": "settings_hdr_pq_desc",
+      "value": "标准 HDR10，使用 ST.2084 传输函数"
+    },
+    {
+      "name": "settings_hdr_hlg_desc",
+      "value": "需要 Sunshine Foundation 版本，适用于 HDR Vivid"
+    },
+    {
+      "name": "settings_select_hdr_mode",
+      "value": "选择 HDR 模式"
+    },
+    {
+      "name": "settings_select_hdr_mode_desc",
+      "value": "HLG 模式需要 Sunshine Foundation 版本支持"
+    },
+    {
+      "name": "settings_open_link_failed",
+      "value": "打开链接失败"
+    },
+    {
+      "name": "settings_rumble_gamepad_desc",
+      "value": "只使用手柄振动"
+    },
+    {
+      "name": "settings_rumble_device_desc",
+      "value": "只使用设备振动"
+    },
+    {
+      "name": "settings_rumble_coop_desc",
+      "value": "手柄承载高频细节，机身补充低频量感"
+    },
+    {
+      "name": "settings_rumble_auto_desc",
+      "value": "有手柄用手柄振动，无手柄用设备振动"
+    },
+    {
+      "name": "settings_scene_game_movie_desc",
+      "value": "持续低频驱动，适合爆炸、枪声、引擎等场景"
+    },
+    {
+      "name": "settings_scene_music_desc",
+      "value": "鼓点节拍检测，按节奏脉冲振动"
+    },
+    {
+      "name": "settings_scene_auto_desc",
+      "value": "根据音频特征自动切换振动策略"
+    },
+    {
+      "name": "settings_select_scene",
+      "value": "选择音频振动场景"
+    },
+    {
+      "name": "settings_select_scene_desc",
+      "value": "不同场景使用不同的振动策略"
+    },
+    {
+      "name": "settings_screen_mode_default",
+      "value": "主机默认"
+    },
+    {
+      "name": "settings_screen_mode_default_desc",
+      "value": "使用 Sunshine 服务端配置"
+    },
+    {
+      "name": "settings_screen_mode_keep_desc",
+      "value": "保持当前屏幕布局不变"
+    },
+    {
+      "name": "settings_screen_mode_on_desc",
+      "value": "确保串流屏幕已点亮"
+    },
+    {
+      "name": "settings_screen_mode_primary",
+      "value": "设为主屏"
+    },
+    {
+      "name": "settings_screen_mode_primary_desc",
+      "value": "将串流屏幕设为主显示器"
+    },
+    {
+      "name": "settings_screen_mode_only",
+      "value": "仅此屏幕"
+    },
+    {
+      "name": "settings_screen_mode_only_desc",
+      "value": "仅使用串流屏幕，关闭其他显示器"
+    },
+    {
+      "name": "settings_select_screen_mode",
+      "value": "选择屏幕组合模式"
+    },
+    {
+      "name": "settings_select_screen_mode_desc",
+      "value": "选择多屏组合方式"
+    },
+    {
+      "name": "settings_select_overlay_orientation",
+      "value": "选择性能覆盖层方向"
+    },
+    {
+      "name": "settings_select_orientation",
+      "value": "选择显示方向"
+    },
+    {
+      "name": "settings_select_overlay_items",
+      "value": "选择显示项目"
+    },
+    {
+      "name": "settings_select_overlay_items_desc",
+      "value": "点击项目切换显示/隐藏"
+    },
+    {
+      "name": "settings_select_esc_key",
+      "value": "选择 ESC 菜单按键"
+    },
+    {
+      "name": "settings_select_esc_key_desc",
+      "value": "选择触发菜单的按键"
+    },
+    {
+      "name": "settings_bg_pipw_default",
+      "value": "Pipw 二次元 (默认)"
+    },
+    {
+      "name": "settings_bg_picsum",
+      "value": "Lorem Picsum (摄影)"
+    },
+    {
+      "name": "settings_bg_custom_url",
+      "value": "自定义 URL"
+    },
+    {
+      "name": "settings_bg_pipw",
+      "value": "Pipw 二次元"
+    },
+    {
+      "name": "settings_bg_pipw_desc",
+      "value": "二次元壁纸 (默认)"
+    },
+    {
+      "name": "settings_bg_picsum_desc",
+      "value": "摄影壁纸 (Unsplash授权)"
+    },
+    {
+      "name": "settings_bg_custom_desc",
+      "value": "使用自定义图片链接"
+    },
+    {
+      "name": "settings_bg_none_desc",
+      "value": "不使用背景图片"
+    },
+    {
+      "name": "settings_select_bg_type",
+      "value": "选择背景图片类型"
+    },
+    {
+      "name": "settings_select_bg_type_desc",
+      "value": "选择背景图片来源"
+    },
+    {
+      "name": "settings_bg_type_set",
+      "value": "背景图片设置为: %1$s，重启应用后生效"
+    },
+    {
+      "name": "settings_bg_url_title",
+      "value": "设置自定义背景图片 URL"
+    },
+    {
+      "name": "settings_bg_url_placeholder",
+      "value": "输入图片网址，留空使用默认 API"
+    },
+    {
+      "name": "settings_bg_url_set",
+      "value": "自定义背景图片已设置"
+    },
+    {
+      "name": "settings_bg_url_reset",
+      "value": "已恢复使用默认 API"
+    },
+    {
+      "name": "settings_set_failed",
+      "value": "设置失败，请重试"
+    },
+    {
+      "name": "settings_dev_verifying",
+      "value": "正在验证 GitHub Star"
+    },
+    {
+      "name": "settings_dev_on",
+      "value": "已开启"
+    },
+    {
+      "name": "settings_dev_star_verified",
+      "value": "已验证 Star，点击开启"
+    },
+    {
+      "name": "settings_dev_authorized",
+      "value": "已授权，点击开启"
+    },
+    {
+      "name": "settings_dev_star_required",
+      "value": "验证 %1$s Star 后开启"
+    },
+    {
+      "name": "settings_dev_code_required",
+      "value": "需要激活码"
+    },
+    {
+      "name": "settings_dev_verify_in_progress",
+      "value": "开发者模式验证正在进行中"
+    },
+    {
+      "name": "settings_dev_activate_title",
+      "value": "激活开发者模式"
+    },
+    {
+      "name": "settings_dev_activate_msg",
+      "value": "开发者功能面向项目支持者开放。登录 GitHub 后，应用会验证当前账号是否 Star 了 %1$s。\n\n说明：该验证会跳转 GitHub，并仅用于确认 Star 状态。"
+    },
+    {
+      "name": "settings_dev_verify_star",
+      "value": "验证 Star"
+    },
+    {
+      "name": "settings_dev_open_project",
+      "value": "打开项目"
+    },
+    {
+      "name": "settings_dev_code",
+      "value": "激活码"
+    },
+    {
+      "name": "settings_dev_requesting_auth",
+      "value": "正在发起 GitHub 授权..."
+    },
+    {
+      "name": "settings_dev_star_title",
+      "value": "GitHub Star 验证"
+    },
+    {
+      "name": "settings_dev_star_steps",
+      "value": "1. 打开授权页并输入代码：%1$s\n2. 确认已 Star %2$s\n3. 回到这里点击“我已授权”\n\n授权页：%3$s"
+    },
+    {
+      "name": "settings_dev_open_auth",
+      "value": "打开授权页"
+    },
+    {
+      "name": "settings_dev_done_auth",
+      "value": "我已授权"
+    },
+    {
+      "name": "settings_dev_auth_pending",
+      "value": "仍在等待 GitHub 授权，请稍后再试"
+    },
+    {
+      "name": "settings_dev_auth_expired",
+      "value": "GitHub 授权已过期，请重新开始"
+    },
+    {
+      "name": "settings_dev_auth_failed",
+      "value": "GitHub 授权失败"
+    },
+    {
+      "name": "settings_dev_activated_login",
+      "value": "开发者模式已激活，%1$s"
+    },
+    {
+      "name": "settings_dev_activated",
+      "value": "开发者模式已激活"
+    },
+    {
+      "name": "settings_dev_not_starred",
+      "value": "未检测到 Star"
+    },
+    {
+      "name": "settings_dev_not_starred_msg",
+      "value": "GitHub 授权成功，但当前账号尚未 Star %1$s。如果刚刚 Star，请稍等片刻后重新验证。"
+    },
+    {
+      "name": "settings_dev_verify_failed",
+      "value": "开发者模式验证失败: %1$s"
+    },
+    {
+      "name": "settings_diag_none",
+      "value": "暂无串流诊断数据"
+    },
+    {
+      "name": "settings_diag_copied",
+      "value": "上次串流诊断已复制"
+    },
+    {
+      "name": "settings_diag_copy_failed",
+      "value": "复制串流诊断失败"
+    },
+    {
+      "name": "settings_dev_no_device_id",
+      "value": "无法获取设备 ID，请先连接一次服务器"
+    },
+    {
+      "name": "settings_dev_copied",
+      "value": "（已复制）"
+    },
+    {
+      "name": "settings_dev_copy_failed",
+      "value": "（复制失败，请手动复制）"
+    },
+    {
+      "name": "settings_dev_code_title",
+      "value": "激活开发者模式\n设备 ID: %1$s%2$s"
+    },
+    {
+      "name": "settings_dev_code_placeholder",
+      "value": "请输入 8 位激活码"
+    },
+    {
+      "name": "settings_dev_code_invalid",
+      "value": "激活码无效"
+    },
+    {
+      "name": "settings_licenses_intro",
+      "value": "本应用基于 Moonlight 开源项目开发，遵循 GPLv3 协议。以下是使用的开源库："
+    },
+    {
+      "name": "settings_lib_moonlight",
+      "value": "游戏串流客户端核心项目"
+    },
+    {
+      "name": "settings_lib_common_c",
+      "value": "GameStream 协议实现"
+    },
+    {
+      "name": "settings_lib_enet",
+      "value": "可靠 UDP 网络库"
+    },
+    {
+      "name": "settings_lib_openssl",
+      "value": "TLS/SSL 加密库"
+    },
+    {
+      "name": "settings_lib_ohos_openssl",
+      "value": "OpenSSL HarmonyOS 移植"
+    },
+    {
+      "name": "settings_lib_reed_solomon",
+      "value": "前向纠错算法"
+    },
+    {
+      "name": "settings_lib_audio_haptics",
+      "value": "跨平台音频触觉分析与 Haptic IR"
+    },
+    {
+      "name": "settings_lib_webrtc_vad",
+      "value": "语音活动检测"
+    },
+    {
+      "name": "settings_lib_haptic_generator",
+      "value": "触觉包络滤波算法适配"
+    },
+    {
+      "name": "settings_lib_controller_db",
+      "value": "手柄映射数据库"
+    },
+    {
+      "name": "settings_licenses_footer",
+      "value": "完整的开源库说明请查看项目仓库中的 OPEN_SOURCE_LICENSES.md"
+    },
+    {
+      "name": "settings_privacy_collect_title",
+      "value": "数据收集"
+    },
+    {
+      "name": "settings_privacy_collect",
+      "value": "本应用不会主动收集、存储或传输任何用户的个人身份信息。所有配置数据（如服务器地址、偏好设置）仅存储在您的设备本地。若您主动使用 GitHub Star 验证开发者模式，仅会本地保存验证状态和 GitHub 登录名。"
+    },
+    {
+      "name": "settings_privacy_network_title",
+      "value": "网络通信"
+    },
+    {
+      "name": "settings_privacy_network",
+      "value": "应用主要在您的本地网络内与电脑建立连接，用于传输游戏音视频流和输入指令。仅当您主动使用开发者模式的 GitHub Star 验证时，应用会连接 GitHub OAuth 与 GitHub API。"
+    },
+    {
+      "name": "settings_privacy_permissions_title",
+      "value": "权限使用"
+    },
+    {
+      "name": "settings_privacy_permissions",
+      "value": "• 网络权限：建立与电脑的连接\n• 麦克风：语音聊天功能（可选）\n• 振动：手柄振动反馈\n• 传感器：体感控制功能（可选）"
+    },
+    {
+      "name": "settings_privacy_third_title",
+      "value": "第三方服务"
+    },
+    {
+      "name": "settings_privacy_third",
+      "value": "本应用不集成任何第三方分析或广告服务。GitHub OAuth Device Flow 和 GitHub API 仅用于可选的开发者模式 Star 验证，不参与游戏串流核心功能。"
+    },
+    {
+      "name": "settings_privacy_license_title",
+      "value": "开源合规"
+    },
+    {
+      "name": "settings_privacy_license",
+      "value": "本应用基于 Moonlight 项目开发，遵循 GPLv3 开源协议。源代码可在 GitHub 获取。"
+    },
+    {
+      "name": "settings_privacy_intro",
+      "value": "「%1$s」尊重并保护您的隐私。以下是我们的隐私政策摘要。"
+    },
+    {
+      "name": "settings_privacy_footer",
+      "value": "完整隐私政策请查看项目仓库中的 PRIVACY_POLICY.md\n最后更新：2026年12月14日"
+    },
+    {
+      "name": "settings_latest",
+      "value": "最新"
+    },
+    {
+      "name": "settings_changelog_more",
+      "value": "在 GitHub 发布页查看完整更新历史"
+    }
+  ]
+}

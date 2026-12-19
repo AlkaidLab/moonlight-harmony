@@ -26,7 +26,9 @@ import {
 } from '../service/streaming/MoonBridge';
 import { common } from '@kit.AbilityKit';
 import { inputDevice } from '@kit.InputKit';
+import { GridPositionIds, PerfOverlayOrientationIds } from '../model/SettingValueIds';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * 串流连接状态
@@ -88,7 +90,7 @@ export class DisplayInfo {
   xComponentWidth: Length = '100%';
   xComponentHeight: Length = '100%';
   stretchVideo: boolean = false;
-  screenPosition: string = '居中';
+  screenPosition: string = GridPositionIds.CENTER;
   screenOffsetX: number = 0;
   screenOffsetY: number = 0;
 }
@@ -260,7 +262,7 @@ export class StreamViewModel {
     this.displayInfo.screenOffsetY = this.displaySettings.screenOffsetY;
     
     // 配置覆盖层
-    this.overlayState.config.isVertical = this.displaySettings.perfOverlayOrientation === '垂直';
+    this.overlayState.config.isVertical = this.displaySettings.perfOverlayOrientation === PerfOverlayOrientationIds.VERTICAL;
     this.overlayState.config.isLocked = this.displaySettings.perfOverlayLocked || false;
     
     // 加载启用的项目
@@ -446,7 +448,7 @@ export class StreamViewModel {
       const session = this.streamingSession;
       this.streamingSession.setDecoderStartedCallback(() => {
         if (this.streamingSession !== session || this.connectionState !== StreamConnectionState.CONNECTING) return;
-        this.connectionStageText = '等待首帧...';
+        this.connectionStageText = Str.get($r('app.string.stream_waiting_frame'));
         const deadline = Date.now() + 1500;
         this.stopFirstFrameWatcher();
         this.firstFrameTimer = setInterval(() => {
@@ -457,7 +459,7 @@ export class StreamViewModel {
           const decoded = session.getStats()?.decodedFrames ?? 0;
           if (decoded > 0 || Date.now() >= deadline) {
             this.connectionProgress = 1.0;
-            this.connectionStageText = '已连接';
+            this.connectionStageText = Str.get($r('app.string.stream_connected'));
             this.connectionState = StreamConnectionState.CONNECTED;
             this.onConnected?.();
             this.stopFirstFrameWatcher();
@@ -467,7 +469,7 @@ export class StreamViewModel {
       
       // 更新进度：获取服务器信息
       this.connectionProgress = 0.05;
-      this.connectionStageText = '正在获取服务器信息...';
+      this.connectionStageText = Str.get($r('app.string.stream_getting_serverinfo'));
       
       await session.start(computerId, appId, this.streamConfig!, surfaceId, context, displayGuid, useVdd);
       if (this.disposed || generation !== this.startGeneration || this.streamingSession !== session) return;
@@ -516,7 +518,7 @@ export class StreamViewModel {
       this.stopFirstFrameWatcher();
       this.connectionState = StreamConnectionState.ERROR;
       const error = err as Error;
-      this.errorMessage = `连接失败: ${error.message}`;
+      this.errorMessage = Str.get($r('app.string.stream_connect_failed'), error.message);
       throw error;
     }
   }
@@ -630,23 +632,23 @@ export class StreamViewModel {
    */
   private parseOverlayPosition(positionStr: string): SnapPosition {
     switch (positionStr) {
-      case '顶部':
+      case GridPositionIds.TOP:
         return SnapPosition.TOP_CENTER;
-      case '底部':
+      case GridPositionIds.BOTTOM:
         return SnapPosition.BOTTOM_CENTER;
-      case '左上角':
+      case GridPositionIds.TOP_LEFT:
         return SnapPosition.TOP_LEFT;
-      case '右上角':
+      case GridPositionIds.TOP_RIGHT:
         return SnapPosition.TOP_RIGHT;
-      case '左下角':
+      case GridPositionIds.BOTTOM_LEFT:
         return SnapPosition.BOTTOM_LEFT;
-      case '右下角':
+      case GridPositionIds.BOTTOM_RIGHT:
         return SnapPosition.BOTTOM_RIGHT;
-      case '左侧':
+      case GridPositionIds.CENTER_LEFT:
         return SnapPosition.CENTER_LEFT;
-      case '居中':
+      case GridPositionIds.CENTER:
         return SnapPosition.CENTER;
-      case '右侧':
+      case GridPositionIds.CENTER_RIGHT:
         return SnapPosition.CENTER_RIGHT;
       default:
         return SnapPosition.TOP_RIGHT;

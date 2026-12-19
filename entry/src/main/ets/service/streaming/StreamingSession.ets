@@ -74,6 +74,7 @@ import {
 import nativeLib from 'libmoonlight_nativelib.so';
 import { Logger } from '../../common/Logger';
 import { ControllerInputState as ControllerState, mergeControllerInput } from '../input/ControllerInputMerge';
+import { Str } from '../../common/Str';
 
 // =============================================================================
 // 类型定义
@@ -345,19 +346,24 @@ const VIDEO_FORMAT_MASK_H265 = 0x0F00;
 const VIDEO_FORMAT_MASK_AV1 = 0xF000;
 
 /** 连接阶段名称映射 */
-const STAGE_NAMES: Record<number, string> = {
-  1: '正在初始化平台...',
-  2: '正在解析服务器地址...',
-  3: '正在建立 RTSP 连接...',
-  4: '正在初始化控制通道...',
-  5: '正在初始化视频通道...',
-  6: '正在初始化音频通道...',
-  7: '正在初始化输入通道...',
-  8: '正在启动控制流...',
-  9: '正在启动视频流...',
-  10: '正在启动音频流...',
-  11: '正在启动输入流...'
+const STAGE_NAMES: Record<number, Resource> = {
+  1: $r('app.string.stream_stage_platform'),
+  2: $r('app.string.stream_stage_resolve'),
+  3: $r('app.string.stream_stage_rtsp'),
+  4: $r('app.string.stream_stage_control_init'),
+  5: $r('app.string.stream_stage_video_init'),
+  6: $r('app.string.stream_stage_audio_init'),
+  7: $r('app.string.stream_stage_input_init'),
+  8: $r('app.string.stream_stage_control_start'),
+  9: $r('app.string.stream_stage_video_start'),
+  10: $r('app.string.stream_stage_audio_start'),
+  11: $r('app.string.stream_stage_input_start')
 };
+
+function getStageName(stage: number): string {
+  const name: Resource | undefined = STAGE_NAMES[stage];
+  return name ? Str.get(name) : Str.get($r('app.string.stream_stage_n'), stage);
+}
 
 /** 标准 Xbox 手柄支持的按钮集合 */
 const STANDARD_BUTTON_FLAGS =
@@ -803,7 +809,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       if (this.userInitiatedStop) return;
 
       if (this.stageProgressCallback) {
-        this.stageProgressCallback(0, '正在启动应用...');
+        this.stageProgressCallback(0, Str.get($r('app.string.stream_stage_launch')));
       }
       const cachedCurrentGame = this.getCachedCurrentGame();
       try {
@@ -841,7 +847,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       }
     } catch (err) {
       await this.cleanup();
-      throw new Error(`串流会话启动失败: ${(err as Error).message}`);
+      throw new Error(Str.get($r('app.string.stream_session_failed'), (err as Error).message));
     }
   }
 
@@ -1460,10 +1466,10 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private async resolveComputer(computerId: string, context?: common.UIAbilityContext): Promise<void> {
     const computerManager = ComputerManager.getInstance();
     const computerResult = computerManager.getComputer(computerId);
-    if (!computerResult) throw new Error(`找不到电脑: ${computerId}`);
+    if (!computerResult) throw new Error(Str.get($r('app.string.stream_computer_not_found'), computerId));
     this.computer = computerResult;
     const selectedAddress = selectBestAddress(this.computer);
-    if (!selectedAddress) throw new Error(`没有可用的连接地址: ${this.computer.name}`);
+    if (!selectedAddress) throw new Error(Str.get($r('app.string.stream_no_address'), this.computer.name));
 
     this.selectedAddress = selectedAddress;
     // NvHttp 允许地址中携带自定义 HTTP 端口；原生 LiStartConnection 需要纯 host。
@@ -1496,7 +1502,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private async fetchServerInfo(): Promise<void> {
-    if (!this.nvHttp) throw new Error('nvHttp 未初始化');
+    if (!this.nvHttp) throw new Error(Str.get($r('app.string.stream_nvhttp_uninitialized')));
 
     // 命中 ComputerManager 的 ServerInfo 缓存：避免与轮询/AppList 刷新刚拿到的
     // 数据重复一次 HTTPS round-trip（典型局域网 50-200ms，远程更长）。
@@ -1508,7 +1514,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.cachedCurrentGame = cached.currentGame || 0;
       Logger.info('StreamingSession', `串流: 命中 ServerInfo 缓存, currentGame=${this.cachedCurrentGame}, codecSupport=${this.serverCodecModeSupport}`);
       if (this.stageProgressCallback) {
-        this.stageProgressCallback(0, '正在初始化...');
+        this.stageProgressCallback(0, Str.get($r('app.string.stream_stage_init')));
       }
       return;
     }
@@ -1521,7 +1527,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       // 注意：onRetry 仅在还有后续重试时触发，maxAttempts === 1 时不会被调用
       onRetry: (attempt: number, maxAttempts: number): void => {
         if (this.stageProgressCallback) {
-          this.stageProgressCallback(0, `连接重试中 (${attempt}/${Math.max(1, maxAttempts - 1)})...`);
+          this.stageProgressCallback(0, Str.get($r('app.string.stream_stage_retry'), attempt, Math.max(1, maxAttempts - 1)));
         }
       },
     });
@@ -1537,7 +1543,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     ComputerManager.getInstance().cacheServerInfo(this.computerId, serverInfo);
 
     if (this.stageProgressCallback) {
-      this.stageProgressCallback(0, '正在初始化...');
+      this.stageProgressCallback(0, Str.get($r('app.string.stream_stage_init')));
     }
   }
 
@@ -1633,13 +1639,13 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         this.audioVibrationService.stop();
       },
       stageStarting: (stage: number): void => {
-        const name = STAGE_NAMES[stage] || `阶段 ${stage}`;
+        const name = getStageName(stage);
         Logger.info('StreamingSession', `连接阶段开始: ${stage} (${name})`);
         if (this.stageProgressCallback) this.stageProgressCallback(stage, name);
       },
       stageComplete: (stage: number): void => { Logger.info('StreamingSession', `连接阶段完成: ${stage}`); },
       stageFailed: (stage: number, errorCode: number): void => {
-        const name = STAGE_NAMES[stage] || `阶段 ${stage}`;
+        const name = getStageName(stage);
         this.lastFailedStage = stage;
         Logger.error('StreamingSession', `连接阶段失败: stage=${stage} (${name}), error=${errorCode}`);
       },
@@ -1787,7 +1793,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private async setupVideoSurface(): Promise<void> {
     Logger.info('StreamingSession', `设置视频 Surface: ${this.surfaceId}`);
     if (!this.nativeModule.setVideoSurface(this.surfaceId)) {
-      throw new Error('设置视频 Surface 失败');
+      throw new Error(Str.get($r('app.string.stream_surface_failed')));
     }
   }
 
@@ -1797,7 +1803,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private async launchApp(cachedCurrentGame: number = 0): Promise<void> {
     if (!this.nvHttp || !this.config || !this.riKey) {
-      throw new Error('启动应用前提条件不满足');
+      throw new Error(Str.get($r('app.string.stream_launch_not_ready')));
     }
 
     Logger.info('StreamingSession', `启动应用: appId=${this.appId}`);
@@ -1876,7 +1882,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         if (this.userInitiatedStop) return;
         Logger.info('StreamingSession', '正在退出当前运行的应用...');
         if (!(await this.nvHttp.quitApp())) {
-          throw new Error('无法退出当前运行的应用，请在 PC 上手动退出');
+          throw new Error(Str.get($r('app.string.stream_quit_running_failed')));
         }
       }
 
@@ -1884,7 +1890,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.rtspSessionUrl = await this.nvHttp.launchApp(this.appId, launchConfig);
       Logger.info('StreamingSession', `应用启动成功, sessionUrl=${this.rtspSessionUrl}`);
     } catch (err) {
-      throw new Error(`启动应用失败: ${(err as Error).message}`);
+      throw new Error(Str.get($r('app.string.stream_launch_failed_reason'), (err as Error).message));
     }
   }
 
@@ -1894,7 +1900,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private async connectToServer(): Promise<void> {
     if (!this.config || !this.computer || !this.riKey) {
-      throw new Error('配置未设置');
+      throw new Error(Str.get($r('app.string.stream_config_missing')));
     }
 
     // 构建 supportedVideoFormats
@@ -2040,7 +2046,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     }
 
     if (result !== 0) {
-      throw new Error(`连接失败，错误码: ${result}`);
+      throw new Error(Str.get($r('app.string.stream_connect_failed_code'), result));
     }
   }
 

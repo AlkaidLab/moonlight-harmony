@@ -12,6 +12,7 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { StringUtil } from './StringUtil';
 import { RcpSessionPool, SessionAcquireOptions } from './RcpSessionPool';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * HTTP 客户端配置
@@ -54,7 +55,7 @@ export class BinaryHttpSession {
   async get(url: string, config?: HttpClientConfig): Promise<ArrayBuffer> {
     const session = this.session;
     if (!session) {
-      throw new Error('HTTP session 已关闭');
+      throw new Error(Str.get($r('app.string.stream_http_closed')));
     }
 
     const connectTimeout = config?.connectTimeout ?? HttpClient.DEFAULT_CONNECT_TIMEOUT;
@@ -74,13 +75,13 @@ export class BinaryHttpSession {
     } catch (err) {
       const error = err as Error;
       Logger.error('HttpClient', `HttpClient: 二进制会话 GET 失败 - ${error.message}`);
-      throw new Error(`HTTP 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_failed'), error.message));
     }
     if (response.statusCode !== 200) {
       throw new Error('HTTP ' + response.statusCode.toString());
     }
     if (!response.body) {
-      throw new Error('响应体为空');
+      throw new Error(Str.get($r('app.string.stream_http_empty')));
     }
     return response.body;
   }
@@ -200,7 +201,7 @@ export class HttpClient {
         throw new Error(`HTTP ${response.statusCode}`);
       }
       if (!response.body) {
-        throw new Error('响应体为空');
+        throw new Error(Str.get($r('app.string.stream_http_empty')));
       }
 
       const body = StringUtil.arrayBufferToString(response.body);
@@ -215,7 +216,7 @@ export class HttpClient {
       } else {
         Logger.error('HttpClient', `HttpClient: 请求失败 - ${error.message}`);
       }
-      throw new Error(`HTTP 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_failed'), error.message));
     } finally {
       RcpSessionPool.release(session);
     }
@@ -332,7 +333,7 @@ export class HttpClient {
         RcpSessionPool.invalidate(session);
       }
       Logger.error('HttpClient', `HttpClient: RAW 请求失败 - ${error.message}`);
-      throw new Error(`HTTP 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_failed'), error.message));
     } finally {
       RcpSessionPool.release(session);
     }
@@ -388,7 +389,7 @@ export class HttpClient {
         throw new Error(`HTTP ${response.statusCode}`);
       }
       if (!response.body) {
-        throw new Error('响应体为空');
+        throw new Error(Str.get($r('app.string.stream_http_empty')));
       }
       Logger.info('HttpClient', `HttpClient: 二进制响应大小 = ${response.body.byteLength} 字节`);
       return response.body;
@@ -398,7 +399,7 @@ export class HttpClient {
         RcpSessionPool.invalidate(session);
       }
       Logger.error('HttpClient', `HttpClient: 二进制请求失败 - ${error.message}`);
-      throw new Error(`HTTP 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_failed'), error.message));
     } finally {
       RcpSessionPool.release(session);
     }
@@ -453,7 +454,7 @@ export class HttpClient {
       const response = await session.fetch(request);
       Logger.debug('HttpClient', `HttpClient: POST 响应状态码 = ${response.statusCode}`);
       if (!response.body) {
-        throw new Error('响应体为空');
+        throw new Error(Str.get($r('app.string.stream_http_empty')));
       }
       const responseBody = StringUtil.arrayBufferToString(response.body);
       return { statusCode: response.statusCode ?? 0, body: responseBody };
@@ -463,7 +464,7 @@ export class HttpClient {
         RcpSessionPool.invalidate(session);
       }
       Logger.error('HttpClient', `HttpClient: POST 请求失败 - ${error.message}`);
-      throw new Error(`HTTP POST 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_post_failed'), error.message));
     } finally {
       RcpSessionPool.release(session);
     }
@@ -505,7 +506,7 @@ export class HttpClient {
         RcpSessionPool.invalidate(session);
       }
       Logger.error('HttpClient', `HttpClient: POST(binary) 请求失败 - ${error.message}`);
-      throw new Error(`HTTP POST 请求失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_http_post_failed'), error.message));
     } finally {
       RcpSessionPool.release(session);
     }

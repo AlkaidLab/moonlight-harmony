@@ -20,6 +20,7 @@ import { DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT } from '../../common/NetworkConst
 import { parseAddressAndPort, formatAddressForUrl } from '../../utils/NetHelper';
 import { selectBestAddress, NvHttpHost } from '../../model/ComputerInfo';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 // HarmonyOS BrightnessInfo exposes peak/headroom but not the panel black level.
 // Match Sunshine's unknown-display fallback instead of inventing a raised black floor.
@@ -432,7 +433,7 @@ export class NvHttp {
   static parseUsbForwardingCapability(body: string): UsbForwardingCapability {
     const parsed = JSON.parse(body) as UsbForwardingCapabilityResponse;
     if (parsed.version !== 1) {
-      throw new Error('USB 转发能力响应版本不受支持');
+      throw new Error(Str.get($r('app.string.stream_usbfwd_version_unsupported')));
     }
     const enabled = !!parsed.enabled;
     const available = enabled && !!parsed.available;
@@ -446,7 +447,7 @@ export class NvHttp {
       const port = parsed.port ?? 0;
       const token = parsed.token ?? '';
       if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^[0-9a-fA-F]{64}$/.test(token)) {
-        throw new Error('USB 转发能力响应格式无效');
+        throw new Error(Str.get($r('app.string.stream_usbfwd_invalid_response')));
       }
       result.port = port;
       result.token = token;
@@ -646,46 +647,46 @@ export class NvHttp {
     let message: string;
     switch (errorCode) {
       case 'display_not_found':
-        message = '找不到当前串流显示器，请稍后重试';
+        message = Str.get($r('app.string.stream_dpi_display_not_found'));
         break;
       case 'no_active_stream':
-        message = '当前没有正在串流的会话，请重新连接';
+        message = Str.get($r('app.string.stream_dpi_no_session'));
         break;
       case 'display_target_unavailable':
-        message = '串流显示器暂不可用，请稍后重试';
+        message = Str.get($r('app.string.stream_dpi_display_unavailable'));
         break;
       case 'unsupported_scale':
-        message = '该显示器不支持此 DPI 档位，请重新读取可用档位';
+        message = Str.get($r('app.string.stream_dpi_scale_unsupported'));
         break;
       case 'permission_denied':
-        message = 'Sunshine 没有调整主机 DPI 的权限';
+        message = Str.get($r('app.string.stream_dpi_no_permission'));
         break;
       case 'apply_failed':
-        message = '主机 DPI 调整失败，请稍后重试';
+        message = Str.get($r('app.string.stream_dpi_failed_retry'));
         break;
       case 'invalid_request':
-        message = 'DPI 调整请求无效，请更新客户端后重试';
+        message = Str.get($r('app.string.stream_dpi_invalid_request'));
         break;
       case 'unsupported_platform':
-        message = '此主机系统不支持调整 DPI';
+        message = Str.get($r('app.string.stream_dpi_os_unsupported'));
         break;
       case 'pairing_required':
-        message = '请先与 Sunshine 配对后再调整主机 DPI';
+        message = Str.get($r('app.string.stream_dpi_pair_first'));
         break;
       case 'invalid_response':
-        message = 'Sunshine 返回了无效的 DPI 响应';
+        message = Str.get($r('app.string.stream_dpi_invalid_response'));
         break;
       default:
         if (statusCode === 401) {
-          message = 'Sunshine 配对已失效，请重新配对';
+          message = Str.get($r('app.string.stream_dpi_pairing_expired'));
         } else if (statusCode === 403) {
-          message = 'Sunshine 拒绝调整主机 DPI，请检查主机权限';
+          message = Str.get($r('app.string.stream_dpi_refused'));
         } else if (statusCode === 404) {
-          message = '当前 Sunshine 不支持主机 DPI 调整，请更新 Sunshine';
+          message = Str.get($r('app.string.stream_dpi_sunshine_unsupported'));
         } else if (statusCode === 501) {
-          message = '此主机系统不支持调整 DPI';
+          message = Str.get($r('app.string.stream_dpi_os_unsupported'));
         } else {
-          message = statusMessage || '主机 DPI 请求失败';
+          message = statusMessage || Str.get($r('app.string.stream_dpi_request_failed'));
         }
         break;
     }
@@ -768,7 +769,7 @@ export class NvHttp {
    * 或 (err as { isCanceled?: boolean }).isCanceled 区分用户取消与真实网络错误
    */
   static makeCanceledError(cause?: Error): Error {
-    const msg = cause ? `操作已取消: ${cause.message}` : '操作已取消';
+    const msg = cause ? Str.get($r('app.string.stream_canceled_reason'), cause.message) : Str.get($r('app.string.stream_canceled'));
     const e: CanceledError = new Error(msg) as CanceledError;
     e.name = 'CanceledError';
     e.isCanceled = true;
@@ -834,7 +835,7 @@ export class NvHttp {
 
   private async doBinaryHttpsRequestWithFrpRetry(path: string, query?: string, timeout: number = NvHttp.CLIPBOARD_BLOB_TIMEOUT): Promise<ArrayBuffer> {
     if (!this.hasCertificateFiles()) {
-      throw new Error('客户端证书缺失，无法下载剪贴板 blob');
+      throw new Error(Str.get($r('app.string.stream_blob_cert_download')));
     }
 
     return this.doClipboardBlobRequestWithRetry(`download ${path}`, (): Promise<ArrayBuffer> => {
@@ -886,11 +887,11 @@ export class NvHttp {
   /** 创建与共享请求池隔离的渐进探测会话。 */
   async createNetworkProbeSession(capabilities: NetworkProbeCapabilities): Promise<NetworkProbeSession> {
     if (!this.hasCertificateFiles()) {
-      throw new Error('客户端证书缺失，无法执行带宽探测');
+      throw new Error(Str.get($r('app.string.stream_probe_cert')));
     }
     if (!capabilities.endpoint.startsWith('/') || capabilities.endpoint.includes('://') ||
       capabilities.endpoint.includes('?') || capabilities.endpoint.includes('#')) {
-      throw new Error('Sunshine 带宽探测 endpoint 无效');
+      throw new Error(Str.get($r('app.string.stream_probe_endpoint')));
     }
     const baseUrl = await this.getHttpsBaseUrl(NvHttp.LONG_CONNECTION_TIMEOUT);
     const path = capabilities.endpoint.substring(1);
@@ -906,7 +907,7 @@ export class NvHttp {
     headers?: Record<string, string>
   ): Promise<string> {
     if (!this.hasCertificateFiles()) {
-      throw new Error('客户端证书缺失，无法上传剪贴板 blob');
+      throw new Error(Str.get($r('app.string.stream_blob_cert_upload')));
     }
 
     return this.doClipboardBlobRequestWithRetry(`upload ${path}`, (): Promise<string> => {
@@ -950,7 +951,7 @@ export class NvHttp {
       }
     }
 
-    throw lastErr ?? new Error(`clipboard blob ${label} 失败`);
+    throw lastErr ?? new Error(Str.get($r('app.string.stream_blob_failed'), label));
   }
 
   /**
@@ -979,7 +980,7 @@ export class NvHttp {
   private parseClipboardBlobUploadResponse(response: string, fallbackMime: string, fallbackSize: number): ClipboardBlobUploadResult {
     const trimmed = response.trim();
     if (!trimmed) {
-      throw new Error('上传剪贴板 blob 返回空响应');
+      throw new Error(Str.get($r('app.string.stream_blob_empty')));
     }
 
     let parsed: ClipboardBlobUploadResponse;
@@ -987,12 +988,12 @@ export class NvHttp {
       parsed = JSON.parse(trimmed) as ClipboardBlobUploadResponse;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`上传剪贴板 blob 响应非 JSON: ${message}`);
+      throw new Error(Str.get($r('app.string.stream_blob_not_json'), message));
     }
 
     const id = (parsed.id ?? '').trim();
     if (!id) {
-      throw new Error('上传剪贴板 blob 响应缺少 id');
+      throw new Error(Str.get($r('app.string.stream_blob_no_id')));
     }
     const size = Number(parsed.size);
     return {
@@ -1034,7 +1035,7 @@ export class NvHttp {
             response = await this.doRequest(url, { connectTimeout: connectTimeout });
           } else {
             Logger.warn('NvHttp', `NvHttp: HTTPS serverinfo 失败 (非证书错误，不降级): ${err}`);
-            throw new Error(`HTTPS serverinfo 失败: ${err}`);
+            throw new Error(Str.get($r('app.string.stream_serverinfo_https_failed'), err));
           }
         }
       } else {
@@ -1044,7 +1045,7 @@ export class NvHttp {
         response = await this.doRequest(url, { connectTimeout: connectTimeout });
       }
     } catch (err) {
-      throw new Error(`获取服务器信息失败: ${err}`);
+      throw new Error(Str.get($r('app.string.stream_serverinfo_failed_reason'), err));
     }
 
     const serverInfo = this.parseServerInfo(response);
@@ -1111,7 +1112,7 @@ export class NvHttp {
       }
     }
     // 不可达：循环要么 return 要么 throw，但保留作为类型守卫
-    throw lastErr ?? new Error('获取服务器信息失败');
+    throw lastErr ?? new Error(Str.get($r('app.string.stream_serverinfo_failed')));
   }
 
   /**
@@ -1150,7 +1151,7 @@ export class NvHttp {
     // 检查是否成功
     const gamesession = XmlUtil.getValue(response, 'gamesession');
     if (gamesession === '0') {
-      throw new Error('启动应用失败');
+      throw new Error(Str.get($r('app.string.stream_launch_failed')));
     }
 
     const sessionUrl = XmlUtil.getValue(response, 'sessionUrl0') || '';
@@ -1174,7 +1175,7 @@ export class NvHttp {
 
     const resume = XmlUtil.getValue(response, 'resume');
     if (resume === '0') {
-      throw new Error('恢复会话失败');
+      throw new Error(Str.get($r('app.string.stream_resume_failed')));
     }
 
     return XmlUtil.getValue(response, 'sessionUrl0') || '';
@@ -1267,7 +1268,7 @@ export class NvHttp {
       const success = json.success ?? false;
       
       if (statusCode !== 200 || !success) {
-        const errorMsg = json.status_message ?? '未知错误';
+        const errorMsg = json.status_message ?? Str.get($r('app.string.stream_unknown_error'));
         Logger.warn('NvHttp', `NvHttp: 旋转显示失败: ${errorMsg}`);
         return false;
       }
@@ -1296,14 +1297,15 @@ export class NvHttp {
     const json = JSON.parse(response) as DisplaysResponse;
     
     if (json.status_code !== 200) {
-      throw new Error(`获取显示器列表失败: ${json.status_message || '未知错误'}`);
+      const detail = json.status_message || Str.get($r('app.string.stream_unknown_error'));
+      throw new Error(Str.get($r('app.string.stream_displays_failed'), detail));
     }
     
     const displays: DisplayInfo[] = [];
     if (json.displays && Array.isArray(json.displays)) {
       for (let i = 0; i < json.displays.length; i++) {
         const displayObj = json.displays[i];
-        const friendlyName = displayObj.friendly_name || displayObj.display_name || `显示器 ${i + 1}`;
+        const friendlyName = displayObj.friendly_name || displayObj.display_name || Str.get($r('app.string.stream_display_n'), i + 1);
         const guid = displayObj.device_id || '';
         displays.push({ index: i, name: friendlyName, guid: guid });
       }
@@ -1345,7 +1347,7 @@ export class NvHttp {
       success: success,
       displayName: json.display_name || '',
       deviceId: json.device_id,
-      friendlyName: json.friendly_name || json.display_name || '当前串流显示器',
+      friendlyName: json.friendly_name || json.display_name || Str.get($r('app.string.stream_current_display')),
       isPrimary: json.is_primary ?? false,
       currentScalePercent: this.toDisplayScaleNumber(json.current_scale_percent),
       recommendedScalePercent: this.toDisplayScaleNumber(json.recommended_scale_percent),
@@ -1357,7 +1359,7 @@ export class NvHttp {
   /** 设置请求时当前串流屏幕的 DPI；目标由 Sunshine 在服务端解析。 */
   async setDisplayScale(scalePercent: number): Promise<DisplayScaleResult> {
     if (!Number.isInteger(scalePercent) || scalePercent < 1 || scalePercent > 1000) {
-      throw new Error('DPI 缩放值无效');
+      throw new Error(Str.get($r('app.string.stream_dpi_invalid_scale')));
     }
     const requestBody: DisplayScaleRequest = {
       target: 'current',
@@ -1678,7 +1680,7 @@ export class NvHttp {
     });
 
     if (!this.certFilePath || !this.keyFilePath) {
-      throw new Error('客户端证书不可用，无法调用 AI 端点');
+      throw new Error(Str.get($r('app.string.stream_ai_cert')));
     }
 
     const response = await HttpClient.postWithClientCert(url, body, this.certFilePath, this.keyFilePath, {
@@ -1686,13 +1688,13 @@ export class NvHttp {
     });
 
     if (response.statusCode === 403) {
-      throw new Error('AI 代理未启用，请在 Sunshine 设置中配置 LLM API');
+      throw new Error(Str.get($r('app.string.stream_ai_proxy_off')));
     }
     if (response.statusCode === 404) {
-      throw new Error('当前 Sunshine 版本不支持 AI 功能，请升级到基地阳光最新版');
+      throw new Error(Str.get($r('app.string.stream_ai_unsupported')));
     }
     if (response.statusCode !== 200) {
-      throw new Error(`AI 服务异常 (HTTP ${response.statusCode})，请检查 Sunshine 的 LLM 配置`);
+      throw new Error(Str.get($r('app.string.stream_ai_http_error'), response.statusCode));
     }
 
     // 解析 OpenAI 兼容响应
@@ -1701,7 +1703,7 @@ export class NvHttp {
       return result.choices[0].message?.content ?? '';
     }
     if (result.error) {
-      throw new Error(`AI 错误: ${result.error.message ?? JSON.stringify(result.error)}`);
+      throw new Error(Str.get($r('app.string.stream_ai_error'), result.error.message ?? JSON.stringify(result.error)));
     }
     return '';
   }

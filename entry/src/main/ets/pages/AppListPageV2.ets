@@ -27,6 +27,7 @@ import { StreamingSession } from '../service/streaming/StreamingSession';
 import { BandwidthProbeService } from '../service/network/BandwidthProbeService';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
@@ -297,13 +298,13 @@ struct AppListPageV2 {
     try {
       const computer = this.computerManager.getComputer(this.computerId);
       if (!computer) {
-        ToastQueue.show({ message: '找不到电脑' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pc_not_found')) });
         AppNav.pop();
         return;
       }
       
       if (computer.pairState !== PairState.PAIRED) {
-        ToastQueue.show({ message: '设备未配对，请重新配对' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_pair_again')) });
         AppNav.pop();
         return;
       }
@@ -369,7 +370,7 @@ struct AppListPageV2 {
       this.loadAttempt = 0;
     } catch (err) {
       if (!isCurrent()) { return; }
-      const errMsg = (err as Error).message || '未知错误';
+      const errMsg = (err as Error).message || Str.get($r('app.string.main_unknown_error'));
       this.loadError = this.diagnoseError(errMsg);
       this.loadAttempt++;
       // 自动重试（最多 MAX_AUTO_RETRY 次）
@@ -446,18 +447,18 @@ struct AppListPageV2 {
   private diagnoseError(errMsg: string): string {
     const lower = errMsg.toLowerCase();
     if (lower.includes('timeout') || lower.includes('timed out')) {
-      return '连接超时，主机可能已离线或网络不可达';
+      return Str.get($r('app.string.main_apps_timeout'));
     }
     if (lower.includes('refused') || lower.includes('unreachable')) {
-      return '连接被拒绝，主机可能未运行串流服务';
+      return Str.get($r('app.string.main_apps_refused'));
     }
     if (lower.includes('401') || lower.includes('not authorized') || lower.includes('certificate')) {
-      return '配对已失效，请返回重新配对';
+      return Str.get($r('app.string.main_apps_unpaired_back'));
     }
     if (lower.includes('dns') || lower.includes('getaddrinfo')) {
-      return '无法解析主机地址，请检查网络连接';
+      return Str.get($r('app.string.main_apps_dns'));
     }
-    return `加载失败: ${errMsg}`;
+    return Str.get($r('app.string.main_load_failed'), errMsg);
   }
 
   /**
@@ -627,7 +628,7 @@ struct AppListPageV2 {
     try {
       const computer = this.computerManager.getComputer(this.computerId);
       if (computer && computer.pairState !== PairState.PAIRED) {
-        ToastQueue.show({ message: '配对已失效，请重新配对' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_apps_unpaired')) });
         AppNav.pop();
         return;
       }
@@ -666,14 +667,14 @@ struct AppListPageV2 {
     } catch (err) {
       const errMsg = (err as Error).message || '';
       if (errMsg.includes('401') || errMsg.includes('not authorized') || errMsg.includes('Certificate verification')) {
-        ToastQueue.show({ message: '配对已失效，请重新配对' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_apps_unpaired')) });
         AppNav.pop();
         return;
       }
       // 静默刷新（如 onPageShow 自动触发的后台刷新）不弹 toast
       // 已有数据时也不弹——用户仍能看到之前的列表
       if (!silent && this.viewModel.appCount === 0) {
-        ToastQueue.show({ message: '刷新失败' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_refresh_failed')) });
       } else {
         Logger.warn('AppListPageV2', 'AppListPageV2: 刷新失败（静默）:', errMsg);
       }
@@ -780,7 +781,7 @@ struct AppListPageV2 {
 
       // 标题
       Column() {
-        Text(this.computerName || '应用列表')
+        Text(this.computerName || Str.get($r('app.string.main_apps')))
           .fontSize(AppSizes.FontTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.Primary)
@@ -792,7 +793,7 @@ struct AppListPageV2 {
               .height(12)
               .fillColor(AppColors.TextSecondary)
               .margin({ right: 4 })
-            Text(`${this.viewModel.filteredCount} 个应用`)
+            Text(Str.get($r('app.string.main_apps_count'), this.viewModel.filteredCount))
               .fontSize(AppSizes.FontCaption)
               .fontColor(AppColors.TextSecondary)
           }
@@ -884,7 +885,7 @@ struct AppListPageV2 {
           .fontColor([AppColors.TextTertiary])
           .margin({ right: 8 })
 
-        TextInput({ placeholder: '搜索游戏...', text: this.searchText })
+        TextInput({ placeholder: Str.get($r('app.string.main_apps_search')), text: this.searchText })
           .layoutWeight(1)
           .height(32)
           .fontSize(14)
@@ -947,7 +948,7 @@ struct AppListPageV2 {
           .fontSize(18)
           .fontColor([AppColors.TextSecondary])
 
-        Text('串流屏幕')
+        Text(Str.get($r('app.string.main_stream_display')))
           .fontSize(13)
           .fontColor(AppColors.TextSecondary)
           .margin({ left: 6 })
@@ -1022,12 +1023,12 @@ struct AppListPageV2 {
       .borderColor(AppColors.Primary)
       .shadow({ radius: 20, color: AppColors.GlowGreen, offsetX: 0, offsetY: 0 })
 
-      Text('正在加载应用列表...')
+      Text(Str.get($r('app.string.main_apps_loading')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.Primary)
         .margin({ top: AppSpacing.Large })
 
-      Text('请稍候')
+      Text(Str.get($r('app.string.main_please_wait')))
         .fontSize(AppSizes.FontCaption)
         .fontColor(AppColors.TextTertiary)
         .margin({ top: AppSpacing.Small })
@@ -1046,12 +1047,12 @@ struct AppListPageV2 {
         .fillColor(AppColors.TextSecondary)
         .margin({ bottom: AppSpacing.Medium })
 
-      Text(this.viewModel.isSearchEmpty ? '没有找到匹配的应用' : '没有可用的应用')
+      Text(this.viewModel.isSearchEmpty ? Str.get($r('app.string.main_apps_no_match')) : Str.get($r('app.string.main_apps_none')))
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
 
       if (!this.viewModel.isSearchEmpty) {
-        Text('刷新')
+        Text(Str.get($r('app.string.main_refresh')))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.Accent)
           .margin({ top: AppSpacing.Medium })
@@ -1092,7 +1093,7 @@ struct AppListPageV2 {
 
       // 自动重试倒计时
       if (this.retryCountdown > 0) {
-        Text(`${this.retryCountdown}s 后自动重试...`)
+        Text(Str.get($r('app.string.main_retry_in'), this.retryCountdown))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextTertiary)
           .margin({ top: AppSpacing.Small })
@@ -1100,7 +1101,7 @@ struct AppListPageV2 {
 
       // 操作按钮
       Row({ space: AppSpacing.Medium }) {
-        Button('重试')
+        Button(Str.get($r('app.string.main_retry')))
           .type(ButtonType.Normal)
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.Primary)
@@ -1115,7 +1116,7 @@ struct AppListPageV2 {
             this.loadApps();
           })
 
-        Button('返回')
+        Button(Str.get($r('app.string.main_back')))
           .type(ButtonType.Normal)
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextSecondary)
@@ -1377,10 +1378,10 @@ struct AppListPageV2 {
     // 如果有正在运行的应用
     if (this.viewModel.hasRunningApp && this.viewModel.runningApp?.id !== app.id) {
       this.showConfirmDialog({
-        title: '确认',
-        message: `${this.viewModel.runningApp?.name} 正在运行。\n启动 ${app.name} 将会退出当前应用。`,
+        title: Str.get($r('app.string.main_confirm')),
+        message: Str.get($r('app.string.main_quit_and_start_msg'), this.viewModel.runningApp?.name, app.name),
         confirmButton: {
-          text: '继续',
+          text: Str.get($r('app.string.main_continue')),
           onClick: () => {
             this.doLaunchApp(app);
           }
@@ -1457,16 +1458,16 @@ struct AppListPageV2 {
       const resumeKey = `action_${actionIndex++}`;
       actionMap.set(resumeKey, () => this.doLaunchApp(app));
       options.push({
-        title: '恢复',
-        subtitle: '继续当前游戏',
+        title: Str.get($r('app.string.main_resume')),
+        subtitle: Str.get($r('app.string.main_resume_desc')),
         value: resumeKey
       });
       
       const quitKey = `action_${actionIndex++}`;
       actionMap.set(quitKey, () => this.quitApp());
       options.push({
-        title: '退出',
-        subtitle: '关闭当前运行的应用',
+        title: Str.get($r('app.string.main_quit')),
+        subtitle: Str.get($r('app.string.main_quit_desc')),
         value: quitKey
       });
     } else if (hasOtherRunningApp) {
@@ -1474,8 +1475,8 @@ struct AppListPageV2 {
       const quitAndStartKey = `action_${actionIndex++}`;
       actionMap.set(quitAndStartKey, () => this.quitAndStartApp(app));
       options.push({
-        title: '退出并启动',
-        subtitle: `退出 ${this.viewModel.runningApp?.name} 并启动此应用`,
+        title: Str.get($r('app.string.main_quit_and_start')),
+        subtitle: Str.get($r('app.string.main_quit_and_start_desc'), this.viewModel.runningApp?.name),
         value: quitAndStartKey
       });
     } else {
@@ -1483,8 +1484,8 @@ struct AppListPageV2 {
       const launchKey = `action_${actionIndex++}`;
       actionMap.set(launchKey, () => this.launchApp(app));
       options.push({
-        title: '启动',
-        subtitle: '开始串流',
+        title: Str.get($r('app.string.main_start')),
+        subtitle: Str.get($r('app.string.main_start_desc')),
         value: launchKey
       });
     }
@@ -1493,17 +1494,17 @@ struct AppListPageV2 {
     const detailsKey = `action_${actionIndex++}`;
     actionMap.set(detailsKey, () => this.showAppDetails(app));
     options.push({
-      title: '查看详情',
-      subtitle: '显示应用信息',
+      title: Str.get($r('app.string.main_details')),
+      subtitle: Str.get($r('app.string.main_details_app_desc')),
       value: detailsKey
     });
 
     // 状态副标题
     let subtitle = '';
     if (app.isRunning) {
-      subtitle = '正在运行';
+      subtitle = Str.get($r('app.string.main_running_now'));
     } else if (app.isHdrSupported) {
-      subtitle = '支持 HDR';
+      subtitle = Str.get($r('app.string.main_hdr_supported'));
     }
 
     this.optionPickerDialogConfig = {
@@ -1539,13 +1540,13 @@ struct AppListPageV2 {
     
     try {
       if (await this.nvHttp.quitApp()) {
-        ToastQueue.show({ message: '正在启动新应用...' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_starting_new_app')) });
         setTimeout(() => this.doLaunchApp(app), 500);
       } else {
-        ToastQueue.show({ message: '退出失败' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_quit_failed')) });
       }
     } catch {
-      ToastQueue.show({ message: '退出失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_quit_failed')) });
     }
   }
 
@@ -1553,17 +1554,19 @@ struct AppListPageV2 {
    * 显示应用详情
    */
   private showAppDetails(app: ObservableApp): void {
+    const hdrText = app.isHdrSupported ? Str.get($r('app.string.main_yes')) : Str.get($r('app.string.main_no'));
+    const stateText = app.isRunning ? Str.get($r('app.string.main_running_badge')) : Str.get($r('app.string.main_not_running'));
     const lines: string[] = [
-      `应用名称: ${app.name}`,
-      `应用 ID: ${app.id}`,
-      `HDR 支持: ${app.isHdrSupported ? '是' : '否'}`,
-      `运行状态: ${app.isRunning ? '运行中' : '未运行'}`
+      Str.get($r('app.string.main_app_name'), app.name),
+      Str.get($r('app.string.main_app_id'), app.id),
+      Str.get($r('app.string.main_app_hdr'), hdrText),
+      Str.get($r('app.string.main_app_state'), stateText)
     ];
     
     // 如果有超级指令，显示在详情中
     if (app.cmdList && app.cmdList.length > 0) {
       lines.push('');
-      lines.push('服务端指令:');
+      lines.push(Str.get($r('app.string.main_server_commands')));
       for (const cmd of app.cmdList) {
         lines.push(`  • ${cmd.name} (${cmd.id})`);
       }
@@ -1572,10 +1575,10 @@ struct AppListPageV2 {
     const details = lines.join('\n');
     
     this.confirmDialogConfig = {
-      title: '应用详情',
+      title: Str.get($r('app.string.main_app_details')),
       message: details,
       confirmButton: {
-        text: '确定',
+        text: Str.get($r('app.string.main_ok')),
         onClick: () => {}
       }
     };
@@ -1596,13 +1599,13 @@ struct AppListPageV2 {
     
     try {
       if (await this.nvHttp.quitApp()) {
-        ToastQueue.show({ message: '应用已退出' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_app_quit')) });
         await this.refreshApps();
       } else {
-        ToastQueue.show({ message: '退出失败' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_quit_failed')) });
       }
     } catch {
-      ToastQueue.show({ message: '退出失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_quit_failed')) });
     }
   }
 }

@@ -21,6 +21,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { ToastQueue } from '../utils/ToastQueue';
 import { Logger } from '../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
+import { Str } from '../common/Str';
 
 /**
  * 背景图组件属性
@@ -115,11 +116,12 @@ export struct BackgroundImage {
       } catch (err) {
         Logger.error('BackgroundImage', 'BackgroundImage: 保存图片失败', err);
         const e = err as BusinessError;
-        ToastQueue.show({ message: `保存失败: ${e.message || '未知错误'}` });
+        const reason = e.message || Str.get($r('app.string.main_unknown_error'));
+        ToastQueue.show({ message: Str.get($r('app.string.main_save_failed'), reason) });
       }
     } else if (result === SaveButtonOnClickResult.TEMPORARY_AUTHORIZATION_FAILED) {
       Logger.error('BackgroundImage', 'BackgroundImage: 授权失败', error);
-      ToastQueue.show({ message: '保存授权失败' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_save_permission_failed')) });
     }
     this.showSaveDialog = false;
   };
@@ -233,7 +235,7 @@ export struct BackgroundImage {
       backgroundColor: AppColors.CardBackground,
       blurStyle: BlurStyle.COMPONENT_ULTRA_THICK,
       preferType: SheetType.BOTTOM,
-      title: { title: '保存背景图' }
+      title: { title: Str.get($r('app.string.main_image_save_title')) }
     })
   }
   
@@ -244,13 +246,13 @@ export struct BackgroundImage {
   @Builder
   SaveImageSheet() {
     Column() {
-      Text('是否将当前背景图保存到相册？')
+      Text(Str.get($r('app.string.main_image_save_confirm')))
         .fontSize(14)
         .fontColor(AppColors.TextSecondary)
         .margin({ bottom: 24, top: 8 })
       
       Row({ space: 16 }) {
-        Button('取消')
+        Button(Str.get($r('app.string.main_cancel')))
           .backgroundColor(AppColors.CardBackgroundHover)
           .fontColor(AppColors.TextPrimary)
           .height(44)

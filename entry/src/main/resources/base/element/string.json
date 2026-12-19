@@ -2,11 +2,11 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "月光薇薇 主模块"
+      "value": "Main module"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "月光薇薇 游戏串流客户端"
+      "value": "Game streaming client"
     },
     {
       "name": "EntryAbility_label",
@@ -14,123 +14,123 @@
     },
     {
       "name": "streaming_service_desc",
-      "value": "串流后台服务"
+      "value": "Background streaming service"
     },
     {
       "name": "permission_internet_reason",
-      "value": "用于连接远程主机进行游戏串流"
+      "value": "Used to connect to remote hosts for game streaming"
     },
     {
       "name": "permission_microphone_reason",
-      "value": "用于麦克风重定向功能"
+      "value": "Used to redirect your microphone to the host"
     },
     {
       "name": "permission_vibrate_reason",
-      "value": "用于手柄震动反馈"
+      "value": "Used for controller vibration feedback"
     },
     {
       "name": "permission_background_reason",
-      "value": "用于保持串流连接在后台运行"
+      "value": "Used to keep the stream connected in the background"
     },
     {
       "name": "pc_list_title",
-      "value": "我的电脑"
+      "value": "My PCs"
     },
     {
       "name": "app_list_title",
-      "value": "应用列表"
+      "value": "Apps"
     },
     {
       "name": "settings_title",
-      "value": "设置"
+      "value": "Settings"
     },
     {
       "name": "add_pc_title",
-      "value": "添加电脑"
+      "value": "Add computer"
     },
     {
       "name": "streaming",
-      "value": "正在串流"
+      "value": "Streaming"
     },
     {
       "name": "connecting",
-      "value": "正在连接..."
+      "value": "Connecting…"
     },
     {
       "name": "disconnected",
-      "value": "已断开连接"
+      "value": "Disconnected"
     },
     {
       "name": "online",
-      "value": "在线"
+      "value": "Online"
     },
     {
       "name": "offline",
-      "value": "离线"
+      "value": "Offline"
     },
     {
       "name": "add_manually",
-      "value": "手动添加"
+      "value": "Add manually"
     },
     {
       "name": "scan_network",
-      "value": "扫描网络"
+      "value": "Scan network"
     },
     {
       "name": "enter_ip_address",
-      "value": "输入 IP 地址"
+      "value": "Enter IP address"
     },
     {
       "name": "pair_with_pc",
-      "value": "与电脑配对"
+      "value": "Pair with PC"
     },
     {
       "name": "wake_on_lan",
-      "value": "网络唤醒"
+      "value": "Wake-on-LAN"
     },
     {
       "name": "delete_pc",
-      "value": "删除电脑"
+      "value": "Delete PC"
     },
     {
       "name": "refresh",
-      "value": "刷新"
+      "value": "Refresh"
     },
     {
       "name": "start_stream",
-      "value": "开始串流"
+      "value": "Start streaming"
     },
     {
       "name": "stop_stream",
-      "value": "停止串流"
+      "value": "Stop streaming"
     },
     {
       "name": "permission_accelerometer_reason",
-      "value": "用于体感控制功能，采集加速度计数据"
+      "value": "Used to read accelerometer data for motion controls"
     },
     {
       "name": "permission_gyroscope_reason",
-      "value": "用于体感控制功能，采集陀螺仪数据实现体感瞄准"
+      "value": "Used to read gyroscope data for motion aiming"
     },
     {
       "name": "permission_intercept_input_reason",
-      "value": "用于拦截手柄按键事件，防止系统劫持Home键等按键"
+      "value": "Used to capture controller buttons so the system does not take over keys such as Home"
     },
     {
       "name": "permission_network_info_reason",
-      "value": "用于检测网络变化，自动切换连接地址"
+      "value": "Used to detect network changes and switch connection addresses automatically"
     },
     {
       "name": "permission_usb_ddk_reason",
-      "value": "用于通过原生接口直接访问USB手柄设备，实现高速轮询"
+      "value": "Used to access USB controllers directly for high-speed polling"
     },
     {
       "name": "permission_read_pasteboard_reason",
-      "value": "用于读取本地剪贴板并与 Sunshine 主机同步"
+      "value": "Used to read the local clipboard and sync it with the Sunshine host"
     },
     {
       "name": "permission_file_persist_reason",
-      "value": "用于自动备份设置到用户选择的文件，免去每次手动导出"
+      "value": "Used to back up settings automatically to a file you choose"
     }
   ]
 }
