@@ -17,6 +17,7 @@
 
 import nativeLib from 'libmoonlight_nativelib.so';
 import { Logger } from '../../common/Logger';
+import { DualSenseGckQuirk, DS5_TOUCHPAD_CODE, QuirkDeviceInfo } from './DualSenseGckQuirk';
 
 /**
  * 设备信息
@@ -117,6 +118,7 @@ export class ButtonCode {
   static readonly BUTTON_MENU = 2312;  // GCK ButtonMenu，Start/Menu
   static readonly LEFT_THUMBSTICK = 2314;
   static readonly RIGHT_THUMBSTICK = 2315;
+  static readonly TOUCHPAD = DS5_TOUCHPAD_CODE;  // 自用版:DualSense 触控板按下(DualSenseGckQuirk)
   static readonly DPAD_UP = 2012;
   static readonly DPAD_DOWN = 2013;
   static readonly DPAD_LEFT = 2014;
@@ -136,6 +138,19 @@ export class GameControllerService {
   private initialized: boolean = false;
   private monitoring: boolean = false;
   
+  /** 自用版:鸿蒙 GCK 的 DualSense 映射修正,见 DualSenseGckQuirk.ets */
+  private dualSenseQuirk = new DualSenseGckQuirk();
+
+  /** 该设备是否为需要映射修正的 DualSense(DualSenseGckQuirk) */
+  isDualSense(deviceId: string): boolean {
+    return this.dualSenseQuirk.isDualSense(deviceId, () => {
+      const info = this.getAllDevices().find((d: GameControllerDeviceInfo) => d.deviceId === deviceId);
+      if (!info) return null;
+      const result: QuirkDeviceInfo = { name: info.name, product: info.product };
+      return result;
+    });
+  }
+
   private deviceCallback: DeviceCallback | null = null;
   private buttonCallback: ButtonCallback | null = null;
   private axisCallback: AxisCallback | null = null;
@@ -203,7 +218,11 @@ export class GameControllerService {
   setDeviceCallback(callback: DeviceCallback | null): void {
     this.deviceCallback = callback;
     if (native) {
-      native.setDeviceCallback(callback);
+      native.setDeviceCallback(callback === null ? null :
+        (deviceId: string, isConnected: boolean, info: GameControllerDeviceInfo) => {
+          this.dualSenseQuirk.onDevice(deviceId, isConnected, info?.name, info?.product);  // DualSenseGckQuirk
+          callback(deviceId, isConnected, info);
+        });
     }
   }
   
@@ -213,7 +232,14 @@ export class GameControllerService {
   setButtonCallback(callback: ButtonCallback | null): void {
     this.buttonCallback = callback;
     if (native) {
-      native.setButtonCallback(callback);
+      native.setButtonCallback(callback === null ? null : (deviceId: string, buttonCode: number, isPressed: boolean) => {
+        if (this.isDualSense(deviceId)) {  // DualSenseGckQuirk
+          const mapped = DualSenseGckQuirk.mapButton(buttonCode);
+          if (mapped !== undefined) callback(deviceId, mapped, isPressed);
+          return;
+        }
+        callback(deviceId, buttonCode, isPressed);
+      });
     }
   }
   
@@ -223,7 +249,13 @@ export class GameControllerService {
   setAxisCallback(callback: AxisCallback | null): void {
     this.axisCallback = callback;
     if (native) {
-      native.setAxisCallback(callback);
+      native.setAxisCallback(callback === null ? null : (deviceId: string, axisType: number, x: number, y: number) => {
+        if (this.isDualSense(deviceId) &&  // DualSenseGckQuirk
+          this.dualSenseQuirk.mapAxis(deviceId, axisType, x, y, (t: number, ax: number, ay: number) => callback(deviceId, t, ax, ay))) {
+          return;
+        }
+        callback(deviceId, axisType, x, y);
+      });
     }
   }
   
