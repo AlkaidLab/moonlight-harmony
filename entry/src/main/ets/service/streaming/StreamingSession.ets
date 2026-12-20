@@ -2125,6 +2125,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     // 物理触摸板/电池能力（USB DS5）；位值与 ControllerCapabilities 对齐
     const physicalCaps = GamepadManager.getInstance().getPhysicalControllerCapabilities(controllerIndex);
     const hasPhysicalTouchpad = (physicalCaps & LI_CCAP_TOUCHPAD) !== 0;
+    // GCK 只上报触摸板按键，不能据此声明触点坐标能力。
+    const hasClick = GamepadManager.getInstance().hasDualSenseClick(controllerIndex);
     if (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       capabilities |= LI_CCAP_TOUCHPAD;
     }
@@ -2133,7 +2135,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     }
 
     let reportedType = controllerType;
-    if (this.ds5TouchpadEnabled && controllerIndex === 0) {
+    if (hasClick || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       // A screen-provided touchpad is a PS-family capability. The host's
       // explicit DS5 mode still decides whether the slot is backed by DS5.
       reportedType = CONTROLLER_TYPE_PS;
@@ -2146,7 +2148,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const ret = this.nativeModule.sendControllerArrivalEvent(
       controllerIndex, this.activeGamepadMask,
       reportedType,
-      (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0))
+      (hasClick || hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0))
         ? STANDARD_BUTTON_FLAGS | TOUCHPAD_FLAG
         : STANDARD_BUTTON_FLAGS,
       capabilities

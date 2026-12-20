@@ -1702,11 +1702,11 @@ export class GamepadManager implements UsbDriverListener {
       return;
     }
     
-    // 自用版:DualSense 的 R1 只从 KeyEvent 来,交给 GCK 按键处理(DualSenseGckQuirk)
+    // DualSense 的 R1 只从 KeyEvent 来,交给 GCK 按键处理(DualSenseGckQuirk)
     if (this.useGameControllerKit) {
       const quirkCode = DualSenseGckQuirk.mapKeyEvent(keyCode);
       const ds5Id = quirkCode === undefined ? undefined :
-        Array.from(this.gcDeviceStates.keys()).find((id: string) => gameControllerService.isDualSense(id));
+        gameControllerService.dualSenseKeySource(deviceId);
       if (quirkCode !== undefined && ds5Id !== undefined) {
         this.handleGCButtonEvent(ds5Id, quirkCode, isPressed);
         return;
@@ -2366,6 +2366,13 @@ export class GamepadManager implements UsbDriverListener {
     this.controllerBatteryCallback(slot, batteryState, reportedPercent);
   }
 
+  hasDualSenseClick(controllerNumber: number): boolean {
+    for (const entry of this.gcDeviceIdToSlot.entries()) {
+      if (entry[1] === controllerNumber && gameControllerService.isDualSense(entry[0])) return true;
+    }
+    return false;
+  }
+
   /** 获取指定槽位 USB 驱动报告的触摸板/电池能力（用于 arrival 能力包）。 */
   getPhysicalControllerCapabilities(controllerNumber: number): number {
     let capabilities = 0;
@@ -2373,12 +2380,6 @@ export class GamepadManager implements UsbDriverListener {
       if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
       capabilities |= controller.getCapabilities() &
         (ControllerCapabilities.TOUCHPAD | ControllerCapabilities.BATTERY);
-    }
-    // 自用版:蓝牙 DualSense 也声明触控板,主机才会认触控板按下(DualSenseGckQuirk)
-    for (const entry of this.gcDeviceIdToSlot.entries()) {
-      if (entry[1] === controllerNumber && gameControllerService.isDualSense(entry[0])) {
-        capabilities |= ControllerCapabilities.TOUCHPAD;
-      }
     }
     return capabilities;
   }

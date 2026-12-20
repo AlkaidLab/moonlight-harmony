@@ -8,6 +8,8 @@
  * (at your option) any later version.
  */
 
+import { DS5_TOUCHPAD_CODE } from './DualSenseGckQuirk';
+
 /**
  * 手柄相关类型定义、常量和按键映射表
  * 从 GamepadManager 中解耦的公共类型模块
@@ -245,7 +247,7 @@ export const gcButtonMap = new Map<number, number>([
   [2311, MoonlightButton.BACK],   // GCK ButtonHome，实测常对应 Select/Back
   [2312, MoonlightButton.START],  // GCK ButtonMenu，Start/Menu
   [2313, MoonlightButton.SPECIAL],// Guide/Mode/Home 兼容键，可用户自定义
-  [2399, 0x100000],               // 自用版:DualSense 触控板按下(TOUCHPAD_FLAG)
+  [DS5_TOUCHPAD_CODE, 0x100000], // DualSense 触摸板按下 (TOUCHPAD_FLAG)
   // D-Pad
   [2012, MoonlightButton.UP],     // DPAD_UP
   [2013, MoonlightButton.DOWN],   // DPAD_DOWN
