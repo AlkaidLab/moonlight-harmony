@@ -1649,6 +1649,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         this.readHostFeatureFlags();
         if (this.lastMeasuredSdrNits > 0) {
           this.sendDynamicSdrWhite(this.lastMeasuredSdrNits);
+          this.scheduleBrightnessResample(SDR_WHITE_DEBOUNCE_MS);
         } else {
           this.scheduleBrightnessResample(0);
         }

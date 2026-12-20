@@ -303,6 +303,8 @@ private:
     static void OnInputBufferAvailable(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* data, void* userData);
     static void OnOutputBufferAvailable(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* data, void* userData);
 
+    void ApplyHdrStaticMetadata(bool force);
+    uint64_t appliedStaticRevision_ = 0;
     void ApplyOutputHdrMetadata(OH_AVFormat* format);
     void SetNativeWindowHdrMetadataType(OH_NativeBuffer_MetadataType metadataType,
                                         const char* source);

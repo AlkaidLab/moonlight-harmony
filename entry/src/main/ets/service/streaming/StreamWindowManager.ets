@@ -456,11 +456,11 @@ export class StreamWindowManager {
       const win = await window.getLastWindow(this.context);
       if (enableHdr && hdrHighBrightness) {
         // HDR 高亮度模式：将屏幕亮度调至最大 (1.0)
-        win.setWindowBrightness(1.0);
+        await win.setWindowBrightness(1.0);
         Logger.info('StreamWindowManager', 'StreamWindowManager: HDR 高亮度模式已启用 (brightness=1.0)');
       } else {
         // 使用系统默认亮度 (-1)
-        win.setWindowBrightness(-1);
+        await win.setWindowBrightness(-1);
         Logger.info('StreamWindowManager', 'StreamWindowManager: 使用系统默认屏幕亮度');
       }
     } catch (err) {

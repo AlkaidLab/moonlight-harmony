@@ -1035,6 +1035,11 @@ export struct StreamSessionReport {
             Text(`手机 SDR 白点 ${this.data.phoneSdrNits} nit · 峰值 ${this.data.phonePeakNits} nit`)
               .fontSize(11)
               .fontColor('#B8FFFFFF')
+            if (this.data.sentPeakNits > 0) {
+              Text(`客户端请求峰值 ${this.data.sentPeakNits} nit · 满帧 ${this.data.sentFullFrameNits} nit`)
+                .fontSize(11)
+                .fontColor('#B8FFFFFF')
+            }
             Text(`主机上报峰值 ${this.data.hostMaxLuminance} nit`)
               .fontSize(11)
               .fontColor('#B8FFFFFF')
