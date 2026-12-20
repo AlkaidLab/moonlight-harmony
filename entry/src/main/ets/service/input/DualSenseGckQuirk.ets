@@ -1,10 +1,10 @@
 /*
- * Moonlight for HarmonyOS — 自用版补丁
+ * Moonlight for HarmonyOS — DualSense 映射，原始补丁来自 Bruce Liu (#225)
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * 鸿蒙系统手柄服务(Game Controller Kit,GCK)对 DualSense 的映射修正。
  *
- * 问题(鸿蒙的 bug):蓝牙连接(或 USB 连接但没让 USB 驱动接管)时,鸿蒙不认识 DualSense 的专用格式,
+ * 问题(实测环境见 #225):蓝牙连接时,鸿蒙不认识 DualSense 的专用格式,
  * 按「通用 HID 手柄」的顺序给它的键和轴编号,结果键位、摇杆、扳机全部错位。安卓 / Linux 有
  * hid-playstation 专用驱动,Mac / Steam Deck 上 SDL 自己解析,所以只有鸿蒙上会乱。
  *
@@ -32,7 +32,7 @@
  * 鸿蒙修好后:删掉本文件和各处标了「DualSenseGckQuirk」的调用即可。
  */
 
-import { Logger } from '../../common/Logger';
+import { inputDevice } from '@kit.InputKit';
 
 /** 标准 GCK 键码(和 GameControllerService.ButtonCode 一致;这里不引用它,避免循环依赖) */
 const BTN_A = 2301;
@@ -50,7 +50,7 @@ const BTN_MENU = 2312;
 const LEFT_THUMBSTICK = 2314;
 const RIGHT_THUMBSTICK = 2315;
 
-/** 自用版虚拟键码:DualSense 触控板按下(系统没有对应键)。GamepadTypes.gcButtonMap 把它映射为 TOUCHPAD_FLAG。 */
+/** 虚拟键码:DualSense 触控板按下，映射为 TOUCHPAD_FLAG。 */
 export const DS5_TOUCHPAD_CODE = 2399;
 
 /** 轴类型(和 GameControllerService.AxisType 一致) */
@@ -60,7 +60,8 @@ const AXIS_RIGHT_TRIGGER = 4;
 
 /** 设备识别信息 */
 export interface QuirkDeviceInfo {
-  name: string;
+  deviceId: string;
+  physicalAddress?: string;
   product: number;
 }
 
@@ -68,7 +69,7 @@ export interface QuirkDeviceInfo {
 export type QuirkAxisEmit = (axisType: number, x: number, y: number) => void;
 
 export class DualSenseGckQuirk {
-  /** 鸿蒙给的原始键码 → 标准 GCK 键码(见文件头对照表);不在表里的键丢弃 */
+  /** 鸿蒙给的原始键码 → 标准 GCK 键码(见文件头对照表);未覆盖的键保留原值 */
   private static readonly BUTTONS = new Map<number, number>([
     [BTN_A, BTN_X],                 // □
     [BTN_B, BTN_A],                 // ✕
@@ -82,41 +83,45 @@ export class DualSenseGckQuirk {
     [BTN_HOME, LEFT_THUMBSTICK],    // L3
     [BTN_MENU, RIGHT_THUMBSTICK],   // R3
     [LEFT_THUMBSTICK, DS5_TOUCHPAD_CODE], // 触控板按下
-    [2012, 2012], [2013, 2013], [2014, 2014], [2015, 2015],  // 方向键不变
   ]);
 
-  /** deviceId → 是否 DualSense */
-  private readonly ids = new Map<string, boolean>();
-  /** deviceId → 修正后的右摇杆 [x, y],范围 [-1, 1] */
   private readonly rightStick = new Map<string, number[]>();
+  private readonly sources = new Map<number, string>();
 
-  static isDualSense(name: string | undefined, product: number | undefined): boolean {
-    const p = product ?? 0;
-    return p === 0x0CE6 || p === 0x0DF2 || (name ?? '').toLowerCase().includes('dualsense');
-  }
-
-  /** 设备上下线时调用,记录 / 清理 */
-  onDevice(deviceId: string, isConnected: boolean, name: string | undefined, product: number | undefined): void {
-    if (isConnected) {
-      this.remember(deviceId, name, product);
-    } else {
-      this.ids.delete(deviceId);
-      this.rightStick.delete(deviceId);
+  // GCK 使用字符串 ID，InputKit 使用数字 ID。只关联已验证的蓝牙标准版；
+  // 同型号并存时必须有唯一的物理地址，不猜测玩家顺序。
+  configure(devices: QuirkDeviceInfo[], inputs: inputDevice.InputDeviceData[]): void {
+    this.sources.clear();
+    const candidates = devices.filter((device: QuirkDeviceInfo) => device.product === 0x0CE6);
+    const peers = inputs.filter((input: inputDevice.InputDeviceData) => input.product === 0x0CE6);
+    for (const input of peers) {
+      if (input.vendor !== 0x054C || input.bus !== 0x05) continue;
+      const address = (input.phys || '').trim().toLowerCase();
+      const matches = candidates.filter((device: QuirkDeviceInfo) => {
+        const other = (device.physicalAddress || '').trim().toLowerCase();
+        if (address && other) return address === other;
+        return candidates.length === 1 && peers.length === 1;
+      });
+      if (matches.length === 1) this.sources.set(input.id, matches[0].deviceId);
+    }
+    for (const id of this.rightStick.keys()) {
+      if (!this.enabled(id)) this.rightStick.delete(id);
     }
   }
 
-  /** 是否 DualSense;未知时用 lookup 查一次设备信息 */
-  isDualSense(deviceId: string, lookup: () => QuirkDeviceInfo | null): boolean {
-    const cached = this.ids.get(deviceId);
-    if (cached !== undefined) return cached;
-    const info = lookup();
-    if (!info) return false;
-    return this.remember(deviceId, info.name, info.product);
+  enabled(deviceId: string): boolean {
+    for (const id of this.sources.values()) {
+      if (id === deviceId) return true;
+    }
+    return false;
   }
 
-  /** 原始键码 → 标准键码;返回 undefined 表示丢弃 */
-  static mapButton(rawCode: number): number | undefined {
-    return DualSenseGckQuirk.BUTTONS.get(rawCode);
+  source(inputId: number): string | undefined {
+    return this.sources.get(inputId);
+  }
+
+  static mapButton(rawCode: number): number {
+    return DualSenseGckQuirk.BUTTONS.get(rawCode) ?? rawCode;
   }
 
   /** KeyEvent 通道里需要补的键:R1 只从 KeyEvent 2306 来。返回标准键码,不需要处理时返回 undefined */
@@ -146,15 +151,6 @@ export class DualSenseGckQuirk {
       return true;
     }
     return false;
-  }
-
-  private remember(deviceId: string, name: string | undefined, product: number | undefined): boolean {
-    const result = DualSenseGckQuirk.isDualSense(name, product);
-    this.ids.set(deviceId, result);
-    if (result) {
-      Logger.info('DualSenseGckQuirk', `DualSense 映射修正已启用: ${name} product=0x${(product ?? 0).toString(16)}`);
-    }
-    return result;
   }
 
   private static unit(v: number): number {

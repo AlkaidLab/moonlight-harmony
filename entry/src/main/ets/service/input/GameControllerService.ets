@@ -15,9 +15,12 @@
  * 基于 HarmonyOS Game Controller Kit (API 21+)
  */
 
+import { inputDevice } from '@kit.InputKit';
+import { PreferencesUtil } from '../../utils/PreferencesUtil';
+import { SettingsKeys } from '../SettingsService';
 import nativeLib from 'libmoonlight_nativelib.so';
 import { Logger } from '../../common/Logger';
-import { DualSenseGckQuirk, DS5_TOUCHPAD_CODE, QuirkDeviceInfo } from './DualSenseGckQuirk';
+import { DualSenseGckQuirk, DS5_TOUCHPAD_CODE } from './DualSenseGckQuirk';
 
 /**
  * 设备信息
@@ -118,7 +121,7 @@ export class ButtonCode {
   static readonly BUTTON_MENU = 2312;  // GCK ButtonMenu，Start/Menu
   static readonly LEFT_THUMBSTICK = 2314;
   static readonly RIGHT_THUMBSTICK = 2315;
-  static readonly TOUCHPAD = DS5_TOUCHPAD_CODE;  // 自用版:DualSense 触控板按下(DualSenseGckQuirk)
+  static readonly TOUCHPAD = DS5_TOUCHPAD_CODE;  // DualSense 触控板按下(DualSenseGckQuirk)
   static readonly DPAD_UP = 2012;
   static readonly DPAD_DOWN = 2013;
   static readonly DPAD_LEFT = 2014;
@@ -138,16 +141,58 @@ export class GameControllerService {
   private initialized: boolean = false;
   private monitoring: boolean = false;
   
-  /** 自用版:鸿蒙 GCK 的 DualSense 映射修正,见 DualSenseGckQuirk.ets */
+  /** 鸿蒙 GCK 的 DualSense 映射修正,见 DualSenseGckQuirk.ets */
   private dualSenseQuirk = new DualSenseGckQuirk();
 
-  /** 该设备是否为需要映射修正的 DualSense(DualSenseGckQuirk) */
+  private mappingGeneration = 0;
+  private knownDevices = new Set<string>();
+  private pendingInputs = new Map<string, Array<() => void>>();
+
   isDualSense(deviceId: string): boolean {
-    return this.dualSenseQuirk.isDualSense(deviceId, () => {
-      const info = this.getAllDevices().find((d: GameControllerDeviceInfo) => d.deviceId === deviceId);
-      if (!info) return null;
-      const result: QuirkDeviceInfo = { name: info.name, product: info.product };
-      return result;
+    return this.dualSenseQuirk.enabled(deviceId);
+  }
+
+  dualSenseKeySource(inputId: number): string | undefined {
+    return this.dualSenseQuirk.source(inputId);
+  }
+
+  // 只在枚举和热插拔时查询 InputKit，轴事件不做设备查询。
+  private async refreshMapping(devices: GameControllerDeviceInfo[]): Promise<void> {
+    const generation = ++this.mappingGeneration;
+    // 首次查询期间暂存事件，避免按下和释放分别使用两套映射。
+    // 队列满时丢弃整批尚未发送的旧事件，避免只丢掉松开事件。
+    const connected = new Set<string>();
+    for (const device of devices) {
+      connected.add(device.deviceId);
+      if (device.product === 0x0CE6 && !this.knownDevices.has(device.deviceId)) {
+        this.pendingInputs.set(device.deviceId, []);
+      }
+    }
+    this.knownDevices = connected;
+    for (const id of this.pendingInputs.keys()) {
+      if (!connected.has(id)) this.pendingInputs.delete(id);
+    }
+    const inputs: inputDevice.InputDeviceData[] = [];
+    try {
+      if (devices.some((d: GameControllerDeviceInfo) => d.product === 0x0CE6) &&
+        await PreferencesUtil.get<boolean>(SettingsKeys.DUALSENSE_GCK_MAPPING, true)) {
+        for (const id of await inputDevice.getDeviceList()) {
+          try {
+            inputs.push(inputDevice.getDeviceInfoSync(id));
+          } catch {
+            // 枚举期间设备可能已断开。
+          }
+        }
+      }
+    } catch (err) {
+      Logger.warn('GameControllerService', 'DualSense 设备查询失败: ' + String(err));
+    }
+    if (generation !== this.mappingGeneration) return;
+    this.dualSenseQuirk.configure(devices, inputs);
+    const pending = this.pendingInputs;
+    this.pendingInputs = new Map<string, Array<() => void>>();
+    pending.forEach((events: Array<() => void>) => {
+      for (const emit of events) emit();
     });
   }
 
@@ -207,6 +252,7 @@ export class GameControllerService {
     if (!native || !this.initialized) return;
     
     this.stopMonitor();
+    this.refreshMapping([]);
     native.uninit();
     this.initialized = false;
     Logger.info('GameControllerService', '[GameController] 已反初始化');
@@ -217,10 +263,11 @@ export class GameControllerService {
    */
   setDeviceCallback(callback: DeviceCallback | null): void {
     this.deviceCallback = callback;
+    this.refreshMapping(callback ? this.getAllDevices() : []);
     if (native) {
       native.setDeviceCallback(callback === null ? null :
         (deviceId: string, isConnected: boolean, info: GameControllerDeviceInfo) => {
-          this.dualSenseQuirk.onDevice(deviceId, isConnected, info?.name, info?.product);  // DualSenseGckQuirk
+          this.refreshMapping(this.getAllDevices());
           callback(deviceId, isConnected, info);
         });
     }
@@ -232,13 +279,14 @@ export class GameControllerService {
   setButtonCallback(callback: ButtonCallback | null): void {
     this.buttonCallback = callback;
     if (native) {
-      native.setButtonCallback(callback === null ? null : (deviceId: string, buttonCode: number, isPressed: boolean) => {
-        if (this.isDualSense(deviceId)) {  // DualSenseGckQuirk
-          const mapped = DualSenseGckQuirk.mapButton(buttonCode);
-          if (mapped !== undefined) callback(deviceId, mapped, isPressed);
+      native.setButtonCallback(callback === null ? null : (id: string, code: number, pressed: boolean) => {
+        const pending = this.pendingInputs.get(id);
+        if (pending) {
+          if (pending.length >= 128) pending.length = 0;
+          pending.push(() => this.emitButton(id, code, pressed));
           return;
         }
-        callback(deviceId, buttonCode, isPressed);
+        this.emitButton(id, code, pressed);
       });
     }
   }
@@ -249,16 +297,30 @@ export class GameControllerService {
   setAxisCallback(callback: AxisCallback | null): void {
     this.axisCallback = callback;
     if (native) {
-      native.setAxisCallback(callback === null ? null : (deviceId: string, axisType: number, x: number, y: number) => {
-        if (this.isDualSense(deviceId) &&  // DualSenseGckQuirk
-          this.dualSenseQuirk.mapAxis(deviceId, axisType, x, y, (t: number, ax: number, ay: number) => callback(deviceId, t, ax, ay))) {
+      native.setAxisCallback(callback === null ? null : (id: string, type: number, x: number, y: number) => {
+        const pending = this.pendingInputs.get(id);
+        if (pending) {
+          if (pending.length >= 128) pending.length = 0;
+          pending.push(() => this.emitAxis(id, type, x, y));
           return;
         }
-        callback(deviceId, axisType, x, y);
+        this.emitAxis(id, type, x, y);
       });
     }
   }
   
+  private emitButton(id: string, code: number, pressed: boolean): void {
+    this.buttonCallback?.(id, this.isDualSense(id) ? DualSenseGckQuirk.mapButton(code) : code, pressed);
+  }
+
+  private emitAxis(id: string, type: number, x: number, y: number): void {
+    const callback = this.axisCallback;
+    if (!callback) return;
+    if (this.isDualSense(id) && this.dualSenseQuirk.mapAxis(id, type, x, y,
+      (t: number, ax: number, ay: number) => callback(id, t, ax, ay))) return;
+    callback(id, type, x, y);
+  }
+
   /**
    * 开始监听
    */
@@ -277,6 +339,7 @@ export class GameControllerService {
     const result = native.startMonitor();
     if (result === 0) {
       this.monitoring = true;
+      this.refreshMapping(this.getAllDevices());
       Logger.info('GameControllerService', '[GameController] 开始监听');
       return true;
     } else {

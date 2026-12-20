@@ -221,6 +221,7 @@ struct SettingsPageV2 {
   @State multiController: boolean = true;
   @State flipFaceButtons: boolean = false;
   @State deadzone: number = 7;
+  @State dualSenseGckMapping: boolean = true;
   @State gamepadMotionSensors: boolean = true;
   @State gamepadMotionFallback: boolean = false;
   @State gamepadTouchpadMouse: boolean = false;
@@ -614,6 +615,7 @@ struct SettingsPageV2 {
       this.multiController = await this.loadBoolean(SettingsKeys.MULTI_CONTROLLER, true);
       this.flipFaceButtons = await this.loadBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
       this.deadzone = await PreferencesUtil.get<number>(SettingsKeys.DEADZONE, 7);
+      this.dualSenseGckMapping = await this.loadBoolean(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
       this.gamepadMotionSensors = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_SENSORS, true);
       this.gamepadMotionFallback = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_FALLBACK, false);
       this.gamepadTouchpadMouse = await this.loadBoolean(SettingsKeys.GAMEPAD_TOUCHPAD_MOUSE, false);
@@ -1791,6 +1793,16 @@ struct SettingsPageV2 {
                 onSliderChange: (value: number) => {
                   this.deadzone = value;
                   this.saveSetting(SettingsKeys.DEADZONE, value);
+                }
+              },
+              {
+                title: '蓝牙 DualSense 键位修正',
+                subtitle: '修正标准版 PS5 手柄的按键和轴。若系统已正确映射，请关闭并重新连接手柄',
+                type: 'toggle',
+                value: this.dualSenseGckMapping,
+                action: () => {
+                  this.dualSenseGckMapping = !this.dualSenseGckMapping;
+                  this.saveSetting(SettingsKeys.DUALSENSE_GCK_MAPPING, this.dualSenseGckMapping);
                 }
               },
               {
