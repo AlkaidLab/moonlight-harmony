@@ -58,7 +58,7 @@ export interface GameMenuCallbacks {
   onControllerOpacityChange?: (opacity: number) => void;
   onControllerScaleChange?: (scale: number) => void;
   onTouchPassthroughChange?: (enabled: boolean) => void;
-  /** 切换按键反劫持，返回实际生效的状态（失败返回 false/原状态） */
+  /** 切换串流按键直通，返回实际生效的状态（失败返回 false/原状态） */
   onToggleKeyInterceptor?: (enable: boolean) => boolean;
   onClose?: () => void;
   onUnlockOverlay?: () => void;
@@ -149,9 +149,9 @@ export struct GameMenuDialog {
   touchPassthrough: boolean = false;
   showCustomKeys: boolean = false;
   isPanZoomActive: boolean = false;
-  /** 按键注入 API 是否可用（API 13+），不可用时不显示反劫持卡片 */
+  /** 按键注入 API 是否可用（API 13+），不可用时不显示按键直通卡片 */
   keyInterceptorAvailable: boolean = false;
-  /** 反劫持拦截器的真实运行状态（而非设置值），打开菜单时传入 */
+  /** 按键直通拦截器的真实运行状态（而非设置值），打开菜单时传入 */
   keyInterceptorEnabled: boolean = false;
 
   // 动画状态
@@ -208,7 +208,7 @@ export struct GameMenuDialog {
   @State private sortedMainCards: string[] = [];
   private cardUsageCounts: Map<string, number> = new Map();
   @State private micActive: boolean = false;
-  // 按键反劫持（1x1 卡片本地状态，点击后由回调返回值刷新）
+  // 串流按键直通（1x1 卡片本地状态，点击后由回调返回值刷新）
   @State private keyInterceptorEnabledLocal: boolean = false;
   // 自定义按键配置档案
   @State private customKeyProfileNames: string[] = [];
@@ -1139,7 +1139,7 @@ export struct GameMenuDialog {
     })
   }
 
-  /** 按键反劫持开关。运行时切换拦截器并持久化，实际启停由 StreamPage 回调完成。 */
+  /** 串流按键直通开关。运行时切换拦截器并持久化，实际启停由 StreamPage 回调完成。 */
   @Builder
   KeyInterceptorCard() {
     Column() {
@@ -1147,7 +1147,7 @@ export struct GameMenuDialog {
         .width(22)
         .height(22)
         .fillColor(this.keyInterceptorEnabledLocal ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
-      Text(this.keyInterceptorEnabledLocal ? '反劫持' : '已关闭')
+      Text(this.keyInterceptorEnabledLocal ? '直通开' : '直通关')
         .fontSize(OV_FONT_MD)
         .fontWeight(FontWeight.Medium)
         .fontColor(this.keyInterceptorEnabledLocal ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)

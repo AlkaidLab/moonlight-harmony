@@ -982,31 +982,31 @@ struct StreamPage {
   }
   
   /**
-   * 串流中切换按键反劫持（GameMenuDialog 1x1 卡片），同时写回设置供下次串流使用
+   * 串流中切换串流按键直通（GameMenuDialog 1x1 卡片），同时写回设置供下次串流使用
    * @returns 实际生效的状态，启动失败等场景返回 false
    */
   private setKeyInterceptorEnabled(enable: boolean): boolean {
     const interceptor = InputInterceptorService.getInstance();
     if (enable) {
       if (!interceptor.isInjectApiAvailable()) {
-        ToastQueue.show({ message: '当前设备不支持按键反劫持（需 API 13+）', duration: 2500 });
+        ToastQueue.show({ message: '当前设备不支持串流按键直通（需 API 13+）', duration: 2500 });
         return false;
       }
       if (!this.inputHandler.startKeyInterceptor(true)) {
         // 启动失败提示已在 startKeyInterceptor 内弹出
         return false;
       }
-      ToastQueue.show({ message: '按键反劫持已开启，物理按键将转发主机', duration: 2000 });
+      ToastQueue.show({ message: '串流按键直通已开启，物理按键将转发主机', duration: 2000 });
     } else {
       if (interceptor.stop() !== 0) {
         // 原生移除失败：拦截器仍在消费按键。返回实际状态（仍开启）让卡片
-        // 保持"反劫持"，下次点击会再次尝试移除；不写设置
-        ToastQueue.show({ message: '按键反劫持关闭失败，可再次点击重试', duration: 2500 });
+        // 保持"按键直通"，下次点击会再次尝试移除；不写设置
+        ToastQueue.show({ message: '串流按键直通关闭失败，可再次点击重试', duration: 2500 });
         return true;
       }
       // 拦截器路径按下未释放的键需要补发 KEY_UP，防止主机端卡键
       this.inputHandler.releaseAllKeys();
-      ToastQueue.show({ message: '按键反劫持已关闭，手柄 Home 键恢复系统处理', duration: 2500 });
+      ToastQueue.show({ message: '串流按键直通已关闭，手柄 Home 键恢复系统处理', duration: 2500 });
     }
     if (this.viewModel.inputSettings) {
       this.viewModel.inputSettings.enableKeyInterceptor = enable;
@@ -1182,7 +1182,7 @@ struct StreamPage {
   /**
    * 快捷键帮助对话框（对齐 Android 原版 Ctrl+Alt+Shift+X 帮助浮层）
    *
-   * 与串流菜单同一套保护：打开前暂停鼠标输入、暂停反劫持拦截器
+   * 与串流菜单同一套保护：打开前暂停鼠标输入、暂停按键直通拦截器
    * （两者都不感知应用弹窗——C++ Monitor 与拦截器回调会把鼠标/按键
    * 继续送进游戏，对话框也收不到 Enter/Esc），并释放全部按键防主机卡键；
    * 关闭（含异常路径）后 closeHotkeyHelpDialog 统一恢复。
@@ -1191,8 +1191,8 @@ struct StreamPage {
     const interceptorWasActive = InputInterceptorService.getInstance().isActive();
     if (interceptorWasActive && !this.inputHandler.stopKeyInterceptor()) {
       // 原生移除失败 = 拦截器仍在消费按键，对话框收不到键盘输入，放弃打开
-      Logger.warn('StreamPage', '快捷键帮助：反劫持拦截器停止失败，取消打开帮助');
-      ToastQueue.show({ message: '反劫持停止失败，暂无法打开快捷键帮助', duration: 2500 });
+      Logger.warn('StreamPage', '快捷键帮助：按键直通拦截器停止失败，取消打开帮助');
+      ToastQueue.show({ message: '按键直通停止失败，暂无法打开快捷键帮助', duration: 2500 });
       return;
     }
     this.hotkeyHelpVisible = true;
@@ -1274,7 +1274,7 @@ struct StreamPage {
       this.inputHandler.startKeyInterceptor();
       this.inputHandler.startModifierWatchdog();
     } else if (interceptorWasActive) {
-      // 非强制启动：帮助显示期间用户可能在菜单里显式关闭过反劫持，
+      // 非强制启动：帮助显示期间用户可能在菜单里显式关闭过按键直通，
       // 恢复与否由当前设置决定（设置关闭时本调用直接返回）
       this.inputHandler.startKeyInterceptor();
     }
