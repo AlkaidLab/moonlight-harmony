@@ -210,6 +210,7 @@ namespace {
     Smpte2086Metadata g_hdrStaticMetadata = {};
     bool g_hasHdrStaticMetadata = false;
     std::mutex g_hdrStaticMetadataMutex;
+    std::atomic<uint64_t> g_staticRevision{0};
 }
 
 static OH_NativeBuffer_StaticMetadata BuildDefaultHdrStaticMetadata() {
@@ -825,37 +826,8 @@ int VideoDecoder::Init(const VideoDecoderConfig& config, OHNativeWindow* window)
                 OH_LOG_WARN(LOG_APP, "{Init} Failed to set colorspace: %{public}d", csRet);
             }
             
-            // 3. 设置 HDR 静态元数据（SMPTE 2086 + CTA 861.3）
-            // Sunshine 会通过控制流传递主机显示器/内容元数据；缺失时才使用 BT.2020 默认值。
-            OH_NativeBuffer_StaticMetadata staticMetadata;
-            bool hasHostHdrStaticMetadata = false;
-            {
-                std::lock_guard<std::mutex> lock(g_hdrStaticMetadataMutex);
-                if (g_hasHdrStaticMetadata) {
-                    staticMetadata = ToNativeHdrStaticMetadata(g_hdrStaticMetadata);
-                    hasHostHdrStaticMetadata = true;
-                } else {
-                    staticMetadata = BuildDefaultHdrStaticMetadata();
-                }
-            }
-
-            if (hasHostHdrStaticMetadata) {
-                OH_LOG_INFO(LOG_APP, "{Init} Using host HDR static metadata: maxLum=%.3f, minLum=%.4f, maxCLL=%.3f, maxFALL=%.3f",
-                            staticMetadata.smpte2086.maxLuminance,
-                            staticMetadata.smpte2086.minLuminance,
-                            staticMetadata.cta861.maxContentLightLevel,
-                            staticMetadata.cta861.maxFrameAverageLightLevel);
-            } else {
-                OH_LOG_INFO(LOG_APP, "{Init} Host HDR metadata unavailable, using BT.2020 fallback static metadata");
-            }
-
-            int32_t staticMetaRet = OH_NativeWindow_SetMetadataValue(window_, OH_HDR_STATIC_METADATA,
-                sizeof(staticMetadata), reinterpret_cast<uint8_t*>(&staticMetadata));
-            if (staticMetaRet != 0) {
-                OH_LOG_WARN(LOG_APP, "{Init} Failed to set HDR static metadata: %{public}d", staticMetaRet);
-            } else {
-                OH_LOG_INFO(LOG_APP, "{Init} HDR static metadata set");
-            }
+            staticMetadataWrite_ = {};
+            ApplyHdrStaticMetadata();
 #else
             OH_LOG_WARN(LOG_APP, "{Init} OH_NativeWindow HDR APIs not available on this platform");
 #endif
@@ -1144,6 +1116,9 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     
     // 首次调用时设置线程优先级 + 绑定大核
     SetupDecodeThreadPriority();
+    if (config_.enableHdr) {
+        ApplyHdrStaticMetadata();
+    }
 
     if (hdrVividProbeActive_.load(std::memory_order_relaxed)) {
         const uint32_t probeIndex = hdrVividProbeDecodeUnits_.fetch_add(
@@ -1564,6 +1539,42 @@ void VideoDecoder::RecordDroppedFrames(DropReason reason, uint64_t count) {
 // =============================================================================
 // AVCodec 回调实现
 // =============================================================================
+
+// 控制流可能晚于解码器初始化，窗口写入留在解码路径。
+void VideoDecoder::ApplyHdrStaticMetadata() {
+#ifdef __OHOS__
+    if (!staticMetadataWrite_.ShouldWrite(g_staticRevision.load())) {
+        return;
+    }
+    uint64_t revision;
+    Smpte2086Metadata host{};
+    bool available;
+    {
+        std::lock_guard<std::mutex> lock(g_hdrStaticMetadataMutex);
+        revision = g_staticRevision.load();
+        host = g_hdrStaticMetadata;
+        available = g_hasHdrStaticMetadata;
+    }
+    // 与客户端峰值采样下限一致。保留主机原值供战报诊断。
+    constexpr float kMinHlgPeakNits = 100.0f;
+    const bool useHost = available &&
+        (config_.hdrType != HdrType::HLG || host.maxLuminance >= kMinHlgPeakNits);
+    auto metadata = useHost ? ToNativeHdrStaticMetadata(host) : BuildDefaultHdrStaticMetadata();
+    std::lock_guard<std::mutex> lock(windowMetadataMutex_);
+    if (!window_) {
+        return;
+    }
+    int32_t ret = OH_NativeWindow_SetMetadataValue(window_, OH_HDR_STATIC_METADATA,
+        sizeof(metadata), reinterpret_cast<uint8_t*>(&metadata));
+    // A control update during the window call belongs to the next frame.
+    staticMetadataWrite_.RecordResult(revision, ret == 0);
+    if (ret != 0 && !staticMetadataWrite_.ShouldWrite(revision)) {
+        OH_LOG_WARN(LOG_APP, "HDR static metadata: retry limit reached, ret=%{public}d", ret);
+    }
+    OH_LOG_INFO(LOG_APP, "HDR static metadata: host=%{public}.1f selected=%{public}.1f ret=%{public}d",
+                host.maxLuminance, metadata.smpte2086.maxLuminance, ret);
+#endif
+}
 
 void VideoDecoder::SetNativeWindowHdrMetadataType(
         OH_NativeBuffer_MetadataType metadataType, const char* source) {
@@ -2757,6 +2768,7 @@ void SetHdrConfig(bool enableHdr, int hdrType, int colorSpace, int colorRange) {
 void SetHdrStaticMetadata(const Smpte2086Metadata* metadata) {
     std::lock_guard<std::mutex> lock(g_hdrStaticMetadataMutex);
 
+    ++g_staticRevision;
     if (metadata == nullptr) {
         g_hasHdrStaticMetadata = false;
         g_hdrStaticMetadata = {};
@@ -2782,6 +2794,7 @@ void ResetHdrConfig() {
         std::lock_guard<std::mutex> metadataLock(g_hdrStaticMetadataMutex);
         g_hasHdrStaticMetadata = false;
         g_hdrStaticMetadata = {};
+        ++g_staticRevision;
     }
 }
 

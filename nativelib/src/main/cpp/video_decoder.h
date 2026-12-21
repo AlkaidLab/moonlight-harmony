@@ -36,6 +36,7 @@
 #include <native_window/external_window.h>
 #include <native_buffer/native_buffer.h>
 
+#include "hdr_metadata_write_state.h"
 #include "rolling_frame_rate.h"
 #include "two_step_presentation_scheduler.h"
 
@@ -303,6 +304,8 @@ private:
     static void OnInputBufferAvailable(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* data, void* userData);
     static void OnOutputBufferAvailable(OH_AVCodec* codec, uint32_t index, OH_AVBuffer* data, void* userData);
 
+    void ApplyHdrStaticMetadata();
+    HdrMetadataWriteState staticMetadataWrite_;
     void ApplyOutputHdrMetadata(OH_AVFormat* format);
     void SetNativeWindowHdrMetadataType(OH_NativeBuffer_MetadataType metadataType,
                                         const char* source);

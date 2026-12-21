@@ -1554,17 +1554,15 @@ export class NvHttp {
       params.push('clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0');
     }
 
-    // 客户端屏幕亮度范围（用于服务端 HDR tone mapping）
-    const minBrightness = config.minBrightness ?? DEFAULT_HDR_MIN_BRIGHTNESS_NITS;
-    const maxBrightness = config.maxBrightness ?? DEFAULT_HDR_MAX_BRIGHTNESS_NITS;
-    const maxAvgBrightness = config.maxAverageBrightness ?? DEFAULT_HDR_MAX_FULL_FRAME_BRIGHTNESS_NITS;
-    params.push(`minBrightness=${minBrightness}`);
-    params.push(`maxBrightness=${maxBrightness}`);
-    params.push(`maxAverageBrightness=${maxAvgBrightness}`);
-    // SDR 参考白(宿主用于虚拟屏 SDR 白位与 CUVA 动态元数据 paper white 锚点);
-    // 仅实测有效时携带,旧宿主忽略未知参数
-    if (config.sdrBrightness !== undefined && Number.isFinite(config.sdrBrightness) && config.sdrBrightness > 0) {
-      params.push(`sdrBrightness=${Math.round(config.sdrBrightness)}`);
+    // 缺省时不构造亮度参数，让主机使用自己的校准或默认配置。
+    if (config.enableHdr && config.minBrightness !== undefined && config.maxBrightness !== undefined &&
+      config.maxAverageBrightness !== undefined) {
+      params.push(`minBrightness=${config.minBrightness}`);
+      params.push(`maxBrightness=${config.maxBrightness}`);
+      params.push(`maxAverageBrightness=${config.maxAverageBrightness}`);
+      if (config.sdrBrightness !== undefined && Number.isFinite(config.sdrBrightness) && config.sdrBrightness > 0) {
+        params.push(`sdrBrightness=${Math.round(config.sdrBrightness)}`);
+      }
     }
 
     // 屏幕组合模式（Sunshine 多显示器管理）

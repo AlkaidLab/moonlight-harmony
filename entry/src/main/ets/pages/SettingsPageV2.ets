@@ -9,6 +9,7 @@
  */
 
 import { APP_NAME } from '../common/AppBrand';
+import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
@@ -185,6 +186,7 @@ struct SettingsPageV2 {
   @State enableHdr: boolean = false;
   @State hdrMode: string = 'HDR10';  // 'HDR10' or 'HLG'
   @State enableHdrHighBrightness: boolean = false;
+  @State autoReportHdrBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
   @State videoFormat: string = '自动';
@@ -311,6 +313,7 @@ struct SettingsPageV2 {
   @State backgroundImageType: string = 'default';
   @State backgroundImageUrl: string = '';
   @State resumeStream: boolean = false;
+  @State private showBrightnessDiagnostics: boolean = false;
   @State developerMode: boolean = false;  // 开发者模式
   @State developerUnlockBusy: boolean = false;
   private devKeyActivated: boolean = false;  // 激活码已验证过
@@ -581,6 +584,7 @@ struct SettingsPageV2 {
       this.enableHdr = await this.loadBoolean(SettingsKeys.ENABLE_HDR, false);
       this.hdrMode = await PreferencesUtil.get<string>(SettingsKeys.HDR_MODE, 'HDR10');
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
+      this.autoReportHdrBrightness = await this.loadBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
       this.videoFormat = await PreferencesUtil.get<string>(SettingsKeys.VIDEO_FORMAT, '自动');
@@ -1458,7 +1462,9 @@ struct SettingsPageV2 {
                 title: 'HDR 峰值亮度校准',
                 subtitle: this.hdrBrightnessOverride
                   ? '向主机上报 ' + this.hdrPeakBrightnessNits.toString() + ' nits，重新连接后生效'
-                  : '自动测量本机亮度；过曝或偏暗时可手动指定上报值',
+                  : (this.developerMode && this.autoReportHdrBrightness
+                    ? '当前自动上报，开启校准后优先使用手动值'
+                    : '当前由主机决定亮度，开启后可手动指定峰值'),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
@@ -2613,6 +2619,26 @@ struct SettingsPageV2 {
                 action: () => {
                   this.toggleDeveloperMode();
                 }
+              },
+              {
+                title: '自动上报 HDR 亮度',
+                subtitle: this.hdrBrightnessOverride
+                  ? '手动校准优先，关闭校准后此设置生效'
+                  : 'HDR 串流时向主机发送实测亮度，重新连接后生效',
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.autoReportHdrBrightness,
+                action: () => {
+                  this.autoReportHdrBrightness = !this.autoReportHdrBrightness;
+                  this.saveSetting(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, this.autoReportHdrBrightness);
+                }
+              },
+              {
+                title: '亮度诊断',
+                subtitle: '查看屏幕亮度、HDR 余量和最近串流记录',
+                type: 'action',
+                visible: this.developerMode,
+                action: () => { this.showBrightnessDiagnostics = true; }
               }
             ]
           })
@@ -2856,7 +2882,17 @@ struct SettingsPageV2 {
     } as SheetOptions)
     }
     .hideTitleBar(true)
+    .bindSheet($$this.showBrightnessDiagnostics, this.BrightnessSheet(), {
+      title: { title: '亮度诊断' },
+      height: SheetSize.LARGE,
+      backgroundColor: AppColors.Background
+    } as SheetOptions)
     .onShown(() => this.onPageShow())
+  }
+
+  @Builder
+  BrightnessSheet() {
+    BrightnessDiagnostics()
   }
 
   @Builder
