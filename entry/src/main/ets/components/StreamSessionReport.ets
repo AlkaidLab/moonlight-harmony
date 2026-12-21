@@ -146,6 +146,7 @@ export interface StreamReportData {
   phonePeakNits: number;
   hostMaxLuminance: number;
   hostMaxFullFrame: number;
+  hdr: boolean;
   hdrMode: number;
   hdrBrightnessSource: string;
   hdrBrightnessOverride: boolean;
@@ -199,6 +200,7 @@ export function createEmptyStreamReport(): StreamReportData {
     phonePeakNits: 0,
     hostMaxLuminance: 0,
     hostMaxFullFrame: 0,
+    hdr: false,
     hdrMode: 0,
     hdrBrightnessSource: 'static',
     hdrBrightnessOverride: false,
@@ -250,6 +252,7 @@ export function copyStreamReportWithAiMeta(data: StreamReportData, aiStatus: Str
     phonePeakNits: data.phonePeakNits,
     hostMaxLuminance: data.hostMaxLuminance,
     hostMaxFullFrame: data.hostMaxFullFrame,
+    hdr: data.hdr,
     hdrMode: data.hdrMode,
     hdrBrightnessSource: data.hdrBrightnessSource,
     hdrBrightnessOverride: data.hdrBrightnessOverride,
@@ -391,16 +394,20 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
     const hdrModeText = stats.hdrMode === 2 ? 'HLG' : (stats.hdrMode === 1 ? 'HDR10/PQ' : 'unknown');
     lines.push('hdr-mode: ' + hdrModeText + ', brightness-source=' + stats.hdrBrightnessSource +
       ', manual-override=' + stats.hdrBrightnessOverride.toString());
-    lines.push('hdr-measured: sdr=' + formatDiagnosticCount(stats.measuredSdrNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.measuredPeakNits) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.measuredFullFrameNits) + ' nits');
-    lines.push('hdr-sent: sdr-white=' + formatDiagnosticCount(stats.sentSdrWhiteNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.sentPeakNits) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.sentFullFrameNits) + ' nits');
-    lines.push('hdr-host: peak=' + formatDiagnosticCount(stats.hostMaxLuminance) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.hostMaxFullFrame) + ' nits');
-    lines.push('hdr-display-now: sdr=' + formatDiagnosticCount(stats.phoneSdrNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.phonePeakNits) + ' nits');
+    lines.push('hdr-measured: sdr=' + formatBrightnessNits(stats.measuredSdrNits) +
+      ', peak=' + formatBrightnessNits(stats.measuredPeakNits) +
+      ', full-frame=' + formatBrightnessNits(stats.measuredFullFrameNits));
+    if (stats.hdrBrightnessSource === 'not-reported') {
+      lines.push('hdr-sent: 未上报');
+    } else {
+      lines.push('hdr-sent: sdr-white=' + formatBrightnessNits(stats.sentSdrWhiteNits) +
+        ', peak=' + formatBrightnessNits(stats.sentPeakNits) +
+        ', full-frame=' + formatBrightnessNits(stats.sentFullFrameNits));
+    }
+    lines.push('hdr-host: peak=' + formatBrightnessNits(stats.hostMaxLuminance) +
+      ', full-frame=' + formatBrightnessNits(stats.hostMaxFullFrame));
+    lines.push('hdr-display-now: sdr=' + formatBrightnessNits(stats.phoneSdrNits) +
+      ', peak=' + formatBrightnessNits(stats.phonePeakNits));
   }
   lines.push('');
   lines.push('fps-avg: rx=' + formatDiagnosticFps(receivedAvgFps) +
@@ -620,6 +627,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
     phonePeakNits: safeNumber(stats.phonePeakNits, 0),
     hostMaxLuminance: safeNumber(stats.hostMaxLuminance, 0),
     hostMaxFullFrame: safeNumber(stats.hostMaxFullFrame, 0),
+    hdr: config?.hdr ?? (stats.hdrMode > 0),
     hdrMode: stats.hdrMode,
     hdrBrightnessSource: stats.hdrBrightnessSource,
     hdrBrightnessOverride: stats.hdrBrightnessOverride,
@@ -1030,8 +1038,7 @@ export struct StreamSessionReport {
         .backgroundColor('#18FFFFFF')
         .border({ width: 1, color: '#12FFFFFF' })
 
-        if (this.data.phoneSdrNits > 0 || this.data.phonePeakNits > 0 || this.data.hostMaxLuminance > 0 ||
-          this.data.sentPeakNits > 0 || this.data.sentFullFrameNits > 0) {
+        if (this.data.hdr) {
           Column({ space: 5 }) {
             Text('HDR 亮度诊断')
               .fontSize(13)
