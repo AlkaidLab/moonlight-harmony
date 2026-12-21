@@ -65,7 +65,7 @@ import { StreamLifecycleManager } from '../service/streaming/StreamLifecycleMana
 import { StreamIMEManager } from '../service/streaming/StreamIMEManager';
 import { VirtualKeyboard } from '../components/virtual/VirtualKeyboard';
 import { CustomKeyOverlay } from '../components/CustomKeyOverlay';
-import { StreamSessionReport, StreamReportData, StreamReportStats, StreamReportConfigSnapshot, createEmptyStreamReport, createStreamReportConfigSnapshot, buildStreamReportDataFromSnapshot, buildStreamDiagnosticsText, markStreamReportAiLoading } from '../components/StreamSessionReport';
+import { StreamSessionReport, StreamReportData, StreamReportStats, StreamReportConfigSnapshot, createEmptyStreamReport, createStreamReportConfigSnapshot, hasStreamReportHdr, buildStreamReportDataFromSnapshot, buildStreamDiagnosticsText, markStreamReportAiLoading } from '../components/StreamSessionReport';
 import { CustomKeyManager, CustomKeyManagerHost, SessionLike } from '../service/customkey/CustomKeyManager';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { PanZoomHandler, PanZoomState, PointXY } from '../service/input/PanZoomHandler';
@@ -2015,9 +2015,11 @@ struct StreamPage {
       snapshot.sentPeakNits = sessionStats.sentPeakNits;
       snapshot.sentFullFrameNits = sessionStats.sentFullFrameNits;
     }
-    if (this.viewModel.streamConfig?.hdr) {
+    const config = createStreamReportConfigSnapshot(this.viewModel.streamConfig);
+    if (hasStreamReportHdr(snapshot, config)) {
       try {
-        const brightnessInfo = display.getBrightnessInfo(0);
+        const displayId = this.windowManager?.displayId ?? display.getDefaultDisplaySync().id;
+        const brightnessInfo = display.getBrightnessInfo(displayId);
         snapshot.phoneSdrNits = Math.round(brightnessInfo.sdrNits);
         snapshot.phonePeakNits = Math.round(brightnessInfo.sdrNits * brightnessInfo.maxHeadroom);
       } catch (_) {
@@ -2051,7 +2053,7 @@ struct StreamPage {
     }
     const result = new BuiltStreamReport();
     result.stats = snapshot;
-    result.config = createStreamReportConfigSnapshot(this.viewModel.streamConfig);
+    result.config = config;
     result.durationMs = durationMs;
     result.data = buildStreamReportDataFromSnapshot(snapshot, result.config, this.appName || '远程游戏', durationMs);
     result.diagnosticsText = buildStreamDiagnosticsText(

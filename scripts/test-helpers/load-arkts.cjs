@@ -60,6 +60,8 @@ function stripTypes(source) {
 function loadArkTsModule(relativePath, bindings, exportNames) {
   const filename = path.resolve(__dirname, '../..', relativePath);
   const source = enumsToObjects(fs.readFileSync(filename, 'utf8')
+    // Load plain data builders before the ArkUI component DSL.
+    .split(/^@Component(?:V2)?\s*$/m)[0]
     .replace(/^import\s[\s\S]*?;\s*$/gm, '')
     // OHOS 编译期注解无运行时语义，装饰器也无法被类型擦除
     .replace(/^\s*@SuppressWarnings\(.*\)\s*$/gm, '')

@@ -357,6 +357,12 @@ function getDiagnosticBuildText(): string {
   }
 }
 
+// hdrMode 记录启动时协商的模式，config.hdr 会随主机切换。退出前切回 SDR 仍保留 HDR 诊断。
+export function hasStreamReportHdr(stats: StreamReportStats,
+  config: StreamReportConfigSnapshot | null | undefined): boolean {
+  return stats.hdrMode > 0 || config?.hdr === true;
+}
+
 export function buildStreamDiagnosticsText(stats: StreamReportStats,
   config: StreamReportConfigSnapshot | null | undefined, appName: string, durationMs: number): string {
   const durationSeconds = Math.max(0, durationMs) / 1000;
@@ -390,7 +396,7 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
   lines.push('mode: decode=' + decodeMode + ', pts=' + ptsMode + ', vsync=' + vsyncMode +
     ', vrr=' + vrrMode + ', buffers=' + bufferText);
   lines.push('duration: ' + formatDuration(durationMs));
-  if (config?.hdr) {
+  if (hasStreamReportHdr(stats, config)) {
     const hdrModeText = stats.hdrMode === 2 ? 'HLG' : (stats.hdrMode === 1 ? 'HDR10/PQ' : 'unknown');
     lines.push('hdr-mode: ' + hdrModeText + ', brightness-source=' + stats.hdrBrightnessSource +
       ', manual-override=' + stats.hdrBrightnessOverride.toString());
@@ -603,7 +609,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
 
   const resolution = config ? `${config.width}×${config.height}@${config.fps}` : APP_NAME;
   const codec = config?.codec ?? 'Auto';
-  const hdr = config?.hdr ? 'HDR' : 'SDR';
+  const hdr = hasStreamReportHdr(stats, config);
   const durationText = formatDuration(durationMs);
 
   return {
@@ -619,7 +625,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
     durationTease: buildDurationTease(durationMs, durationText),
     metrics,
     suggestions: buildSuggestions(score, networkLatency, decodeLatency, hostLatency, packetLoss, fpsRatio, droppedFrames),
-    configLine: `${resolution} · ${codec} · ${hdr}`,
+    configLine: `${resolution} · ${codec} · ${hdr ? 'HDR' : 'SDR'}`,
     generatedAt: getNowText(),
     aiStatus: StreamReportAiStatus.NONE,
     aiBadgeText: '',
@@ -627,7 +633,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
     phonePeakNits: safeNumber(stats.phonePeakNits, 0),
     hostMaxLuminance: safeNumber(stats.hostMaxLuminance, 0),
     hostMaxFullFrame: safeNumber(stats.hostMaxFullFrame, 0),
-    hdr: config?.hdr ?? (stats.hdrMode > 0),
+    hdr: hdr,
     hdrMode: stats.hdrMode,
     hdrBrightnessSource: stats.hdrBrightnessSource,
     hdrBrightnessOverride: stats.hdrBrightnessOverride,
