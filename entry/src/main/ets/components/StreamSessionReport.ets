@@ -357,7 +357,7 @@ function getDiagnosticBuildText(): string {
   }
 }
 
-// hdrMode 记录启动时协商的模式，config.hdr 会随主机切换。退出前切回 SDR 仍保留 HDR 诊断。
+// hdrMode 记录实际进入过的 HDR 模式，config.hdr 会随主机切换。退出前切回 SDR 仍保留 HDR 诊断。
 export function hasStreamReportHdr(stats: StreamReportStats,
   config: StreamReportConfigSnapshot | null | undefined): boolean {
   return stats.hdrMode > 0 || config?.hdr === true;

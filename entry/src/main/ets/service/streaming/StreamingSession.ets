@@ -729,6 +729,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.computerId = computerId;
     this.appId = appId;
     this.config = config;
+    this.stats.hdrMode = 0;
     this.connectionPathInfo = null;
     this.surfaceId = surfaceId;
     this.displayGuid = displayGuid || '';
@@ -1599,6 +1600,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.info('StreamingSession', `视频设置: format=0x${videoFormat.toString(16)}, ${width}x${height}@${redrawRate}, ` +
           `codec=${actualCodec}, HDR=${actualHdr}`);
 
+        // 战报只记录实际进入过的 HDR 模式，降回 SDR 时保留。
+        if (actualHdr && this.config) this.stats.hdrMode = this.config.hdrMode;
         if (this.config && this.config.hdr !== actualHdr) {
           Logger.info('StreamingSession', `HDR 状态更新: ${this.config.hdr} -> ${actualHdr}`);
           this.config.hdr = actualHdr;
@@ -1709,6 +1712,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.info('StreamingSession', `HDR 模式变化通知: ${enabled}` +
           (metadata ? `, hostMaxLum=${metadata.maxDisplayLuminance}, hostFullFrame=${metadata.maxFullFrameLuminance}` : ''));
         this.lastHostHdrMetadata = metadata;
+        if (enabled && this.config) this.stats.hdrMode = this.config.hdrMode;
         if (this.config && this.config.hdr !== enabled) {
           this.config.hdr = enabled;
         }
@@ -1828,7 +1832,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const brightnessRange = await this.resolveBrightnessRange(effectiveHdr);
     if (this.userInitiatedStop) return;
 
-    this.stats.hdrMode = effectiveHdr ? this.config.hdrMode : 0;
     this.stats.hdrBrightnessSource = this.brightnessSource;
     this.stats.hdrBrightnessOverride = effectiveHdr && this.config.hdrBrightnessOverride;
     this.stats.measuredSdrNits = this.lastMeasuredSdrNits;
