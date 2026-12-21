@@ -88,10 +88,19 @@ export class DualSenseGckQuirk {
   private readonly rightStick = new Map<string, number[]>();
   private readonly sources = new Map<number, string>();
 
+  // 已发送过输入的设备在本次连接期间保持原映射，避免热插拔改变松键的含义。
+  retainConnected(connected: Set<string>): void {
+    for (const entry of this.sources.entries()) {
+      if (!connected.has(entry[1])) this.sources.delete(entry[0]);
+    }
+    for (const id of this.rightStick.keys()) {
+      if (!connected.has(id)) this.rightStick.delete(id);
+    }
+  }
+
   // GCK 使用字符串 ID，InputKit 使用数字 ID。只关联已验证的蓝牙标准版；
   // 同型号并存时必须有唯一的物理地址，不猜测玩家顺序。
-  configure(devices: QuirkDeviceInfo[], inputs: inputDevice.InputDeviceData[]): void {
-    this.sources.clear();
+  configure(devices: QuirkDeviceInfo[], inputs: inputDevice.InputDeviceData[], pending: Set<string>): void {
     const candidates = devices.filter((device: QuirkDeviceInfo) => device.product === 0x0CE6);
     const peers = inputs.filter((input: inputDevice.InputDeviceData) => input.product === 0x0CE6);
     for (const input of peers) {
@@ -102,10 +111,9 @@ export class DualSenseGckQuirk {
         if (address && other) return address === other;
         return candidates.length === 1 && peers.length === 1;
       });
-      if (matches.length === 1) this.sources.set(input.id, matches[0].deviceId);
-    }
-    for (const id of this.rightStick.keys()) {
-      if (!this.enabled(id)) this.rightStick.delete(id);
+      if (matches.length === 1 && pending.has(matches[0].deviceId) && !this.sources.has(input.id)) {
+        this.sources.set(input.id, matches[0].deviceId);
+      }
     }
   }
 

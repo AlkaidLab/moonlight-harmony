@@ -2112,10 +2112,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
     // A virtual controller may have claimed slot 0 before the physical device
     // produced its first input. Treat the first physical state as the same
-    // logical controller and keep the already-advertised capability profile.
+    // logical controller unless the original profile lacks the click button.
     if (this.virtualControllerArrived && controllerIndex === 0) {
       this.physicalControllerArrived.add(controllerIndex);
       this.physicalControllerTypes.set(controllerIndex, controllerType);
+      if (!this.ds5TouchpadEnabled && GamepadManager.getInstance().hasDualSenseClick(0)) {
+        this.reannouncePrimaryController(controllerType);
+        return;
+      }
       Logger.info('StreamingSession', `[Gamepad] reusing virtual arrival for physical slot ${controllerIndex}`);
       return;
     }
