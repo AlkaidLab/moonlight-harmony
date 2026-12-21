@@ -62,7 +62,7 @@ const native = {
 };
 const { gameControllerService: service } = loadArkTsModule(root + 'GameControllerService.ets', {
   ...quirk, nativeLib: { GameController: native }, SettingsKeys: {}, Logger: console,
-  PreferencesUtil: { get: async () => enabled },
+  PreferencesUtil: { get: async () => { if (enabled === null) throw Error('preferences'); return enabled; } },
   setTimeout: wait, inputDevice: { getDeviceList: () => enumerate(), getDeviceInfoSync: id => inputs.find(i => i.id === id) }
 }, ['gameControllerService']);
 // Exercise the two KeyEvent handlers without loading ArkUI decorators or native USB drivers.
@@ -76,7 +76,7 @@ function testKeyEvents() {
   const ids = [];
   const route = keyHandler('GamepadManager.ets', {
     ...quirk, GamepadManager: { DEBUG: false }, buttonMap: new Map(),
-    gameControllerService: { dualSenseKeySource: id => { ids.push(id); } }
+    gameControllerService: { handleDualSenseKey: id => { ids.push(id); } }
   });
   const manager = {
     modeInitialized: true, useGameControllerKit: false, deviceStates: new Map([[0, {}], [7, {}]]),
@@ -90,7 +90,7 @@ function testKeyEvents() {
 
   const testPage = keyHandler('../../components/test/GameControllerTestView.ets', {
     ...quirk, ButtonEventLog: { getButtonName: () => 'Z' },
-    gameControllerService: { dualSenseKeySource: () => 'one' }
+    gameControllerService: { handleDualSenseKey: (id, code, pressed) => events.push([id, code, pressed]) }
   });
   const events = [];
   const view = { internalKeyEventLogs: [], addLog() {}, onButtonEvent: (...args) => events.push(args) };
@@ -98,7 +98,18 @@ function testKeyEvents() {
     view.isMonitoring = isMonitoring;
     testPage.call(view, { keyCode: 2306, deviceId: 9, type: 0 });
   }
-  assert.deepEqual(events, [['one', 2308, true]]);
+  assert.deepEqual(events, [[9, 2306, true]]);
+  const page = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', root,
+    '../../components/test/GameControllerTestView.ets'), 'utf8');
+  const stop = page.match(/^  private stopMonitoring\([\s\S]*?^  }/m)[0];
+  const js = require('node:module').stripTypeScriptTypes('class Page {\n' + stop + '\n}');
+  const stopListening = require('node:vm').runInNewContext(js + '\nPage.prototype.stopMonitoring', {
+    ControllerInputState: class { buttons = 0; }
+  });
+  Object.assign(view, { isMonitoring: true, internalState: { buttons: 32 }, restoreGamepadManagerCallbacks() {} });
+  stopListening.call(view);
+  assert.equal(view.internalState.buttons, 0);
+  assert.equal(view.stateDirty, true);
 }
 function testArrival() {
   const calls = [];
@@ -174,6 +185,20 @@ async function run() {
   await tick();
   assert.deepEqual(events.pop(), ['one', 2301, true]);
   assert.equal(timers.length, 0);
+  service.setDeviceCallback(null);
+  enabled = null;
+  devices.push(pad('two', 'bb'));
+  enumerate = async () => [8, 9];
+  events.length = 0;
+  service.setDeviceCallback(() => {});
+  service.handleDualSenseKey(-1, 2306, true);
+  service.handleDualSenseKey(8, 2306, true);
+  native.button('one', 2302, true);
+  for (let i = 0; i < 400; i++) native.axis('one', 0, i, 0);
+  service.handleDualSenseKey(8, 2306, false);
+  await tick();
+  assert.deepEqual(events, [['one', 2301, true], ['one', 0, 399, 0],
+    ['two', 2308, true], ['two', 2308, false]]);
   service.setDeviceCallback(null);
   enabled = false;
   service.setDeviceCallback(() => {});

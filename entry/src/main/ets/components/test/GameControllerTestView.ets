@@ -13,7 +13,6 @@
  * 用于测试蓝牙/系统手柄的输入（非 USB 直连模式）
  */
 
-import { DualSenseGckQuirk } from '../../service/input/DualSenseGckQuirk';
 import { gameControllerService, GameControllerService, ButtonCode } from '../../service/input/GameControllerService';
 import { GamepadManager } from '../../service/input/GamepadManager';
 import { UsbDriverService } from '../../service/usbdriver';
@@ -203,10 +202,8 @@ export struct GameControllerTestView {
       this.keyEventsDirty = true;
       this.addLog(`KeyEvent: ${keyCode} (${buttonName}) ${isPressed ? '按下' : '释放'}`);
       
-      const mapped = DualSenseGckQuirk.mapKeyEvent(keyCode);
-      const source = gameControllerService.dualSenseKeySource(event.deviceId ?? -1);
-      if (this.isMonitoring && mapped !== undefined && source !== undefined) {
-        this.onButtonEvent(source, mapped, isPressed);
+      if (this.isMonitoring) {
+        gameControllerService.handleDualSenseKey(event.deviceId ?? -1, keyCode, isPressed);
       }
       // 特别标记 2313
       if (keyCode === 2313) {
@@ -335,6 +332,8 @@ export struct GameControllerTestView {
     this.restoreGamepadManagerCallbacks();
     
     this.isMonitoring = false;
+    this.internalState = new ControllerInputState();
+    this.stateDirty = true;
     this.addLog('停止监听（已恢复 GamepadManager 回调）');
   }
   
