@@ -826,7 +826,8 @@ int VideoDecoder::Init(const VideoDecoderConfig& config, OHNativeWindow* window)
                 OH_LOG_WARN(LOG_APP, "{Init} Failed to set colorspace: %{public}d", csRet);
             }
             
-            ApplyHdrStaticMetadata(true);
+            staticMetadataWrite_ = {};
+            ApplyHdrStaticMetadata();
 #else
             OH_LOG_WARN(LOG_APP, "{Init} OH_NativeWindow HDR APIs not available on this platform");
 #endif
@@ -1116,7 +1117,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     // 首次调用时设置线程优先级 + 绑定大核
     SetupDecodeThreadPriority();
     if (config_.enableHdr) {
-        ApplyHdrStaticMetadata(false);
+        ApplyHdrStaticMetadata();
     }
 
     if (hdrVividProbeActive_.load(std::memory_order_relaxed)) {
@@ -1540,16 +1541,17 @@ void VideoDecoder::RecordDroppedFrames(DropReason reason, uint64_t count) {
 // =============================================================================
 
 // 控制流可能晚于解码器初始化，窗口写入留在解码路径。
-void VideoDecoder::ApplyHdrStaticMetadata(bool force) {
+void VideoDecoder::ApplyHdrStaticMetadata() {
 #ifdef __OHOS__
-    if (!force && appliedStaticRevision_ == g_staticRevision.load()) {
+    if (!staticMetadataWrite_.ShouldWrite(g_staticRevision.load())) {
         return;
     }
+    uint64_t revision;
     Smpte2086Metadata host{};
     bool available;
     {
         std::lock_guard<std::mutex> lock(g_hdrStaticMetadataMutex);
-        appliedStaticRevision_ = g_staticRevision.load();
+        revision = g_staticRevision.load();
         host = g_hdrStaticMetadata;
         available = g_hasHdrStaticMetadata;
     }
@@ -1564,6 +1566,11 @@ void VideoDecoder::ApplyHdrStaticMetadata(bool force) {
     }
     int32_t ret = OH_NativeWindow_SetMetadataValue(window_, OH_HDR_STATIC_METADATA,
         sizeof(metadata), reinterpret_cast<uint8_t*>(&metadata));
+    // A control update during the window call belongs to the next frame.
+    staticMetadataWrite_.RecordResult(revision, ret == 0);
+    if (ret != 0 && !staticMetadataWrite_.ShouldWrite(revision)) {
+        OH_LOG_WARN(LOG_APP, "HDR static metadata: retry limit reached, ret=%{public}d", ret);
+    }
     OH_LOG_INFO(LOG_APP, "HDR static metadata: host=%{public}.1f selected=%{public}.1f ret=%{public}d",
                 host.maxLuminance, metadata.smpte2086.maxLuminance, ret);
 #endif
