@@ -131,11 +131,28 @@ export class ButtonCode {
 // 按键码到 Moonlight 按钮标志的映射已统一在 GamepadManager.ets 的 gcButtonMap 中
 // 此处仅保留 ButtonCode 常量类供引用
 
-/**
- * Game Controller Kit 服务类
- * 
- * 提供统一的 USB 和蓝牙手柄输入
- */
+/** 识别期间保留按键顺序和每个轴的最新值。 */
+class PendingControllerInput {
+  private buttons: Array<() => void> = [];
+  private axes = new Map<number, () => void>();
+
+  button(emit: () => void): void {
+    // 仅在异常的按键洪泛下淘汰最旧一条，轴采样不占用按键队列。
+    if (this.buttons.length >= 128) this.buttons.shift();
+    this.buttons.push(emit);
+  }
+
+  axis(type: number, emit: () => void): void {
+    this.axes.set(type, emit);
+  }
+
+  flush(): void {
+    for (const emit of this.buttons) emit();
+    for (const emit of this.axes.values()) emit();
+  }
+}
+
+/** Game Controller Kit 服务，统一处理 USB 和蓝牙手柄输入。 */
 export class GameControllerService {
   private static instance: GameControllerService;
   private initialized: boolean = false;
@@ -146,7 +163,7 @@ export class GameControllerService {
 
   private mappingGeneration = 0;
   private knownDevices = new Set<string>();
-  private pendingInputs = new Map<string, Array<() => void>>();
+  private pendingInputs = new Map<string, PendingControllerInput>();
 
   isDualSense(deviceId: string): boolean {
     return this.dualSenseQuirk.enabled(deviceId);
@@ -156,16 +173,34 @@ export class GameControllerService {
     return this.dualSenseQuirk.source(inputId);
   }
 
+  // R1 仅来自 InputKit。识别完成后按数字 ID 校验归属，再交付给原监听者。
+  handleDualSenseKey(inputId: number, code: number, pressed: boolean): void {
+    const mapped = DualSenseGckQuirk.mapKeyEvent(code);
+    const callback = this.buttonCallback;
+    if (inputId < 0 || mapped === undefined || !callback) return;
+    const source = this.dualSenseKeySource(inputId);
+    if (source !== undefined) {
+      callback(source, mapped, pressed);
+      return;
+    }
+    this.pendingInputs.forEach((events: PendingControllerInput, id: string) => {
+      events.button(() => {
+        if (callback === this.buttonCallback && this.dualSenseKeySource(inputId) === id) {
+          callback(id, mapped, pressed);
+        }
+      });
+    });
+  }
+
   // 只在枚举和热插拔时查询 InputKit，轴事件不做设备查询。
   private async refreshMapping(devices: GameControllerDeviceInfo[]): Promise<void> {
     const generation = ++this.mappingGeneration;
     // 首次查询期间暂存事件，避免按下和释放分别使用两套映射。
-    // 队列满时丢弃整批尚未发送的旧事件，避免只丢掉松开事件。
     const connected = new Set<string>();
     for (const device of devices) {
       connected.add(device.deviceId);
       if (device.product === 0x0CE6 && !this.knownDevices.has(device.deviceId)) {
-        this.pendingInputs.set(device.deviceId, []);
+        this.pendingInputs.set(device.deviceId, new PendingControllerInput());
       }
     }
     this.knownDevices = connected;
@@ -174,7 +209,7 @@ export class GameControllerService {
       if (!connected.has(id)) this.pendingInputs.delete(id);
     }
     if (this.pendingInputs.size === 0) return;
-    let enabled = false;
+    let enabled = true;
     try {
       enabled = await PreferencesUtil.get<boolean>(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
     } catch (err) {
@@ -215,18 +250,14 @@ export class GameControllerService {
           if (!usb && !this.isDualSense(id)) continue;
           const events = this.pendingInputs.get(id);
           this.pendingInputs.delete(id);
-          if (events) {
-            for (const emit of events) emit();
-          }
+          events?.flush();
         }
         if (this.pendingInputs.size === 0) return;
       }
     }
     const pending = this.pendingInputs;
-    this.pendingInputs = new Map<string, Array<() => void>>();
-    pending.forEach((events: Array<() => void>) => {
-      for (const emit of events) emit();
-    });
+    this.pendingInputs = new Map<string, PendingControllerInput>();
+    pending.forEach((events: PendingControllerInput) => events.flush());
   }
 
   private deviceCallback: DeviceCallback | null = null;
@@ -315,8 +346,7 @@ export class GameControllerService {
       native.setButtonCallback(callback === null ? null : (id: string, code: number, pressed: boolean) => {
         const pending = this.pendingInputs.get(id);
         if (pending) {
-          if (pending.length >= 128) pending.length = 0;
-          pending.push(() => this.emitButton(id, code, pressed));
+          pending.button(() => this.emitButton(id, code, pressed));
           return;
         }
         this.emitButton(id, code, pressed);
@@ -333,8 +363,7 @@ export class GameControllerService {
       native.setAxisCallback(callback === null ? null : (id: string, type: number, x: number, y: number) => {
         const pending = this.pendingInputs.get(id);
         if (pending) {
-          if (pending.length >= 128) pending.length = 0;
-          pending.push(() => this.emitAxis(id, type, x, y));
+          pending.axis(type, () => this.emitAxis(id, type, x, y));
           return;
         }
         this.emitAxis(id, type, x, y);

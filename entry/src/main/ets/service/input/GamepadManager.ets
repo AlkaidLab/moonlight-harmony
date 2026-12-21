@@ -38,7 +38,6 @@ import {
   hasStrongNonGamepadKeyword
 } from './GamepadTypes';
 import { Logger } from '../../common/Logger';
-import { DualSenseGckQuirk } from './DualSenseGckQuirk';
 
 // 重新导出公共类型，保持向后兼容
 export {
@@ -1702,24 +1701,12 @@ export class GamepadManager implements UsbDriverListener {
       return;
     }
     
-    // DualSense 的 R1 只从 KeyEvent 来,交给 GCK 按键处理(DualSenseGckQuirk)
+    // 其余按键由 GCK 上报，避免双发。R1 由服务按实际来源匹配。
     if (this.useGameControllerKit) {
-      const quirkCode = DualSenseGckQuirk.mapKeyEvent(keyCode);
-      const ds5Id = quirkCode === undefined ? undefined :
-        gameControllerService.dualSenseKeySource(deviceId);
-      if (quirkCode !== undefined && ds5Id !== undefined) {
-        this.handleGCButtonEvent(ds5Id, quirkCode, isPressed);
-        return;
-      }
-    }
-
-    // GCK 模式：KeyEvent 通道完全冗余
-    // GCK 原生回调（Axis + Button）已覆盖大部分手柄按键；2313 兼容键已在上方处理。
-    // 所有 KeyEvent 在此静默丢弃，避免与 GCK 回调双通道竞争导致双按。
-    if (this.useGameControllerKit) {
+      gameControllerService.handleDualSenseKey(deviceId, keyCode, isPressed);
       return;
     }
-    
+
     // 仅传统路径使用默认设备 0。GCK 不能把未知来源的 R1 分配给玩家 0。
     const legacyId = deviceId < 0 ? 0 : deviceId;
     const isSpecialKey = this.isSpecialKeyCode(keyCode);
