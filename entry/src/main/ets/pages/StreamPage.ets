@@ -580,11 +580,13 @@ struct StreamPage {
     this.gamepadManager.setListener({
       onGamepadConnected: (deviceId: number, name: string, controllerType: number) => {
         Logger.info('StreamPage', `手柄已连接: ${name} (ID: ${deviceId}, Type: ${controllerType})`);
+        this.viewModel.getSession()?.onPhysicalSlotChanged(deviceId, true);
         this.controllerTypes.set(deviceId, controllerType);
         ToastQueue.show({ message: `手柄已连接: ${name}` });
       },
       onGamepadDisconnected: (deviceId: number) => {
         Logger.info('StreamPage', `手柄已断开: ID ${deviceId}`);
+        this.viewModel.getSession()?.onPhysicalSlotChanged(deviceId, false);
         this.controllerTypes.delete(deviceId);
         ToastQueue.show({ message: '手柄已断开' });
       },
