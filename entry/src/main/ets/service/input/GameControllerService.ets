@@ -169,26 +169,59 @@ export class GameControllerService {
       }
     }
     this.knownDevices = connected;
+    this.dualSenseQuirk.retainConnected(connected);
     for (const id of this.pendingInputs.keys()) {
       if (!connected.has(id)) this.pendingInputs.delete(id);
     }
-    const inputs: inputDevice.InputDeviceData[] = [];
+    if (this.pendingInputs.size === 0) return;
+    let enabled = false;
     try {
-      if (devices.some((d: GameControllerDeviceInfo) => d.product === 0x0CE6) &&
-        await PreferencesUtil.get<boolean>(SettingsKeys.DUALSENSE_GCK_MAPPING, true)) {
-        for (const id of await inputDevice.getDeviceList()) {
-          try {
-            inputs.push(inputDevice.getDeviceInfoSync(id));
-          } catch {
-            // 枚举期间设备可能已断开。
-          }
-        }
-      }
+      enabled = await PreferencesUtil.get<boolean>(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
     } catch (err) {
-      Logger.warn('GameControllerService', 'DualSense 设备查询失败: ' + String(err));
+      Logger.warn('GameControllerService', 'DualSense 设置读取失败: ' + String(err));
     }
     if (generation !== this.mappingGeneration) return;
-    this.dualSenseQuirk.configure(devices, inputs);
+
+    // GCK ONLINE 可能早于 InputKit。只重试还没有交付首个事件的新设备。
+    if (enabled) {
+      for (const delay of [0, 80, 200, 400]) {
+        if (delay > 0) {
+          await new Promise<void>((resolve) => { setTimeout(resolve, delay); });
+          if (generation !== this.mappingGeneration) return;
+        }
+        const inputs: inputDevice.InputDeviceData[] = [];
+        try {
+          const ids = await inputDevice.getDeviceList();
+          if (generation !== this.mappingGeneration) return;
+          for (const id of ids) {
+            try {
+              inputs.push(inputDevice.getDeviceInfoSync(id));
+            } catch {
+              // 枚举期间设备可能已断开。
+            }
+          }
+        } catch (err) {
+          Logger.warn('GameControllerService', 'DualSense 设备查询失败: ' + String(err));
+        }
+        if (generation !== this.mappingGeneration) return;
+        const waiting = new Set<string>(Array.from(this.pendingInputs.keys()));
+        this.dualSenseQuirk.configure(devices, inputs, waiting);
+        for (const id of waiting) {
+          // 已确认是 USB 的设备无需等待蓝牙重试。
+          const device = devices.find((d: GameControllerDeviceInfo) => d.deviceId === id);
+          const phys = (device?.physicalAddress || '').trim().toLowerCase();
+          const usb = phys.length > 0 && inputs.some((d: inputDevice.InputDeviceData) =>
+            d.product === 0x0CE6 && d.bus === 0x03 && (d.phys || '').trim().toLowerCase() === phys);
+          if (!usb && !this.isDualSense(id)) continue;
+          const events = this.pendingInputs.get(id);
+          this.pendingInputs.delete(id);
+          if (events) {
+            for (const emit of events) emit();
+          }
+        }
+        if (this.pendingInputs.size === 0) return;
+      }
+    }
     const pending = this.pendingInputs;
     this.pendingInputs = new Map<string, Array<() => void>>();
     pending.forEach((events: Array<() => void>) => {

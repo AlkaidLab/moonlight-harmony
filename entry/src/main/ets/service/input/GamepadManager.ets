@@ -1720,9 +1720,10 @@ export class GamepadManager implements UsbDriverListener {
       return;
     }
     
-    // 传统 InputKit 路径
+    // 仅传统路径使用默认设备 0。GCK 不能把未知来源的 R1 分配给玩家 0。
+    const legacyId = deviceId < 0 ? 0 : deviceId;
     const isSpecialKey = this.isSpecialKeyCode(keyCode);
-    const resolvedDeviceId = this.resolveDeviceIdForKeyEvent(deviceId, keyCode, isSpecialKey);
+    const resolvedDeviceId = this.resolveDeviceIdForKeyEvent(legacyId, keyCode, isSpecialKey);
     if (resolvedDeviceId === -1) return;
     
     const state = this.deviceStates.get(resolvedDeviceId);

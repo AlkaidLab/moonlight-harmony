@@ -205,7 +205,7 @@ export struct GameControllerTestView {
       
       const mapped = DualSenseGckQuirk.mapKeyEvent(keyCode);
       const source = gameControllerService.dualSenseKeySource(event.deviceId ?? -1);
-      if (mapped !== undefined && source !== undefined) {
+      if (this.isMonitoring && mapped !== undefined && source !== undefined) {
         this.onButtonEvent(source, mapped, isPressed);
       }
       // 特别标记 2313
