@@ -729,7 +729,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.computerId = computerId;
     this.appId = appId;
     this.config = config;
-    this.stats.hdrMode = 0;
     this.connectionPathInfo = null;
     this.surfaceId = surfaceId;
     this.displayGuid = displayGuid || '';
@@ -1832,6 +1831,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const brightnessRange = await this.resolveBrightnessRange(effectiveHdr);
     if (this.userInitiatedStop) return;
 
+    this.stats.hdrMode = 0;
     this.stats.hdrBrightnessSource = this.brightnessSource;
     this.stats.hdrBrightnessOverride = effectiveHdr && this.config.hdrBrightnessOverride;
     this.stats.measuredSdrNits = this.lastMeasuredSdrNits;
