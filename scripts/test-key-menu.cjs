@@ -261,6 +261,7 @@ manager.handleAction(keyboardB, false);
 modules.ControllerInputMerge = load('service/input/ControllerInputMerge.ets');
 modules.GamepadTypes = load('service/input/GamepadTypes.ets');
 modules.InputEvent = load('model/InputEvent.ets');
+modules.GamepadManager = { GamepadManager: { getInstance: () => ({ hasDualSenseClick: () => false }) } };
 const { StreamingSession } = load('service/streaming/StreamingSession.ets');
 const emptyController = () => ({ buttonFlags: 0, leftTrigger: 0, rightTrigger: 0,
   leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0 });
@@ -268,6 +269,7 @@ const packets = [];
 // Keep media and network services out of this input-only session fixture.
 const stream = Object.assign(Object.create(StreamingSession.prototype), {
   isRunning: true, controllerState: emptyController(), customControllerState: emptyController(),
+  announcedGckClick: new Set(), replacingControllers: new Map(), replacementTimers: new Map(),
   controllerStates: new Map(), physicalControllerArrived: new Set(), physicalControllerTypes: new Map(),
   activeGamepadMask: 0, virtualControllerArrived: false, ds5TouchpadEnabled: false,
   ds5TouchpadButtonPressed: false,
