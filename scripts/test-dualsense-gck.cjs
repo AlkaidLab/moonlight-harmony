@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 const root = 'entry/src/main/ets/service/input/';
-const quirk = loadArkTsModule(root + 'DualSenseGckQuirk.ets', {}, ['DualSenseGckQuirk', 'DS5_TOUCHPAD_CODE']);
-const { DualSenseGckQuirk: Mapping, DS5_TOUCHPAD_CODE } = quirk;
+const types = loadArkTsModule(root + 'GamepadTypes.ets', {},
+  ['AxisType', 'ButtonCode', 'DeviceBusType', 'ProductId', 'VendorId']);
+const quirk = loadArkTsModule(root + 'DualSenseGckQuirk.ets', types, ['DualSenseGckQuirk']);
+const { DualSenseGckQuirk: Mapping } = quirk;
 const product = 0x0CE6;
 const pad = (deviceId, physicalAddress) => ({ deviceId, physicalAddress, product });
 const source = (id, phys) => ({ id, phys, product, vendor: 0x054C, bus: 5 });
@@ -22,7 +24,7 @@ assert.equal(Mapping.mapKeyEvent(2306), 2308);
 assert.equal(Mapping.mapKeyEvent(2313), undefined);
 for (const [raw, expected] of [[2301, 2304], [2302, 2301], [2303, 2302], [2304, 2307],
   [2305, 2305], [2307, 2309], [2308, 2310], [2309, 2303], [2310, 2312], [2311, 2314],
-  [2312, 2315], [2314, DS5_TOUCHPAD_CODE], [2313, 2313], [2012, 2012], [2320, 2320]]) {
+  [2312, 2315], [2314, types.ButtonCode.TOUCHPAD], [2313, 2313], [2012, 2012], [2320, 2320]]) {
   assert.equal(Mapping.mapButton(raw), expected);
 }
 const axes = [];
@@ -61,7 +63,7 @@ const native = {
   setAxisCallback(cb) { this.axis = cb; }
 };
 const { gameControllerService: service } = loadArkTsModule(root + 'GameControllerService.ets', {
-  ...quirk, nativeLib: { GameController: native }, SettingsKeys: {}, Logger: console,
+  ...types, ...quirk, nativeLib: { GameController: native }, SettingsKeys: {}, Logger: console,
   PreferencesUtil: { get: async () => { if (enabled === null) throw Error('preferences'); return enabled; } },
   setTimeout: wait, inputDevice: { getDeviceList: () => enumerate(), getDeviceInfoSync: id => inputs.find(i => i.id === id) }
 }, ['gameControllerService']);
@@ -170,6 +172,20 @@ function testArrival() {
   session.ensurePhysicalControllerArrival(0, 2);
   assert.equal(calls.at(-1)[4] & 0x100000, 0x100000);
 
+  // The same removal / arrival path handles USB refresh and screen touchpad changes.
+  calls.length = 0;
+  session.refreshPhysicalControllerCapabilities(0, 2);
+  assert.deepEqual(calls.map(c => c[0]), ['input', 'arrival']);
+  assert.equal(calls[1][4] & 0x100000, 0x100000);
+  session.resetControllerState();
+  calls.length = 0;
+  session.ensureVirtualControllerArrival(0);
+  session.setDs5TouchpadEnabled(true);
+  session.setDs5TouchpadEnabled(false);
+  assert.deepEqual(calls.map(c => c[0]), ['arrival', 'input', 'arrival', 'input', 'arrival']);
+  assert.equal(calls[2][5] & 8, 8);
+  assert.equal(calls[4][5] & 8, 0);
+
   // LBQ_BOUND_EXCEEDED is positive. Failed arrivals must not enable the slot or send input.
   const full = 2;
   const virtual = () => session.sendVirtualControllerInput(16, 0, 0, 0, 0, 0, 0);
@@ -184,6 +200,19 @@ function testArrival() {
     return arrivalError;
   };
   session.resetControllerState();
+  arrivalError = 0;
+  virtual();
+  arrivalError = full;
+  session.setDs5TouchpadEnabled(true);
+  assert.equal(retries.length, 1);
+  arrivalError = 0;
+  retries.shift()();
+  assert.equal(session.virtualControllerArrived, true);
+  assert.equal(calls.at(-2)[5] & 8, 8);
+  assert.equal(calls.at(-1)[3], 16);
+  session.setDs5TouchpadEnabled(false);
+  session.resetControllerState();
+  arrivalError = full;
   calls.length = 0;
   virtual();
   physical();
@@ -231,20 +260,43 @@ function testArrival() {
   arrivalError = 0;
   stale();
   assert.equal(calls.length, 0);
-  assert.equal(session.replacementTimers.size, 1);
+  assert.ok(session.replacingControllers.get(0).timer !== undefined);
   retries.shift()();
   assert.deepEqual(calls.map(c => c[0]), ['arrival', 'input']);
   assert.equal(calls.at(-1)[3], 8 | 16);
   session.onPhysicalSlotChanged(0, false);
   assert.equal(calls.at(-1)[3], 16, 'disconnect releases physical buttons only');
 }
+function listen(events) {
+  service.setCallbacks({ device() {}, button: (...args) => events.push(args), axis: (...args) => events.push(args) });
+}
+async function testListenerSwitch() {
+  const old = [], next = [];
+  listen(old);
+  const staleButton = native.button, staleAxis = native.axis;
+  native.button('one', 2302, true);
+  native.axis('one', 1, 1, -1);
+  service.handleDualSenseKey(8, 2306, true);
+  listen(next);
+  staleButton('one', 2303, true);
+  staleAxis('one', 0, 1, 1);
+  native.button('two', 2302, true);
+  service.handleDualSenseKey(9, 2306, true);
+  await tick();
+  assert.deepEqual(old, []);
+  assert.deepEqual(next, [['one', 2308, true], ['two', 2301, true]]);
+  native.axis('one', 3, 1, 0);
+  listen(old);
+  native.axis('one', 4, 0.5, 0);
+  assert.deepEqual(old, [['one', 1, 0, 0]]);
+  service.setCallbacks(null);
+}
 async function run() {
+  await testListenerSwitch();
   testKeyEvents();
   testArrival();
   const events = [];
-  service.setDeviceCallback(() => {});
-  service.setButtonCallback((...args) => events.push(args));
-  service.setAxisCallback((...args) => events.push(args));
+  listen(events);
   native.button('one', 2302, true);
   assert.equal(events.length, 0);
   await new Promise(setImmediate);
@@ -252,21 +304,21 @@ async function run() {
   native.button('usb', 2302, false);
   assert.deepEqual(events, [['one', 2301, true], ['two', 3, 0, 0], ['two', 4, 1, 0], ['usb', 2302, false]]);
   // A second anonymous pad must not change the release code of a held button.
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   devices.splice(0, 2, pad('one'));
   enumerate = async () => [9];
-  service.setDeviceCallback(() => {});
+  listen(events);
   native.button('one', 2302, true);
   await tick();
   assert.deepEqual(events.pop(), ['one', 2301, true]);
-  assert.equal(service.dualSenseKeySource(8), undefined);
+  assert.equal(service.dualSenseQuirk.source(8), undefined);
   devices.push(pad('two'));
   enumerate = async () => [];
   native.device('two', true, devices[1]);
   await tick();
   native.button('one', 2302, false);
   assert.deepEqual(events.pop(), ['one', 2301, false]);
-  assert.equal(service.dualSenseKeySource(9), 'one');
+  assert.equal(service.dualSenseQuirk.source(9), 'one');
   for (const delay of [80, 200, 400]) {
     const timer = timers.shift();
     assert.equal(timer.delay, delay);
@@ -276,9 +328,9 @@ async function run() {
   assert.equal(timers.length, 0);
   native.button('two', 2302, true);
   assert.deepEqual(events.pop(), ['two', 2302, true]);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   devices.splice(0, 2, pad('one', 'aa'));
-  service.setDeviceCallback(() => {});
+  listen(events);
   native.button('one', 2302, true);
   await tick();
   assert.equal(service.isDualSense('one'), false);
@@ -287,12 +339,12 @@ async function run() {
   await tick();
   assert.deepEqual(events.pop(), ['one', 2301, true]);
   assert.equal(timers.length, 0);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   enabled = null;
   devices.push(pad('two', 'bb'));
   enumerate = async () => [8, 9];
   events.length = 0;
-  service.setDeviceCallback(() => {});
+  listen(events);
   service.handleDualSenseKey(-1, 2306, true);
   service.handleDualSenseKey(8, 2306, true);
   native.button('one', 2302, true);
@@ -301,11 +353,11 @@ async function run() {
   await tick();
   assert.deepEqual(events, [['one', 2301, true], ['one', 0, 399, 0],
     ['two', 2308, true], ['two', 2308, false]]);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   // Evict a held button, a released button and R1 into the compacted prefix.
   enabled = true;
   events.length = 0;
-  service.setDeviceCallback(() => {});
+  listen(events);
   native.button('one', 2302, true);
   native.button('one', 2303, true);
   native.button('one', 2303, false);
@@ -320,20 +372,20 @@ async function run() {
   assert.equal(states.get('one/2308'), false);
   assert.equal(states.get('two/2308'), true);
   assert.ok(events.length <= 128 + states.size);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   enabled = false;
-  service.setDeviceCallback(() => {});
+  listen(events);
   native.device('one', true, devices[0]);
   await new Promise(setImmediate);
   native.axis('one', 1, -1, 1);
   assert.deepEqual(events.pop(), ['one', 1, -1, 1]);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   enabled = true;
-  service.setDeviceCallback(() => {});
+  listen(events);
   native.device('one', true, devices[0]);
-  service.setDeviceCallback(null);
+  service.setCallbacks(null);
   await new Promise(setImmediate);
-  assert.equal(service.dualSenseKeySource(8), undefined);
+  assert.equal(service.dualSenseQuirk.source(8), undefined);
   console.log('DualSense GCK mapping tests passed');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

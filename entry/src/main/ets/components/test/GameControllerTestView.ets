@@ -13,10 +13,10 @@
  * 用于测试蓝牙/系统手柄的输入（非 USB 直连模式）
  */
 
-import { gameControllerService, GameControllerService, ButtonCode } from '../../service/input/GameControllerService';
+import { gameControllerService } from '../../service/input/GameControllerService';
 import { GamepadManager } from '../../service/input/GamepadManager';
 import { UsbDriverService } from '../../service/usbdriver';
-import { gcButtonMap, AXIS_MAX, TRIGGER_MAX, MoonlightButton } from '../../service/input/GamepadTypes';
+import { ButtonCode, gcButtonMap, AXIS_MAX, TRIGGER_MAX, MoonlightButton } from '../../service/input/GamepadTypes';
 import { AppColors } from '../../common/Theme';
 import { Logger } from '../../common/Logger';
 
@@ -268,16 +268,10 @@ export struct GameControllerTestView {
     }
     
     // 临时接管回调（覆盖 GamepadManager 的回调用于测试）
-    gameControllerService.setDeviceCallback((deviceId, isConnected, info) => {
-      this.onDeviceChanged(deviceId, isConnected, info);
-    });
-    
-    gameControllerService.setButtonCallback((deviceId, buttonCode, isPressed) => {
-      this.onButtonEvent(deviceId, buttonCode, isPressed);
-    });
-    
-    gameControllerService.setAxisCallback((deviceId, axisType, x, y) => {
-      this.handleAxisEvent(deviceId, axisType, x, y);
+    gameControllerService.setCallbacks({
+      device: (id, connected, info) => this.onDeviceChanged(id, connected, info),
+      button: (id, code, pressed) => this.onButtonEvent(id, code, pressed),
+      axis: (id, type, x, y) => this.handleAxisEvent(id, type, x, y)
     });
     
     // 开始监听（如果已在监听中会直接返回 true）

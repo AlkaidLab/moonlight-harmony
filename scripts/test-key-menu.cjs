@@ -269,7 +269,7 @@ const packets = [];
 // Keep media and network services out of this input-only session fixture.
 const stream = Object.assign(Object.create(StreamingSession.prototype), {
   isRunning: true, controllerState: emptyController(), customControllerState: emptyController(),
-  announcedGckClick: new Set(), replacingControllers: new Map(), replacementTimers: new Map(),
+  announcedGckClick: new Set(), replacingControllers: new Map(),
   controllerStates: new Map(), physicalControllerArrived: new Set(), physicalControllerTypes: new Map(),
   activeGamepadMask: 0, virtualControllerArrived: false, ds5TouchpadEnabled: false,
   ds5TouchpadButtonPressed: false,
