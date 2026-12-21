@@ -113,9 +113,12 @@ function testKeyEvents() {
 }
 function testArrival() {
   const calls = [];
-  const padManager = { hasDualSenseClick: () => true, getPhysicalControllerCapabilities: () => 0,
+  const retries = [];
+  let click = true;
+  const padManager = { hasDualSenseClick: () => click, getPhysicalControllerCapabilities: () => 0,
     getSensorCapabilities: () => 0 };
   const { StreamingSession } = loadArkTsModule(root + '../streaming/StreamingSession.ets', {
+    setTimeout: fn => retries.push(fn), mergeControllerInput: state => state,
     nativeLib: {}, MoonlightButton: {}, AudioVibrationService: class {}, Logger: { info() {} },
     GamepadManager: { getInstance: () => padManager }, LI_CCAP_ANALOG_TRIGGERS: 1,
     LI_CCAP_RUMBLE: 2, LI_CCAP_TOUCHPAD: 8, LI_CCAP_BATTERY_STATE: 64, LI_CCAP_ACCEL: 16,
@@ -135,6 +138,36 @@ function testArrival() {
   assert.equal(calls[2][3], 2);
   assert.equal(calls[2][4] & 0x100000, 0x100000);
   assert.equal(calls[2][5] & 8, 0);
+  // A different controller takes the same slot. Fail removal, then fail arrival.
+  click = false;
+  calls.length = 0;
+  let removals = 0;
+  let arrivals = 0;
+  session.nativeModule.sendMultiControllerInput = (...args) => {
+    calls.push(['input', ...args]);
+    return ++removals === 1 ? -1 : 0;
+  };
+  session.nativeModule.sendControllerArrivalEvent = (...args) => {
+    calls.push(['arrival', ...args]);
+    return ++arrivals === 1 ? -1 : 0;
+  };
+  session.sendGamepadState(0, 4, 0, 0, 0, 0, 0, 0, 1);
+  assert.equal(session.activeGamepadMask, 1);
+  assert.equal(calls.length, 1);
+  retries.shift()();
+  assert.equal(session.activeGamepadMask, 0);
+  session.ensureVirtualControllerArrival(0);
+  session.sendGamepadState(0, 8, 0, 0, 0, 0, 0, 0, 1);
+  assert.equal(calls.length, 3);
+  retries.shift()();
+  assert.deepEqual(calls.map(c => c[0]), ['input', 'input', 'arrival', 'arrival', 'input']);
+  assert.equal(calls[3][4] & 0x100000, 0);
+  assert.equal(calls[4][3], 8);
+  assert.equal(session.activeGamepadMask, 1);
+  assert.equal(retries.length, 0);
+  click = true;
+  session.ensurePhysicalControllerArrival(0, 2);
+  assert.equal(calls.at(-1)[4] & 0x100000, 0x100000);
 }
 async function run() {
   testKeyEvents();

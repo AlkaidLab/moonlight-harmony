@@ -945,7 +945,7 @@ napi_value MoonBridge_SendMultiControllerInput(napi_env env, napi_callback_info 
     GetInt32(env, args[7], &rightStickX);
     GetInt32(env, args[8], &rightStickY);
     
-    LiSendMultiControllerEvent(
+    const int ret = LiSendMultiControllerEvent(
         (short)controllerNumber,
         (short)activeGamepadMask,
         buttonFlags,
@@ -957,7 +957,9 @@ napi_value MoonBridge_SendMultiControllerInput(napi_env env, napi_callback_info 
         (short)rightStickY
     );
     
-    return GetUndefined(env);
+    napi_value result;
+    napi_create_int32(env, ret, &result);
+    return result;
 }
 
 napi_value MoonBridge_SendControllerArrivalEvent(napi_env env, napi_callback_info info) {
