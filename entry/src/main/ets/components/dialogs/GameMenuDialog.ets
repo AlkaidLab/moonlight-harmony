@@ -61,6 +61,7 @@ export interface GameMenuCallbacks {
   /** 切换按键反劫持，返回实际生效的状态（失败返回 false/原状态） */
   onToggleKeyInterceptor?: (enable: boolean) => boolean;
   onClose?: () => void;
+  onToggleBrightnessDiagnostics?: () => void;
   onUnlockOverlay?: () => void;
   onToggleWindowMode?: () => void;
   onToggleCustomKeys?: () => void;
@@ -153,6 +154,8 @@ export struct GameMenuDialog {
   keyInterceptorAvailable: boolean = false;
   /** 反劫持拦截器的真实运行状态（而非设置值），打开菜单时传入 */
   keyInterceptorEnabled: boolean = false;
+  brightnessDiagnosticsAvailable: boolean = false;
+  brightnessDiagnosticsVisible: boolean = false;
 
   // 动画状态
   @State private positions: number[] = Array(MENU_ITEM_COUNT).fill(200);
@@ -1030,6 +1033,21 @@ export struct GameMenuDialog {
       }
       if (this.keyInterceptorAvailable) {
         this.KeyInterceptorCard()
+      }
+      if (this.brightnessDiagnosticsAvailable) {
+        Column() {
+          Text('亮度诊断').fontSize(OV_FONT_MD).fontWeight(FontWeight.Medium).fontColor(StreamMenuColors.TextBright)
+          Text(this.brightnessDiagnosticsVisible ? '关闭' : '开启').fontSize(OV_FONT_MD)
+            .fontColor(StreamMenuColors.TextDim).margin({ top: 4 })
+        }
+        .width(BUTTON_CARD_SIZE)
+        .height(BUTTON_CARD_SIZE)
+        .justifyContent(FlexAlign.Center)
+        .cardStyle()
+        .onClick(() => {
+          this.callbacks.onToggleBrightnessDiagnostics?.();
+          this.callbacks.onClose?.();
+        })
       }
     }
     .width(OV_CARD_WIDTH)

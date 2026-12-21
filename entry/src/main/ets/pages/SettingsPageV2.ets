@@ -9,6 +9,7 @@
  */
 
 import { APP_NAME } from '../common/AppBrand';
+import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
@@ -310,6 +311,7 @@ struct SettingsPageV2 {
   @State backgroundImageType: string = 'default';
   @State backgroundImageUrl: string = '';
   @State resumeStream: boolean = false;
+  @State private showBrightnessDiagnostics: boolean = false;
   @State developerMode: boolean = false;  // 开发者模式
   @State developerUnlockBusy: boolean = false;
   private devKeyActivated: boolean = false;  // 激活码已验证过
@@ -2601,6 +2603,13 @@ struct SettingsPageV2 {
                 action: () => {
                   this.toggleDeveloperMode();
                 }
+              },
+              {
+                title: '亮度诊断',
+                subtitle: '查看屏幕亮度、HDR 余量和最近串流记录',
+                type: 'action',
+                visible: this.developerMode,
+                action: () => { this.showBrightnessDiagnostics = true; }
               }
             ]
           })
@@ -2844,7 +2853,17 @@ struct SettingsPageV2 {
     } as SheetOptions)
     }
     .hideTitleBar(true)
+    .bindSheet($$this.showBrightnessDiagnostics, this.BrightnessSheet(), {
+      title: { title: '亮度诊断' },
+      height: SheetSize.LARGE,
+      backgroundColor: AppColors.Background
+    } as SheetOptions)
     .onShown(() => this.onPageShow())
+  }
+
+  @Builder
+  BrightnessSheet() {
+    BrightnessDiagnostics()
   }
 
   @Builder

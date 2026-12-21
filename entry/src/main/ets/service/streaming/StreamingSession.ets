@@ -2358,6 +2358,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const result = this.nativeModule.sendClientSdrWhiteNits(nits);
     if (result === 0) {
       this.lastSentSdrWhiteNits = nits;
+      this.stats.sentSdrWhiteNits = nits;
       this.lastMeasuredSdrNits = nits;
       Logger.info('StreamingSession', `[Brightness] 动态 SDR white 已更新: ${nits} nits`);
     } else {

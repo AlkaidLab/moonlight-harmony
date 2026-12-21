@@ -336,6 +336,10 @@ function formatDiagnosticFps(value: number): string {
   return Math.max(0, safeNumber(value, 0)).toFixed(1);
 }
 
+function formatBrightnessNits(value: number): string {
+  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : '未知';
+}
+
 function formatDiagnosticCount(value: number): string {
   return Math.max(0, Math.round(safeNumber(value, 0))).toString();
 }
@@ -1026,21 +1030,22 @@ export struct StreamSessionReport {
         .backgroundColor('#18FFFFFF')
         .border({ width: 1, color: '#12FFFFFF' })
 
-        if (this.data.phoneSdrNits > 0 && this.data.phonePeakNits > 0 && this.data.hostMaxLuminance > 0) {
+        if (this.data.phoneSdrNits > 0 || this.data.phonePeakNits > 0 || this.data.hostMaxLuminance > 0 ||
+          this.data.sentPeakNits > 0 || this.data.sentFullFrameNits > 0) {
           Column({ space: 5 }) {
             Text('HDR 亮度诊断')
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFFFF')
-            Text(`手机 SDR 白点 ${this.data.phoneSdrNits} nit · 峰值 ${this.data.phonePeakNits} nit`)
+            Text('手机 SDR 白点 ' + formatBrightnessNits(this.data.phoneSdrNits) +
+              ' · 估算峰值 ' + formatBrightnessNits(this.data.phonePeakNits))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
-            if (this.data.sentPeakNits > 0) {
-              Text(`客户端请求峰值 ${this.data.sentPeakNits} nit · 满帧 ${this.data.sentFullFrameNits} nit`)
-                .fontSize(11)
-                .fontColor('#B8FFFFFF')
-            }
-            Text(`主机上报峰值 ${this.data.hostMaxLuminance} nit`)
+            Text('客户端请求峰值 ' + formatBrightnessNits(this.data.sentPeakNits) +
+              ' · 满帧 ' + formatBrightnessNits(this.data.sentFullFrameNits))
+              .fontSize(11)
+              .fontColor('#B8FFFFFF')
+            Text('主机上报峰值 ' + formatBrightnessNits(this.data.hostMaxLuminance))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
           }
