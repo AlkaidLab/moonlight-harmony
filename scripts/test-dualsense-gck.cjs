@@ -118,8 +118,9 @@ function testArrival() {
   const padManager = { hasDualSenseClick: () => click, getPhysicalControllerCapabilities: () => 0,
     getSensorCapabilities: () => 0 };
   const { StreamingSession } = loadArkTsModule(root + '../streaming/StreamingSession.ets', {
-    setTimeout: fn => retries.push(fn), mergeControllerInput: state => state,
-    nativeLib: {}, MoonlightButton: {}, AudioVibrationService: class {}, Logger: { info() {} },
+    setTimeout: fn => retries.push(fn), clearTimeout() {}, // allow queued callbacks to run after cancellation
+    ...loadArkTsModule(root + 'ControllerInputMerge.ets', {}, ['mergeControllerInput']),
+    nativeLib: {}, MoonlightButton: {}, AudioVibrationService: class {}, Logger: { info() {}, warn() {} },
     GamepadManager: { getInstance: () => padManager }, LI_CCAP_ANALOG_TRIGGERS: 1,
     LI_CCAP_RUMBLE: 2, LI_CCAP_TOUCHPAD: 8, LI_CCAP_BATTERY_STATE: 64, LI_CCAP_ACCEL: 16,
     LI_CCAP_GYRO: 32, CONTROLLER_TYPE_PS: 2, CONTROLLER_TYPE_XBOX: 1, TOUCHPAD_FLAG: 0x100000
@@ -128,7 +129,7 @@ function testArrival() {
   session.isRunning = true;
   session.nativeModule = {
     sendControllerArrivalEvent(...args) { calls.push(['arrival', ...args]); return 0; },
-    sendMultiControllerInput(...args) { calls.push(['input', ...args]); }
+    sendMultiControllerInput(...args) { calls.push(['input', ...args]); return 0; }
   };
   session.ensureVirtualControllerArrival(0);
   session.ensurePhysicalControllerArrival(0, 1);
@@ -168,6 +169,74 @@ function testArrival() {
   click = true;
   session.ensurePhysicalControllerArrival(0, 2);
   assert.equal(calls.at(-1)[4] & 0x100000, 0x100000);
+
+  // LBQ_BOUND_EXCEEDED is positive. Failed arrivals must not enable the slot or send input.
+  const full = 2;
+  const virtual = () => session.sendVirtualControllerInput(16, 0, 0, 0, 0, 0, 0);
+  const physical = () => session.sendGamepadState(0, 4, 0, 0, 0, 0, 0, 0, 2);
+  let removalError = 0, arrivalError = full;
+  session.nativeModule.sendMultiControllerInput = (...args) => {
+    calls.push(['input', ...args]);
+    return args[1] === 0 ? removalError : 0;
+  };
+  session.nativeModule.sendControllerArrivalEvent = (...args) => {
+    calls.push(['arrival', ...args]);
+    return arrivalError;
+  };
+  session.resetControllerState();
+  calls.length = 0;
+  virtual();
+  physical();
+  assert.deepEqual(calls.map(c => c[0]), ['arrival', 'arrival']);
+  assert.equal(session.activeGamepadMask, 0);
+
+  for (const failRemoval of [true, false]) {
+    session.resetControllerState();
+    arrivalError = 0;
+    virtual();
+    calls.length = 0;
+    removalError = failRemoval ? full : 0;
+    arrivalError = full;
+    physical();
+    for (let i = 0; i < 3; i++) retries.shift()();
+    assert.equal(retries.length, 0);
+    assert.equal(session.replacingControllers.size, 0);
+    assert.equal(session.activeGamepadMask, failRemoval ? 1 : 0);
+    assert.deepEqual(calls.map(c => c[0]), failRemoval ?
+      ['input', 'input', 'input', 'input'] : ['input', 'arrival', 'arrival', 'arrival', 'arrival']);
+    calls.length = 0;
+    arrivalError = removalError = 0;
+    virtual();
+    assert.deepEqual(calls.map(c => c[0]), failRemoval ? ['input'] : ['arrival', 'input']);
+    assert.equal(calls.at(-1)[3], 16, 'no stale physical buttons on recovery');
+  }
+
+  // Disconnect after removal. A callback already queued must not mutate a new retry in slot 0.
+  session.resetControllerState();
+  virtual();
+  arrivalError = full;
+  physical();
+  const stale = retries.shift();
+  session.onPhysicalSlotChanged(0, false);
+  assert.equal(session.controllerStates.has(0), false);
+  calls.length = 0;
+  arrivalError = 0;
+  stale();
+  assert.equal(calls.length, 0);
+  session.onPhysicalSlotChanged(0, true);
+  virtual();
+  arrivalError = full;
+  session.sendGamepadState(0, 8, 0, 0, 0, 0, 0, 0, 2);
+  calls.length = 0;
+  arrivalError = 0;
+  stale();
+  assert.equal(calls.length, 0);
+  assert.equal(session.replacementTimers.size, 1);
+  retries.shift()();
+  assert.deepEqual(calls.map(c => c[0]), ['arrival', 'input']);
+  assert.equal(calls.at(-1)[3], 8 | 16);
+  session.onPhysicalSlotChanged(0, false);
+  assert.equal(calls.at(-1)[3], 16, 'disconnect releases physical buttons only');
 }
 async function run() {
   testKeyEvents();
@@ -232,6 +301,25 @@ async function run() {
   await tick();
   assert.deepEqual(events, [['one', 2301, true], ['one', 0, 399, 0],
     ['two', 2308, true], ['two', 2308, false]]);
+  service.setDeviceCallback(null);
+  // Evict a held button, a released button and R1 into the compacted prefix.
+  enabled = true;
+  events.length = 0;
+  service.setDeviceCallback(() => {});
+  native.button('one', 2302, true);
+  native.button('one', 2303, true);
+  native.button('one', 2303, false);
+  service.handleDualSenseKey(8, 2306, true);
+  service.handleDualSenseKey(9, 2306, false);
+  for (let i = 0; i < 400; i++) native.button('one', 2305, i % 2 === 0);
+  await tick();
+  const states = new Map(events.map(([id, code, down]) => [id + '/' + code, down]));
+  assert.equal(states.get('one/2301'), true);
+  assert.equal(states.get('one/2302'), false);
+  assert.equal(states.get('one/2305'), false);
+  assert.equal(states.get('one/2308'), false);
+  assert.equal(states.get('two/2308'), true);
+  assert.ok(events.length <= 128 + states.size);
   service.setDeviceCallback(null);
   enabled = false;
   service.setDeviceCallback(() => {});

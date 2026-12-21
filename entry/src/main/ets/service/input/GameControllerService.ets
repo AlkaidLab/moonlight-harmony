@@ -131,15 +131,28 @@ export class ButtonCode {
 // 按键码到 Moonlight 按钮标志的映射已统一在 GamepadManager.ets 的 gcButtonMap 中
 // 此处仅保留 ButtonCode 常量类供引用
 
+interface PendingButton {
+  key: string;
+  emit: () => void;
+}
+
 /** 识别期间保留按键顺序和每个轴的最新值。 */
 class PendingControllerInput {
-  private buttons: Array<() => void> = [];
+  private buttons: PendingButton[] = [];
+  private prefix = new Map<string, () => void>();
   private axes = new Map<number, () => void>();
 
-  button(emit: () => void): void {
-    // 仅在异常的按键洪泛下淘汰最旧一条，轴采样不占用按键队列。
-    if (this.buttons.length >= 128) this.buttons.shift();
-    this.buttons.push(emit);
+  button(key: string, emit: () => void): void {
+    // 保留最近 128 次变化。更早的部分按来源和键压缩成回放起点，
+    // 避免其他键的重复事件挤掉仍然按住的键或它最后一次释放。
+    if (this.buttons.length >= 128) {
+      const old = this.buttons.shift();
+      if (old) {
+        this.prefix.delete(old.key);
+        this.prefix.set(old.key, old.emit);
+      }
+    }
+    this.buttons.push({ key, emit });
   }
 
   axis(type: number, emit: () => void): void {
@@ -147,7 +160,8 @@ class PendingControllerInput {
   }
 
   flush(): void {
-    for (const emit of this.buttons) emit();
+    for (const emit of this.prefix.values()) emit();
+    for (const button of this.buttons) button.emit();
     for (const emit of this.axes.values()) emit();
   }
 }
@@ -184,7 +198,7 @@ export class GameControllerService {
       return;
     }
     this.pendingInputs.forEach((events: PendingControllerInput, id: string) => {
-      events.button(() => {
+      events.button(`key:${inputId}:${code}`, () => {
         if (callback === this.buttonCallback && this.dualSenseKeySource(inputId) === id) {
           callback(id, mapped, pressed);
         }
@@ -346,7 +360,7 @@ export class GameControllerService {
       native.setButtonCallback(callback === null ? null : (id: string, code: number, pressed: boolean) => {
         const pending = this.pendingInputs.get(id);
         if (pending) {
-          pending.button(() => this.emitButton(id, code, pressed));
+          pending.button(`gc:${code}`, () => this.emitButton(id, code, pressed));
           return;
         }
         this.emitButton(id, code, pressed);

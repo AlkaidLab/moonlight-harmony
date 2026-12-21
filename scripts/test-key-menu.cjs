@@ -299,6 +299,7 @@ stream.ds5TouchpadEnabled = true; stream.ds5TouchpadButtonPressed = true;
 stream.sendVirtualControllerInput(0x2000, 0, 0, 0, 0, 0, 0);
 assert.equal(packets.at(-1)[2], 0x102200);
 stream.physicalControllerArrived.add(1);
+stream.activeGamepadMask |= 2;
 stream.sendGamepadState(1, 0x4000, 0, 0, 0, 0, 0, 0);
 assert.equal(packets.at(-1)[2], 0x4000, 'Custom inputs and clickpad stay on slot 0');
 stream.resetControllerState();
