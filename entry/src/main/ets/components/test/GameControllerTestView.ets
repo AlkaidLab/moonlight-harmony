@@ -13,10 +13,10 @@
  * 用于测试蓝牙/系统手柄的输入（非 USB 直连模式）
  */
 
-import { gameControllerService, GameControllerService, ButtonCode } from '../../service/input/GameControllerService';
+import { gameControllerService } from '../../service/input/GameControllerService';
 import { GamepadManager } from '../../service/input/GamepadManager';
 import { UsbDriverService } from '../../service/usbdriver';
-import { gcButtonMap, AXIS_MAX, TRIGGER_MAX, MoonlightButton } from '../../service/input/GamepadTypes';
+import { ButtonCode, gcButtonMap, AXIS_MAX, TRIGGER_MAX, MoonlightButton } from '../../service/input/GamepadTypes';
 import { AppColors } from '../../common/Theme';
 import { Logger } from '../../common/Logger';
 
@@ -69,6 +69,7 @@ class ButtonEventLog {
       case 2303: return 'C';
       case 2304: return 'X';
       case 2305: return 'Y';
+      case ButtonCode.TOUCHPAD: return '触摸板';
       case 2306: return 'Z';
       case 2307: return 'L1';
       case 2308: return 'R1';
@@ -201,6 +202,9 @@ export struct GameControllerTestView {
       this.keyEventsDirty = true;
       this.addLog(`KeyEvent: ${keyCode} (${buttonName}) ${isPressed ? '按下' : '释放'}`);
       
+      if (this.isMonitoring) {
+        gameControllerService.handleDualSenseKey(event.deviceId ?? -1, keyCode, isPressed);
+      }
       // 特别标记 2313
       if (keyCode === 2313) {
         this.addLog(`⭐ 收到 2313 (Mode) 按键！GC Kit 不支持此按键，通过 KeyEvent 捕获`);
@@ -264,16 +268,10 @@ export struct GameControllerTestView {
     }
     
     // 临时接管回调（覆盖 GamepadManager 的回调用于测试）
-    gameControllerService.setDeviceCallback((deviceId, isConnected, info) => {
-      this.onDeviceChanged(deviceId, isConnected, info);
-    });
-    
-    gameControllerService.setButtonCallback((deviceId, buttonCode, isPressed) => {
-      this.onButtonEvent(deviceId, buttonCode, isPressed);
-    });
-    
-    gameControllerService.setAxisCallback((deviceId, axisType, x, y) => {
-      this.handleAxisEvent(deviceId, axisType, x, y);
+    gameControllerService.setCallbacks({
+      device: (id, connected, info) => this.onDeviceChanged(id, connected, info),
+      button: (id, code, pressed) => this.onButtonEvent(id, code, pressed),
+      axis: (id, type, x, y) => this.handleAxisEvent(id, type, x, y)
     });
     
     // 开始监听（如果已在监听中会直接返回 true）
@@ -328,6 +326,8 @@ export struct GameControllerTestView {
     this.restoreGamepadManagerCallbacks();
     
     this.isMonitoring = false;
+    this.internalState = new ControllerInputState();
+    this.stateDirty = true;
     this.addLog('停止监听（已恢复 GamepadManager 回调）');
   }
   

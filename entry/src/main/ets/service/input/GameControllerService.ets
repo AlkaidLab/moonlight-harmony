@@ -15,8 +15,13 @@
  * 基于 HarmonyOS Game Controller Kit (API 21+)
  */
 
+import { inputDevice } from '@kit.InputKit';
+import { PreferencesUtil } from '../../utils/PreferencesUtil';
+import { SettingsKeys } from '../SettingsService';
 import nativeLib from 'libmoonlight_nativelib.so';
 import { Logger } from '../../common/Logger';
+import { ProductId } from './GamepadTypes';
+import { DualSenseGckQuirk } from './DualSenseGckQuirk';
 
 /**
  * 设备信息
@@ -87,59 +92,155 @@ interface NativeLibModule {
 // 获取原生模块
 const native = (nativeLib as NativeLibModule).GameController;
 
-/**
- * 轴类型常量
- */
-export class AxisType {
-  static readonly LEFT_THUMBSTICK = 0;
-  static readonly RIGHT_THUMBSTICK = 1;
-  static readonly DPAD = 2;
-  static readonly LEFT_TRIGGER = 3;
-  static readonly RIGHT_TRIGGER = 4;
+export interface ControllerCallbacks {
+  device: DeviceCallback;
+  button: ButtonCallback;
+  axis: AxisCallback;
+  mappingChanged?: () => void;
 }
 
-/**
- * 按键码常量。
- * 2301-2312/2314/2315 来自 GCK；2313 是 InputKit 兼容键，
- * 部分手柄会用它上报 Guide/Home/Mode。
- */
-export class ButtonCode {
-  static readonly BUTTON_A = 2301;
-  static readonly BUTTON_B = 2302;
-  static readonly BUTTON_C = 2303;
-  static readonly BUTTON_X = 2304;
-  static readonly BUTTON_Y = 2305;
-  static readonly LEFT_SHOULDER = 2307;
-  static readonly RIGHT_SHOULDER = 2308;
-  static readonly LEFT_TRIGGER = 2309;
-  static readonly RIGHT_TRIGGER = 2310;
-  static readonly BUTTON_HOME = 2311;  // GCK ButtonHome，实测常对应 Select/Back
-  static readonly BUTTON_MENU = 2312;  // GCK ButtonMenu，Start/Menu
-  static readonly LEFT_THUMBSTICK = 2314;
-  static readonly RIGHT_THUMBSTICK = 2315;
-  static readonly DPAD_UP = 2012;
-  static readonly DPAD_DOWN = 2013;
-  static readonly DPAD_LEFT = 2014;
-  static readonly DPAD_RIGHT = 2015;
+interface PendingButton {
+  code: number;
+  pressed: boolean;
+  inputId?: number;
 }
 
-// 按键码到 Moonlight 按钮标志的映射已统一在 GamepadManager.ets 的 gcButtonMap 中
-// 此处仅保留 ButtonCode 常量类供引用
+interface PendingAxis {
+  x: number;
+  y: number;
+}
 
-/**
- * Game Controller Kit 服务类
- * 
- * 提供统一的 USB 和蓝牙手柄输入
- */
+/** 最近 128 次按键变化按顺序回放，更早的按来源和键压缩为起始状态。 */
+class PendingControllerInput {
+  buttons: PendingButton[] = [];
+  prefix = new Map<string, PendingButton>();
+  axes = new Map<number, PendingAxis>();
+
+  button(code: number, pressed: boolean, inputId?: number): void {
+    if (this.buttons.length >= 128) {
+      const old = this.buttons.shift();
+      if (old) {
+        const key = `${old.inputId ?? -1}:${old.code}`;
+        this.prefix.delete(key);
+        this.prefix.set(key, old);
+      }
+    }
+    this.buttons.push({ code, pressed, inputId });
+  }
+}
+
+/** Game Controller Kit 服务，统一处理 USB 和蓝牙手柄输入。 */
 export class GameControllerService {
   private static instance: GameControllerService;
   private initialized: boolean = false;
   private monitoring: boolean = false;
   
-  private deviceCallback: DeviceCallback | null = null;
-  private buttonCallback: ButtonCallback | null = null;
-  private axisCallback: AxisCallback | null = null;
-  
+  /** 鸿蒙 GCK 的 DualSense 映射修正,见 DualSenseGckQuirk.ets */
+  private dualSenseQuirk = new DualSenseGckQuirk();
+
+  private mappingGeneration = 0;
+  private knownDevices = new Set<string>();
+  private pendingInputs = new Map<string, PendingControllerInput>();
+
+  isDualSense(deviceId: string): boolean {
+    return this.dualSenseQuirk.enabled(deviceId);
+  }
+
+  handleDualSenseKey(inputId: number, code: number, pressed: boolean): void {
+    const mapped = DualSenseGckQuirk.mapKeyEvent(code);
+    if (inputId < 0 || mapped === undefined || !this.callbacks) return;
+    const source = this.dualSenseQuirk.source(inputId);
+    if (source !== undefined) {
+      this.callbacks.button(source, mapped, pressed);
+      return;
+    }
+    for (const events of this.pendingInputs.values()) events.button(mapped, pressed, inputId);
+  }
+
+  private flush(id: string): void {
+    const events = this.pendingInputs.get(id);
+    this.pendingInputs.delete(id);
+    const target = this.callbacks;
+    if (!events || !target) return;
+    const emit = (event: PendingButton): void => {
+      if (this.callbacks !== target) return;
+      if (event.inputId === undefined) this.emitButton(id, event.code, event.pressed);
+      else if (this.dualSenseQuirk.source(event.inputId) === id) target.button(id, event.code, event.pressed);
+    };
+    events.prefix.forEach(emit);
+    events.buttons.forEach(emit);
+    events.axes.forEach((axis: PendingAxis, type: number) => {
+      if (this.callbacks === target) this.emitAxis(id, type, axis.x, axis.y);
+    });
+  }
+
+  // 只在枚举和热插拔时查询 InputKit，轴事件不做设备查询。
+  private async refreshMapping(devices: GameControllerDeviceInfo[]): Promise<void> {
+    const generation = ++this.mappingGeneration;
+    // 首次查询期间暂存事件，避免按下和释放分别使用两套映射。
+    const connected = new Set<string>();
+    for (const device of devices) {
+      connected.add(device.deviceId);
+      if (device.product === ProductId.DUALSENSE && !this.knownDevices.has(device.deviceId)) {
+        this.pendingInputs.set(device.deviceId, new PendingControllerInput());
+      }
+    }
+    this.knownDevices = connected;
+    this.dualSenseQuirk.retainConnected(connected);
+    this.callbacks?.mappingChanged?.();
+    for (const id of this.pendingInputs.keys()) {
+      if (!connected.has(id)) this.pendingInputs.delete(id);
+    }
+    if (this.pendingInputs.size === 0) return;
+    let enabled = true;
+    try {
+      enabled = await PreferencesUtil.get<boolean>(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
+    } catch (err) {
+      Logger.warn('GameControllerService', 'DualSense 设置读取失败: ' + String(err));
+    }
+    if (generation !== this.mappingGeneration) return;
+
+    // GCK ONLINE 可能早于 InputKit。只重试还没有交付首个事件的新设备。
+    if (enabled) {
+      for (const delay of [0, 80, 200, 400]) {
+        if (delay > 0) {
+          await new Promise<void>((resolve) => { setTimeout(resolve, delay); });
+          if (generation !== this.mappingGeneration) return;
+        }
+        const inputs: inputDevice.InputDeviceData[] = [];
+        try {
+          const ids = await inputDevice.getDeviceList();
+          if (generation !== this.mappingGeneration) return;
+          for (const id of ids) {
+            try {
+              inputs.push(inputDevice.getDeviceInfoSync(id));
+            } catch {
+              // 枚举期间设备可能已断开。
+            }
+          }
+        } catch (err) {
+          Logger.warn('GameControllerService', 'DualSense 设备查询失败: ' + String(err));
+        }
+        if (generation !== this.mappingGeneration) return;
+        const waiting = new Set<string>(Array.from(this.pendingInputs.keys()));
+        const ready = this.dualSenseQuirk.configure(devices, inputs, waiting);
+        if (ready.size > 0) this.callbacks?.mappingChanged?.();
+        for (const id of waiting) {
+          if (!ready.has(id)) continue;
+          if (generation !== this.mappingGeneration) return;
+          this.flush(id);
+        }
+        if (this.pendingInputs.size === 0) return;
+      }
+    }
+    for (const id of Array.from(this.pendingInputs.keys())) {
+      if (generation !== this.mappingGeneration) return;
+      this.flush(id);
+    }
+  }
+
+  private callbacks: ControllerCallbacks | null = null;
+
   private constructor() {}
   
   static getInstance(): GameControllerService {
@@ -192,41 +293,52 @@ export class GameControllerService {
     if (!native || !this.initialized) return;
     
     this.stopMonitor();
+    this.setCallbacks(null);
     native.uninit();
     this.initialized = false;
     Logger.info('GameControllerService', '[GameController] 已反初始化');
   }
   
-  /**
-   * 设置设备状态变化回调
-   */
-  setDeviceCallback(callback: DeviceCallback | null): void {
-    this.deviceCallback = callback;
-    if (native) {
-      native.setDeviceCallback(callback);
-    }
+  /** 三个通道一起换绑；旧队列、未配对的半轴和已排队的原生回调都属于旧监听者。 */
+  setCallbacks(target: ControllerCallbacks | null): void {
+    this.callbacks = target;
+    this.dualSenseQuirk.resetAxes();
+    this.pendingInputs.forEach((_: PendingControllerInput, id: string) => {
+      this.pendingInputs.set(id, new PendingControllerInput());
+    });
+    this.refreshMapping(target ? this.getAllDevices() : []);
+    if (!native) return;
+    native.setDeviceCallback(!target ? null : (id: string, connected: boolean, info: GameControllerDeviceInfo) => {
+      if (this.callbacks !== target) return;
+      this.refreshMapping(this.getAllDevices());
+      target.device(id, connected, info);
+    });
+    native.setButtonCallback(!target ? null : (id: string, code: number, pressed: boolean) => {
+      if (this.callbacks !== target) return;
+      const pending = this.pendingInputs.get(id);
+      if (pending) pending.button(code, pressed);
+      else this.emitButton(id, code, pressed);
+    });
+    native.setAxisCallback(!target ? null : (id: string, type: number, x: number, y: number) => {
+      if (this.callbacks !== target) return;
+      const pending = this.pendingInputs.get(id);
+      if (pending) pending.axes.set(type, { x, y });
+      else this.emitAxis(id, type, x, y);
+    });
   }
-  
-  /**
-   * 设置按键事件回调
-   */
-  setButtonCallback(callback: ButtonCallback | null): void {
-    this.buttonCallback = callback;
-    if (native) {
-      native.setButtonCallback(callback);
-    }
+
+  private emitButton(id: string, code: number, pressed: boolean): void {
+    this.callbacks?.button(id, this.isDualSense(id) ? DualSenseGckQuirk.mapButton(code) : code, pressed);
   }
-  
-  /**
-   * 设置轴事件回调
-   */
-  setAxisCallback(callback: AxisCallback | null): void {
-    this.axisCallback = callback;
-    if (native) {
-      native.setAxisCallback(callback);
-    }
+
+  private emitAxis(id: string, type: number, x: number, y: number): void {
+    const callback = this.callbacks?.axis;
+    if (!callback) return;
+    if (this.isDualSense(id) && this.dualSenseQuirk.mapAxis(id, type, x, y,
+      (t: number, ax: number, ay: number) => callback(id, t, ax, ay))) return;
+    callback(id, type, x, y);
   }
-  
+
   /**
    * 开始监听
    */
@@ -245,6 +357,7 @@ export class GameControllerService {
     const result = native.startMonitor();
     if (result === 0) {
       this.monitoring = true;
+      this.refreshMapping(this.getAllDevices());
       Logger.info('GameControllerService', '[GameController] 开始监听');
       return true;
     } else {

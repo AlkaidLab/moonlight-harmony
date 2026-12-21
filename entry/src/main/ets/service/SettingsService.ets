@@ -94,6 +94,7 @@ export class SettingsKeys {
   static readonly MULTI_CONTROLLER: string = 'settings_multi_controller';
   static readonly FLIP_FACE_BUTTONS: string = 'settings_flip_face_buttons';
   static readonly DEADZONE: string = 'settings_deadzone';
+  static readonly DUALSENSE_GCK_MAPPING: string = 'settings_dualsense_gck_mapping';
   static readonly GAMEPAD_MOTION_SENSORS: string = 'settings_gamepad_motion_sensors';
   static readonly GAMEPAD_MOTION_FALLBACK: string = 'settings_gamepad_motion_fallback';
   static readonly GAMEPAD_TOUCHPAD_MOUSE: string = 'settings_gamepad_touchpad_mouse';
