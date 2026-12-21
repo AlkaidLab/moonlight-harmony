@@ -1041,7 +1041,8 @@ export struct StreamSessionReport {
               ' · 估算峰值 ' + formatBrightnessNits(this.data.phonePeakNits))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
-            Text('客户端请求峰值 ' + formatBrightnessNits(this.data.sentPeakNits) +
+            Text(this.data.hdrBrightnessSource === 'not-reported' ? '客户端未上报亮度' :
+              '客户端请求峰值 ' + formatBrightnessNits(this.data.sentPeakNits) +
               ' · 满帧 ' + formatBrightnessNits(this.data.sentFullFrameNits))
               .fontSize(11)
               .fontColor('#B8FFFFFF')

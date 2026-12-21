@@ -1,18 +1,26 @@
 # HDR 亮度上报契约(客户端 → Sunshine)
 
-客户端在 launch 请求(`POST /launch`)中上报显示亮度能力,宿主(foundation Sunshine)据此:
+## 何时上报
 
-1. 创建对应峰值亮度的虚拟 HDR 屏;
-2. 分析抓帧并生成 CUVA HDR Vivid 动态元数据的 tone-map 目标。
+设置在下次连接生效，启动（`/launch`）和恢复（`/resume`）使用相同规则。
+
+| 会话 | 亮度参数 |
+|---|---|
+| SDR 或已降级为 SDR | 全部省略 |
+| HDR 且启用「HDR 峰值亮度校准」 | 只发送手动校准的亮度范围，不发送实测 SDR 白点。手动校准独立于开发者模式，优先于自动上报 |
+| HDR 且未手动校准，开发者模式和「自动上报 HDR 亮度」均开启 | 自动采样，使用下表的估算值和回退规则 |
+| 其他 HDR 会话（默认） | 全部省略，交由主机使用其校准或默认配置 |
+
+自动上报默认关闭。关闭开发者模式后，即使保存过开启偏好也不会自动上报。亮度诊断页和串流浮层独立采样，不改变请求参数。
 
 ## 参数
 
 | 参数 | 类型 | 语义 | 客户端行为 |
 |---|---|---|---|
 | `minBrightness` | float | 黑位(nits) | 固定 0.001(保留黑位精度,不取整) |
-| `maxBrightness` | int | 面板峰值亮度(nits),虚拟屏亮度依据 | 实测 `sdrNits × maxHeadroom` **吸附标准档 [400,600,800,1000,1200,1600,2000,2600,4000]**(±30% 内吸附,避免逐会话微变触发宿主重建 VDD);回退 1000;手动滑条覆盖时为用户值(300–4000) |
-| `maxAverageBrightness` | int | 满帧可持续亮度(nits),大面积亮场 tone-map 目标 | 实测 `sdrNits × p75(currentHeadroom)` 归整到 50 的倍数;回退/覆盖规则同上 |
-| `sdrBrightness` | int | **SDR 参考白 / paper white(nits)** | 实测有效即携带(手动滑条覆盖时同样携带);测量不可靠或非 HDR 会话时**省略该参数** |
+| `maxBrightness` | int | 估算峰值亮度(nits),虚拟屏亮度依据 | 实测 `sdrNits × maxHeadroom` **吸附标准档 [400,600,800,1000,1200,1600,2000,2600,4000]**(±30% 内吸附,避免逐会话微变触发宿主重建 VDD);回退 1000;手动滑条覆盖时为用户值(300–4000) |
+| `maxAverageBrightness` | int | 估算满帧亮度(nits),大面积亮场 tone-map 目标 | 实测 `sdrNits × p75(currentHeadroom)` 归整到 50 的倍数;自动采样失败回退 1000，手动模式取峰值的 20% 并限制到 100–1000 |
+| `sdrBrightness` | int | **SDR 参考白 / paper white(nits)** | 仅自动模式实测有效时携带;测量不可靠或非 HDR 会话时**省略该参数** |
 
 `sdrBrightness` 为本客户端扩展参数,旧宿主与 GFE 忽略未知 launch 参数,行为不变。
 
@@ -20,8 +28,7 @@
 
 - **所有亮度参数都是 tone-map 目标,不是硬上限。**
 - 虚拟屏按 `maxBrightness` 建峰亮;`maxAverageBrightness` 用于压缩大面积亮场(面板 ABL/可持续约束)。
-- **`sdrBrightness` 的落地方式(foundation-sunshine 已实现)**:解析范围 [50,1000](越界忽略按未携带处理);在 scRGB→HLG 转换着色器中对 SDR 波段(≤ Windows 当前 SDR 白位,来自 VDD 光标共享内存的实时值)乘增益 `clamp(phoneSdr / windowsSdr, 0.5, 2.5)`,波段上沿 2 倍处平滑过渡回 1.0——HDR 高光保持绝对值,SDR 参考内容落到手机自己的 SDR 白位。未携带时增益恒 1,行为与旧宿主逐字节一致。日志关键字:`SDR band gain: phone=X, windows=Y, gain=Z`。
-- 宿主若不读 `sdrBrightness`,应假设 ~200 nits 参考白,绝不能把 `maxBrightness` 当 SDR 白位使用——那会让全画面中亮度内容整体过亮,是 HDR Vivid 过曝的直接来源。
+- 新版 Foundation Sunshine 已忽略动态 SDR 白点更新。旧主机是否应用 SDR 白点取决于协议支持情况。
 - VDD 能力比较带容差(每字段 ±max(25 nits, 5%)),配合客户端档位吸附,正常情况下同设备重复连接不触发 VDD 重建。
 
 ## 客户端测量逻辑(参考)
@@ -32,7 +39,7 @@ sdrNits 并非恒定面板参数,是系统状态快照(亮度滑条/显示模式
 
 ## 运行时更新协议
 
-动态 SDR 白位更新仅用于 Sunshine 加密 HLG 会话。宿主通过 `LI_FF_DYNAMIC_SDR_WHITE` (`0x100`) 声明支持后,客户端才发送可靠控制包 `0x5506`;不支持时继续使用 launch 阶段的 `sdrBrightness` 快照,旧客户端和旧宿主行为不变。
+动态 SDR 白位更新仅用于开启自动上报、未手动覆盖的 Sunshine 加密 HLG 会话。宿主通过 `LI_FF_DYNAMIC_SDR_WHITE` (`0x100`) 声明支持后,客户端才发送可靠控制包 `0x5506`;不支持时继续使用 launch 阶段的 `sdrBrightness` 快照,旧客户端和旧宿主行为不变。
 
 客户端对亮度变化做 500ms 防抖,并仅在变化达到 5% 或 10 nits 时发送。有效范围为 [50,1000] nits。控制包 payload 固定 8 字节:
 
@@ -45,4 +52,4 @@ sdrNits 并非恒定面板参数,是系统状态快照(亮度滑条/显示模式
 
 ## 诊断
 
-串流性能浮层 DECODER 行显示 `屏<sdrr>/<peak>→<hostMaxLum>nit`:手机实测 SDR 白位/峰值 vs 宿主通过 SS_HDR_METADATA 回传的 `maxDisplayLuminance`。两者偏差大即 tone-map 目标与真实面板脱节,优先排查宿主是否吃到上述参数。
+战报中「客户端未上报亮度」表示请求没有携带亮度参数。主机回传的峰值来自采集屏元数据，可以和客户端请求值不同。开发者模式中的「亮度诊断」按同一次采样计算乘积，不套用上报阈值和档位。该乘积是否反映固定面板能力仍需实测。

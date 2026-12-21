@@ -59,6 +59,7 @@ export class SettingsKeys {
   static readonly ENABLE_HDR: string = 'settings_enable_hdr';
   static readonly HDR_MODE: string = 'settings_hdr_mode';  // 'HDR10' or 'HLG'
   static readonly ENABLE_HDR_HIGH_BRIGHTNESS: string = 'settings_enable_hdr_high_brightness';
+  static readonly AUTO_REPORT_HDR_BRIGHTNESS: string = 'settings_auto_report_hdr_brightness';
   static readonly HDR_BRIGHTNESS_OVERRIDE: string = 'settings_hdr_brightness_override';
   static readonly HDR_PEAK_BRIGHTNESS_NITS: string = 'settings_hdr_peak_brightness_nits';
   static readonly VIDEO_FORMAT: string = 'settings_video_format';
@@ -713,6 +714,7 @@ export class SettingsService {
       hdr: enableHdr,
       hdrMode: hdrModeStr === 'HLG' ? HdrMode.HLG : HdrMode.HDR10,
       hdrHighBrightness: hdrHighBrightness,
+      autoReportHdrBrightness: developerMode && await this.getBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false),
       hdrBrightnessOverride: hdrBrightnessOverride,
       hdrPeakBrightnessNits: hdrPeakBrightnessNits,
       stretchVideo: stretchVideo,

@@ -186,6 +186,7 @@ struct SettingsPageV2 {
   @State enableHdr: boolean = false;
   @State hdrMode: string = 'HDR10';  // 'HDR10' or 'HLG'
   @State enableHdrHighBrightness: boolean = false;
+  @State autoReportHdrBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
   @State videoFormat: string = '自动';
@@ -582,6 +583,7 @@ struct SettingsPageV2 {
       this.enableHdr = await this.loadBoolean(SettingsKeys.ENABLE_HDR, false);
       this.hdrMode = await PreferencesUtil.get<string>(SettingsKeys.HDR_MODE, 'HDR10');
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
+      this.autoReportHdrBrightness = await this.loadBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
       this.videoFormat = await PreferencesUtil.get<string>(SettingsKeys.VIDEO_FORMAT, '自动');
@@ -1458,7 +1460,9 @@ struct SettingsPageV2 {
                 title: 'HDR 峰值亮度校准',
                 subtitle: this.hdrBrightnessOverride
                   ? '向主机上报 ' + this.hdrPeakBrightnessNits.toString() + ' nits，重新连接后生效'
-                  : '自动测量本机亮度；过曝或偏暗时可手动指定上报值',
+                  : (this.developerMode && this.autoReportHdrBrightness
+                    ? '当前自动上报，开启校准后优先使用手动值'
+                    : '当前由主机决定亮度，开启后可手动指定峰值'),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
@@ -2602,6 +2606,19 @@ struct SettingsPageV2 {
                 value: this.developerMode,
                 action: () => {
                   this.toggleDeveloperMode();
+                }
+              },
+              {
+                title: '自动上报 HDR 亮度',
+                subtitle: this.hdrBrightnessOverride
+                  ? '手动校准优先，关闭校准后此设置生效'
+                  : 'HDR 串流时向主机发送实测亮度，重新连接后生效',
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.autoReportHdrBrightness,
+                action: () => {
+                  this.autoReportHdrBrightness = !this.autoReportHdrBrightness;
+                  this.saveSetting(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, this.autoReportHdrBrightness);
                 }
               },
               {

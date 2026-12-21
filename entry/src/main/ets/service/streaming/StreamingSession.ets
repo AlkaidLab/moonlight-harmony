@@ -100,7 +100,7 @@ export interface StreamStats {
   hostMaxLuminance: number;    // 宿主上报的虚拟屏峰值亮度 (nits, 0=未知)
   hostMaxFullFrame: number;    // 宿主上报的满帧亮度 (nits, 0=未知)
   hdrMode: number;             // 0=SDR, 1=HDR10/PQ, 2=HLG
-  hdrBrightnessSource: string; // measured/manual-override/static
+  hdrBrightnessSource: string; // not-reported/measured/manual-override/static
   hdrBrightnessOverride: boolean;
   measuredSdrNits: number;
   measuredPeakNits: number;
@@ -407,29 +407,29 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     return nativeModuleRef.getDecoderCapabilities();
   }
 
-  /**
-   * 解析上报给 Sunshine 的 HDR 亮度范围。
-   * 优先级:手动滑条覆盖(仅峰值/满帧)> 窗口采样实测 > 静态 profile。
-   * sdrNits 与滑条正交:只要实测有效就上报。
-   * @returns [minBrightness, maxBrightness, maxAverageBrightness] (nits)
-   */
-  private async resolveBrightnessRange(effectiveHdr: boolean): Promise<number[]> {
+  private shouldReportBrightnessAutomatically(): boolean {
+    return this.config?.hdr === true && this.config.autoReportHdrBrightness && !this.config.hdrBrightnessOverride;
+  }
+
+  // null 表示省略整个亮度参数组，保留主机校准。
+  private async resolveBrightnessRange(effectiveHdr: boolean): Promise<number[] | null> {
+    this.lastMeasuredSdrNits = 0;
+    this.lastMeasuredPeakNits = 0;
+    this.lastMeasuredFullFrameNits = 0;
+    this.brightnessSource = 'not-reported';
+    if (!effectiveHdr || !this.config) return null;
     const staticProfile = [
       DEFAULT_HDR_MIN_BRIGHTNESS_NITS,
       DEFAULT_HDR_MAX_BRIGHTNESS_NITS,
       DEFAULT_HDR_MAX_FULL_FRAME_BRIGHTNESS_NITS
     ];
 
-    if (!effectiveHdr) {
-      Logger.info('StreamingSession', '[Brightness] 非 HDR 会话,使用静态 profile: ' +
-        `min=${staticProfile[0]}, max=${staticProfile[1]}, avg=${staticProfile[2]} nits`);
-      return staticProfile;
+    if (this.config.hdrBrightnessOverride) {
+      this.brightnessSource = 'manual-override';
+      return StreamingSession.applyBrightnessOverride(staticProfile, this.config.hdrPeakBrightnessNits);
     }
+    if (!this.shouldReportBrightnessAutomatically()) return null;
 
-    // HDR 会话统一等待采样(在 start() 已提前发起,与网络请求重叠;此处兜底 2s)
-    this.lastMeasuredSdrNits = 0;
-    this.lastMeasuredPeakNits = 0;
-    this.lastMeasuredFullFrameNits = 0;
     this.brightnessSource = 'static';
     let measured: MeasuredBrightnessProfile | null = null;
     if (this.brightnessSamplePromise) {
@@ -445,16 +445,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       }
     } else {
       Logger.warn('StreamingSession', '[Brightness] 无采样结果');
-    }
-
-    if (this.config?.hdrBrightnessOverride) {
-      this.brightnessSource = 'manual-override';
-      const overridden = StreamingSession.applyBrightnessOverride(staticProfile, this.config.hdrPeakBrightnessNits);
-      Logger.info('StreamingSession', '[Brightness] HDR 手动覆盖: min=' + overridden[0].toString() +
-        ', max=' + overridden[1].toString() +
-        ', avg=' + overridden[2].toString() +
-        ', sdr=' + this.lastMeasuredSdrNits.toString() + ' nits');
-      return overridden;
     }
 
     if (measured) {
@@ -743,8 +733,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.brightnessUpdateGeneration++;
     this.lastHostHdrMetadata = null;
     // 亮度采样提前发起,与后续网络请求重叠执行,不增加启动延迟
-    this.brightnessSamplePromise = sampleDisplayBrightness(0).catch(() => null);
-    this.registerBrightnessProbe();
+    this.brightnessSamplePromise = null;
+    if (this.shouldReportBrightnessAutomatically()) {
+      this.brightnessSamplePromise = sampleDisplayBrightness(0).catch(() => null);
+      this.registerBrightnessProbe();
+    }
 
     Logger.info('StreamingSession', `开始串流: computer=${computerId}, app=${appId}`);
     Logger.info('StreamingSession', `HDR: hdr=${config.hdr}, hdrMode=${config.hdrMode}, colorRange=${config.colorRange}`);
@@ -1830,14 +1823,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     if (this.userInitiatedStop) return;
 
     this.stats.hdrMode = effectiveHdr ? this.config.hdrMode : 0;
-    this.stats.hdrBrightnessSource = effectiveHdr ? this.brightnessSource : 'static';
+    this.stats.hdrBrightnessSource = this.brightnessSource;
     this.stats.hdrBrightnessOverride = effectiveHdr && this.config.hdrBrightnessOverride;
     this.stats.measuredSdrNits = this.lastMeasuredSdrNits;
     this.stats.measuredPeakNits = this.lastMeasuredPeakNits;
     this.stats.measuredFullFrameNits = this.lastMeasuredFullFrameNits;
     this.stats.sentSdrWhiteNits = this.lastMeasuredSdrNits;
-    this.stats.sentPeakNits = effectiveHdr ? brightnessRange[1] : 0;
-    this.stats.sentFullFrameNits = effectiveHdr ? brightnessRange[2] : 0;
+    this.stats.sentPeakNits = brightnessRange ? brightnessRange[1] : 0;
+    this.stats.sentFullFrameNits = brightnessRange ? brightnessRange[2] : 0;
 
     const launchConfig: LaunchConfig = {
       appId: this.appId,
@@ -1853,9 +1846,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       enableHdr: effectiveHdr,
       hdrMode: effectiveHdr ? this.config.hdrMode : HdrMode.SDR,
       displayGuid: this.displayGuid,
-      minBrightness: brightnessRange[0],
-      maxBrightness: brightnessRange[1],
-      maxAverageBrightness: brightnessRange[2],
+      minBrightness: brightnessRange?.[0],
+      maxBrightness: brightnessRange?.[1],
+      maxAverageBrightness: brightnessRange?.[2],
       sdrBrightness: this.lastMeasuredSdrNits > 0 ? this.lastMeasuredSdrNits : undefined,
       screenCombinationMode: this.config.screenCombinationMode,
     };
@@ -2342,7 +2335,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private isDynamicSdrWhiteSupported(): boolean {
-    return this.isRunning && this.config?.hdr === true && this.config.hdrMode === HdrMode.HLG &&
+    return this.isRunning && this.shouldReportBrightnessAutomatically() && this.config?.hdrMode === HdrMode.HLG &&
       (this.hostFeatureFlags & LI_FF_DYNAMIC_SDR_WHITE) !== 0;
   }
 
