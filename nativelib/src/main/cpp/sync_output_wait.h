@@ -27,16 +27,15 @@ constexpr bool Is120Fps(double fps) {
     return fps >= 119.0 && fps <= 121.0;
 }
 
-// At 120 fps, cover the first 5.5 ms with fewer codec calls, then
-// shorten the budget near expected output. The codec may wake on a
-// ready frame. Never use this longer budget for a software sleep.
+// At 120 fps, let the codec wake on output instead of making several short
+// queries near the first frame boundary. Keep software retries capped at 1 ms
+// and never block a query when input is queued.
 constexpr int64_t CoalescedQueryUs(bool queued, int64_t newestInputMs, int64_t nowMs) {
     const auto normalUs = QueryTimeoutUs(queued, newestInputMs, nowMs);
     if (normalUs == 0) return 0;
-    const auto age = nowMs - newestInputMs;
-    if (age <= 2) return 5500 - age * 1000;
-    if (age >= kFreshInputMs && age <= 6) return 2500;
-    return normalUs;
+    constexpr int64_t frameMs = 1000 / 120;
+    constexpr int64_t maxQueryUs = 5500;
+    return nowMs - newestInputMs < frameMs ? maxQueryUs : normalUs;
 }
 
 // Some codecs return TRY_AGAIN_LATER early. Back off only for the remainder
