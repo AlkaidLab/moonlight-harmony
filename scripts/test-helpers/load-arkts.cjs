@@ -13,7 +13,8 @@ const { stripTypeScriptTypes } = require('node:module');
 function enumsToObjects(source) {
   return source.replace(/^([ \t]*)(?:export\s+)?enum\s+(\w+)\s*\{([\s\S]*?)\}/gm,
     (match, indent, name, body) => {
-      const members = body.split(',').map(entry => entry.trim()).filter(Boolean);
+      // Ignore trailing comments before splitting enum members (e.g. audio channel masks).
+      const members = body.replace(/(^|\s)\/\/.*$/gm, '$1').split(',').map(entry => entry.trim()).filter(Boolean);
       const properties = members.map(entry => {
         const parts = entry.split('=');
         if (parts.length < 2) {

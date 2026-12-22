@@ -770,7 +770,7 @@ export class SettingsService {
       enableSyncDecode: enableSyncDecode,
       enableVrr: enableVrr,
       enableVsync: enableVsync,
-      timestampImmediateFrames: !developerMode || await this.getBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, true),
+      timestampImmediateFrames: developerMode && await this.getBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false),
       enableHostPacedPresentation: enableHostPacedPresentation,
       enablePostProcess: enablePostProcess,
       sdrToHdrMode: sdrToHdrMode,
