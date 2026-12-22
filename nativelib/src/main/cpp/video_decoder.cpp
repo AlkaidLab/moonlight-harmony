@@ -876,7 +876,7 @@ int VideoDecoder::Start() {
     
     // Reset before publishing the new session to the input callback.
     backlogWatch_ = {};
-    drainUntilMs_.store(0);
+    drain_.Cancel();
     running_ = true;
 
     // 同步模式：启动解码线程
@@ -900,7 +900,10 @@ int VideoDecoder::Stop() {
     // 同步模式：停止解码线程
     // 必须先 join 线程（等待 shared_lock 释放），再获取 unique_lock
     if (syncDecodeRunning_) {
-        syncDecodeRunning_ = false;
+        {
+            std::lock_guard<std::mutex> lock(timestampMutex_);
+            syncDecodeRunning_ = false;
+        }
         pendingFrameCond_.notify_all();
         if (syncDecodeThread_.joinable()) {
             syncDecodeThread_.join();
@@ -998,7 +1001,7 @@ void VideoDecoder::Cleanup() {
     {
         std::lock_guard<std::mutex> lock(timestampMutex_);
         timestampEntries_.fill({});
-        timestampWriteIndex_ = 0;
+        timestampWriteCount_ = 0;
     }
     
     {
@@ -1078,11 +1081,11 @@ void VideoDecoder::RecordEnqueueTimestamp(int64_t timestamp) {
     const int64_t enqueueTimeMs = GetSteadyTimeMs();
     std::lock_guard<std::mutex> lock(timestampMutex_);
 
-    TimestampEntry& entry = timestampEntries_[timestampWriteIndex_];
+    TimestampEntry& entry = timestampEntries_[timestampWriteCount_ % timestampEntries_.size()];
     entry.pts = timestamp;
     entry.enqueueTimeMs = enqueueTimeMs;
     entry.valid = true;
-    timestampWriteIndex_ = (timestampWriteIndex_ + 1) % timestampEntries_.size();
+    ++timestampWriteCount_;
 }
 
 int64_t VideoDecoder::TakeEnqueueTimestamp(int64_t timestamp) {
@@ -1091,7 +1094,7 @@ int64_t VideoDecoder::TakeEnqueueTimestamp(int64_t timestamp) {
     // Search newest-first so a repeated PTS resolves to the latest submission.
     for (size_t offset = 0; offset < timestampEntries_.size(); ++offset) {
         const size_t index =
-            (timestampWriteIndex_ + timestampEntries_.size() - 1 - offset) % timestampEntries_.size();
+            (timestampWriteCount_ + timestampEntries_.size() - 1 - offset) % timestampEntries_.size();
         TimestampEntry& entry = timestampEntries_[index];
         if (entry.valid && entry.pts == timestamp) {
             entry.valid = false;
@@ -1205,16 +1208,17 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     // reference. Never sleep in the network callback. A spontaneous IDR
     // can safely end the drain early. Otherwise L3 requests a keyframe
     // before further predictive frames can reach the decoder.
-    const int64_t untilMs = drainUntilMs_.load(std::memory_order_relaxed);
-    if (untilMs != 0) {
+    if (config_.decoderMode == DecoderMode::SYNC) {
         if (frameType == VideoFrameType::I_FRAME) {
-            drainUntilMs_.store(0);
-        } else if (GetSteadyTimeMs() < untilMs && !latencyRecoveryActive_.load()) {
-            UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
-            RecordDroppedFrames(DropReason::L3);
-            return 0;
-        } else {
-            drainUntilMs_.store(0);
+            // Also invalidate a decision still in flight when the deadline is zero.
+            drain_.Cancel();
+        } else if (const int64_t untilMs = drain_.Deadline()) {
+            if (GetSteadyTimeMs() < untilMs && !latencyRecoveryActive_.load()) {
+                UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
+                RecordDroppedFrames(DropReason::L3);
+                return 0;
+            }
+            drain_.Cancel();
             latencyRecoveryActive_.store(true);
         }
     }
@@ -1245,6 +1249,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
             bool canDirectSubmit = orderLock.owns_lock();
             if (canDirectSubmit) {
                 std::lock_guard<std::mutex> queueLock(pendingFrameMutex_);
+                if (!AllowSyncInputLocked(frameType)) return -1;
                 canDirectSubmit = pendingFrameQueue_.empty();
             }
             if (canDirectSubmit) {
@@ -1266,7 +1271,10 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
                             CopySegmentsToBuffer(bufferAddr, segments, segmentCount);
                             
                             auto attr = MakeInputBufferAttr(totalSize, timestamp, frameType);
-                            OH_AVBuffer_SetBufferAttr(inputBuffer, &attr);
+                            if (OH_AVBuffer_SetBufferAttr(inputBuffer, &attr) != AV_ERR_OK) {
+                                OH_LOG_ERROR(LOG_APP, "Scatter sync: SetBufferAttr failed");
+                                return -1;
+                            }
                             
                             RecordEnqueueTimestamp(timestamp);
                             
@@ -1291,11 +1299,24 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
         {
             uint64_t overflowCount = 0;
             std::lock_guard<std::mutex> lock(pendingFrameMutex_);
+            if (!AllowSyncInputLocked(frameType)) return -1;
+            bool lostKeyframe = false;
             while (pendingFrameQueue_.size() >= maxPendingFrames_) {
+                lostKeyframe |= pendingFrameQueue_.front().frameType == VideoFrameType::I_FRAME;
                 render_->DiscardPresentationFrame(
                     pendingFrameQueue_.front().presentationTarget);
                 pendingFrameQueue_.pop();
                 overflowCount++;
+            }
+            if (lostKeyframe) {
+                overflowCount += DiscardDependentsLocked();
+                if (pendingFrameQueue_.empty() && frameType != VideoFrameType::I_FRAME) {
+                    pendingFrameCount_.store(0, std::memory_order_relaxed);
+                    latencyRecoveryStartMs_.store(0);
+                    latencyRecoveryActive_.store(true);
+                    RecordDroppedFrames(DropReason::QUEUE_OVERFLOW, overflowCount + 1);
+                    return -1; // DR_NEED_IDR; do not enqueue a dependent P-frame.
+                }
             }
             if (overflowCount > 0) {
                 RecordDroppedFrames(DropReason::QUEUE_OVERFLOW, overflowCount);
@@ -1311,13 +1332,16 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
             frame.presentationTarget = presentationTarget.GetTarget();
             
             pendingFrameQueue_.push(std::move(frame));
-            pendingFrameCount_.store(pendingFrameQueue_.size(), std::memory_order_relaxed);
+            {
+                std::lock_guard<std::mutex> publish(timestampMutex_);
+                pendingFrameCount_.store(pendingFrameQueue_.size(), std::memory_order_relaxed);
+            }
             pendingFrameCond_.notify_one();
             presentationTarget.Commit();
             
             // 队列溢出 = 丢弃了中间 P 帧 → 后续 P 帧缺少参考帧会损坏
             // 激活恢复模式：丢弃后续 P 帧，等待 IDR 重建参考链
-            if (overflowCount > 0 && !latencyRecoveryActive_.exchange(true)) {
+            if (overflowCount > 0 && !lostKeyframe && !latencyRecoveryActive_.exchange(true)) {
                 LiRequestIdrFrame();
                 OH_LOG_WARN(LOG_APP, "Scatter sync: queue overflow, requesting IDR recovery");
             }
@@ -2018,15 +2042,13 @@ int VideoDecoder::CheckLatencyRecovery(VideoFrameType frameType, int size, int f
     return 0;
 }
 
-int64_t VideoDecoder::NewestPendingInputTimeMs() {
-    std::lock_guard<std::mutex> lock(timestampMutex_);
+int64_t VideoDecoder::NewestPendingInputTimeMsLocked() const {
     const auto& latest = timestampEntries_[
-        (timestampWriteIndex_ + timestampEntries_.size() - 1) % timestampEntries_.size()];
+        (timestampWriteCount_ + timestampEntries_.size() - 1) % timestampEntries_.size()];
     return latest.valid ? latest.enqueueTimeMs : 0;
 }
 
-bool VideoDecoder::NoTrackedInputs() {
-    std::lock_guard<std::mutex> lock(timestampMutex_);
+bool VideoDecoder::NoTrackedInputsLocked() const {
     return std::none_of(timestampEntries_.begin(), timestampEntries_.end(),
                         [](const TimestampEntry& entry) { return entry.valid; });
 }
@@ -2085,6 +2107,8 @@ void VideoDecoder::SyncDecodeLoop() {
                 // 解码器输入满了，先处理输出
                 break;
             } else {
+                // Request only after releasing the submission and codec locks.
+                if (inputResult == kSyncNeedIdr) LiRequestIdrFrame();
                 // 错误，退出批量处理
                 break;
             }
@@ -2092,7 +2116,13 @@ void VideoDecoder::SyncDecodeLoop() {
         
         // 2. 处理输出 - 核心任务（优先级高于输入）
         // Only the first output query may wait. Input and drain-to-latest stay nonblocking.
-        const int64_t newestInputMs = NewestPendingInputTimeMs();
+        int64_t newestInputMs;
+        size_t writeCount;
+        {
+            std::lock_guard<std::mutex> lock(timestampMutex_);
+            newestInputMs = NewestPendingInputTimeMsLocked();
+            writeCount = timestampWriteCount_;
+        }
         const bool pending = pendingFrameCount_.load(std::memory_order_relaxed) != 0;
         const auto queryStart = std::chrono::steady_clock::now();
         const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -2114,8 +2144,9 @@ void VideoDecoder::SyncDecodeLoop() {
             // result when no timestamp or queued input remains. Release
             // the codec lock before the normal interruptible 2 ms wait.
             if (coalesce && drainEmpty && !pending) {
-                std::unique_lock<std::mutex> lock(pendingFrameMutex_);
-                if (pendingFrameQueue_.empty() && running_ && syncDecodeRunning_ && NoTrackedInputs()) {
+                std::unique_lock<std::mutex> lock(timestampMutex_);
+                if (pendingFrameCount_.load(std::memory_order_relaxed) == 0 &&
+                    running_ && syncDecodeRunning_ && NoTrackedInputsLocked()) {
                     pendingFrameCond_.wait_for(lock, std::chrono::microseconds(
                         SyncOutputWait::RetryDelayUs(0, 0, false)));
                 }
@@ -2168,15 +2199,15 @@ void VideoDecoder::SyncDecodeLoop() {
             
             const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - queryStart).count();
-            std::unique_lock<std::mutex> lock(pendingFrameMutex_);
-            const bool queued = !pendingFrameQueue_.empty();
+            std::unique_lock<std::mutex> lock(timestampMutex_);
+            const bool queued = pendingFrameCount_.load(std::memory_order_relaxed) != 0;
             const int64_t retryUs = SyncOutputWait::RetryDelayUs(timeoutUs, elapsedUs, queued);
             if (syncDecodeRunning_ && retryUs > 0) {
                 if (queued) {
                     lock.unlock();
                     std::this_thread::sleep_for(std::chrono::microseconds(retryUs));
-                } else if (timeoutUs > 0 || NewestPendingInputTimeMs() == newestInputMs) {
-                    // A direct submission may have notified us during a zero-timeout query.
+                } else if (timestampWriteCount_ == writeCount) {
+                    // A direct input may have arrived during either kind of query.
                     pendingFrameCond_.wait_for(lock, std::chrono::microseconds(retryUs));
                 }
             }
@@ -2220,7 +2251,41 @@ void VideoDecoder::SyncDecodeLoop() {
                 firstFrameRendered, totalQueueInputSuccess, totalOutputSuccess);
 }
 
-// 返回值: 1=成功, 0=正常等待/无数据, -1=API错误
+// A queued I-frame can fail between CheckLatencyRecovery and admission.
+// Serialize the recheck with RecoverFailedKeyframe. A replacement I-frame
+// racing that failure must also be allowed to restart the reference chain.
+bool VideoDecoder::AllowSyncInputLocked(VideoFrameType type) {
+    if (!latencyRecoveryActive_.load(std::memory_order_relaxed)) return true;
+    if (type == VideoFrameType::I_FRAME) {
+        latencyRecoveryStartMs_.store(0);
+        latencyRecoveryActive_.store(false);
+        return true;
+    }
+    RecordDroppedFrames(DropReason::L3);
+    return false;
+}
+
+uint64_t VideoDecoder::DiscardDependentsLocked() {
+    return SyncOutputWait::DiscardDependents(pendingFrameQueue_, VideoFrameType::I_FRAME,
+        [this](const PendingFrame& frame) {
+            render_->DiscardPresentationFrame(frame.presentationTarget);
+        });
+}
+
+// Called with syncInputOrderMutex_ held. The network callback has already
+// returned DR_OK for this I-frame. Reject its dependents, including a producer
+// that passed CheckLatencyRecovery before we acquired the queue lock.
+bool VideoDecoder::RecoverFailedKeyframe() {
+    std::lock_guard<std::mutex> lock(pendingFrameMutex_);
+    RecordDroppedFrames(DropReason::L3, 1 + DiscardDependentsLocked());
+    pendingFrameCount_.store(pendingFrameQueue_.size(), std::memory_order_relaxed);
+    if (!pendingFrameQueue_.empty()) return false;
+    latencyRecoveryStartMs_.store(0);
+    latencyRecoveryActive_.store(true);
+    return true;
+}
+
+// A lost reference may require an IDR request after releasing all locks.
 int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     if (decoder_ == nullptr || !syncDecodeRunning_) {
         return 0;
@@ -2268,6 +2333,12 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     }
     PresentationTargetGuard presentationTarget(
         render_, frame.presentationTarget);
+    auto failedSubmission = [&]() {
+        if (frame.frameType == VideoFrameType::I_FRAME && RecoverFailedKeyframe()) {
+            return kSyncNeedIdr;
+        }
+        return -1;
+    };
     // 成功获得输入 buffer，继续处理帧
     static bool firstInputLog = true;
     if (firstInputLog) {
@@ -2279,28 +2350,31 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     OH_AVBuffer* inputBuffer = pfn_GetInputBuffer(decoder_, inputIndex);
     if (inputBuffer == nullptr) {
         OH_LOG_ERROR(LOG_APP, "Sync GetInputBuffer failed");
-        return -1;  // API 错误
+        return failedSubmission();  // API 错误
     }
     
     // 填充数据
     uint8_t* bufferAddr = OH_AVBuffer_GetAddr(inputBuffer);
     if (bufferAddr == nullptr) {
         OH_LOG_ERROR(LOG_APP, "Sync: failed to get buffer address");
-        return -1;  // API 错误
+        return failedSubmission();  // API 错误
     }
     
     int32_t capacity = OH_AVBuffer_GetCapacity(inputBuffer);
     if (static_cast<int>(frame.data.size()) > capacity) {
         OH_LOG_ERROR(LOG_APP, "Sync: frame size %{public}zu > capacity %{public}d", 
                      frame.data.size(), capacity);
-        return -1;  // 数据错误
+        return failedSubmission();  // 数据错误
     }
     
     memcpy(bufferAddr, frame.data.data(), frame.data.size());
     
     // 设置 buffer 属性
     auto attr = MakeInputBufferAttr(static_cast<int32_t>(frame.data.size()), frame.timestamp, frame.frameType);
-    OH_AVBuffer_SetBufferAttr(inputBuffer, &attr);
+    if (OH_AVBuffer_SetBufferAttr(inputBuffer, &attr) != AV_ERR_OK) {
+        OH_LOG_ERROR(LOG_APP, "Sync SetBufferAttr failed");
+        return failedSubmission();
+    }
     
     // 记录入队时间
     RecordEnqueueTimestamp(frame.timestamp);
@@ -2310,7 +2384,7 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     if (ret != AV_ERR_OK) {
         TakeEnqueueTimestamp(frame.timestamp);
         OH_LOG_ERROR(LOG_APP, "Sync PushInputBuffer failed: %{public}d", ret);
-        return -1;  // API 错误
+        return failedSubmission();  // API 错误
     }
 
     presentationTarget.Commit();
@@ -2450,6 +2524,7 @@ int VideoDecoder::SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty) {
     
     // Step 2 consumes only the newest decoded frame and looks up the target
     // prepared before decode. Drained targets are removed above.
+    const uint64_t generation = drain_.Generation();
     SubmitDecodedFrame(decoder_, latestIndex, latestAttr,
                        enqueueTimeMs, outputTimeMs);
 
@@ -2459,9 +2534,10 @@ int VideoDecoder::SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty) {
             !render_->IsHostPacedPresentationActive())) {
         const int64_t lag = outputTimeMs - enqueueTimeMs;
         const int64_t drain = SyncOutputWait::DrainMs(lag);
-        drainUntilMs_.store(outputTimeMs + drain);
-        OH_LOG_WARN(LOG_APP, "Sync backlog %{public}lldms, drain for %{public}lldms before IDR",
-                    static_cast<long long>(lag), static_cast<long long>(drain));
+        if (drain_.TryStart(generation, outputTimeMs + drain)) {
+            OH_LOG_WARN(LOG_APP, "Sync backlog %{public}lldms, drain for %{public}lldms before IDR",
+                        static_cast<long long>(lag), static_cast<long long>(drain));
+        }
     }
 
     return 1;  // 成功渲染一帧

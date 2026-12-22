@@ -5,8 +5,59 @@
 #include "sync_output_wait.h"
 
 #include <cassert>
+#include <queue>
+#include <thread>
+
+namespace {
+void TestDrainCancellation() {
+    SyncOutputWait::DrainControl drain;
+    // The output decision is in flight, but no deadline exists when the I-frame arrives.
+    const auto old = drain.Generation();
+    std::thread keyframe([&] { drain.Cancel(); });
+    keyframe.join();
+    assert(!drain.TryStart(old, 1048));
+    assert(drain.Deadline() == 0);
+
+    // Opposite ordering: a published drain is cleared immediately.
+    const auto next = drain.Generation();
+    assert(drain.TryStart(next, 2048));
+    assert(drain.Deadline() == 2048);
+    drain.Cancel();
+    assert(drain.Deadline() == 0);
+    assert(!drain.TryStart(next, 2048));
+    assert(drain.TryStart(drain.Generation(), 3048));
+    assert(drain.Deadline() == 3048);
+}
+
+void TestLostQueuedKeyframe() {
+    enum class Type { I, P };
+    struct Frame { Type frameType; int target; };
+    std::queue<Frame> frames;
+    int released = 0;
+    auto discard = [&](const Frame& frame) {
+        assert(frame.frameType == Type::P);
+        assert(frame.target == ++released);
+    };
+    // Preserve a later independent chain, releasing each abandoned target once.
+    frames.push({Type::P, 1});
+    frames.push({Type::P, 2});
+    frames.push({Type::I, 10});
+    frames.push({Type::P, 3});
+    assert(SyncOutputWait::DiscardDependents(frames, Type::I, discard) == 2);
+    assert(frames.size() == 2 && frames.front().target == 10);
+    assert(SyncOutputWait::DiscardDependents(frames, Type::I, discard) == 0);
+
+    // If that I-frame fails too there is no reference left. Request a fresh IDR.
+    frames.pop();
+    assert(SyncOutputWait::DiscardDependents(frames, Type::I, discard) == 1);
+    assert(frames.empty() && released == 3);
+    assert(SyncOutputWait::DiscardDependents(frames, Type::I, discard) == 0);
+}
+} // namespace
 
 int main() {
+    TestDrainCancellation();
+    TestLostQueuedKeyframe();
     using namespace SyncOutputWait;
     assert(QueryTimeoutUs(false, 0, 10) == 0);
     assert(QueryTimeoutUs(false, 100, 99) == 0);

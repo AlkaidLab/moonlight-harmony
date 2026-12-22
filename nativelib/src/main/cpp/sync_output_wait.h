@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <mutex>
 
 namespace SyncOutputWait {
 // Limit short polling to recent input. Decoder drops or a flush can leave an
@@ -53,6 +55,46 @@ constexpr int64_t DrainMs(int64_t lagMs) {
     if (lagMs <= keepMs) return 0;
     return lagMs - keepMs < limitMs ? lagMs - keepMs : limitMs;
 }
+
+// After losing a queued reference, preserve the next independent chain.
+// The caller owns the queue lock and releases each discarded PTS target.
+template<class Queue, class FrameType, class Discard>
+uint64_t DiscardDependents(Queue& queue, FrameType keyframe, Discard discard) {
+    uint64_t count = 0;
+    while (!queue.empty() && queue.front().frameType != keyframe) {
+        discard(queue.front());
+        queue.pop();
+        ++count;
+    }
+    return count;
+}
+
+// One output thread proposes a drain. Keyframes invalidate even a proposal
+// that has already passed Observe(). Only the rare transitions take this lock.
+class DrainControl {
+public:
+    uint64_t Generation() const { return generation_.load(std::memory_order_relaxed); }
+
+    void Cancel() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        generation_.fetch_add(1, std::memory_order_relaxed);
+        untilMs_.store(0, std::memory_order_release);
+    }
+
+    bool TryStart(uint64_t generation, int64_t untilMs) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (generation != Generation()) return false;
+        untilMs_.store(untilMs, std::memory_order_release);
+        return true;
+    }
+
+    int64_t Deadline() const { return untilMs_.load(std::memory_order_acquire); }
+
+private:
+    std::mutex mutex_;
+    std::atomic<uint64_t> generation_{0};
+    std::atomic<int64_t> untilMs_{0};
+};
 
 // A fast decoder can still stay several frames behind the input for seconds.
 // Only the synchronous output thread owns this state. Leave short bursts and
