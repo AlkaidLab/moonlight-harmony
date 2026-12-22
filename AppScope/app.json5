@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.alkaidlab.sdream",
     "vendor": "AlkaidLab",
-    "versionCode": 1000830,
-    "versionName": "1.0.0.830",
+    "versionCode": 1000833,
+    "versionName": "1.0.0.833",
     "icon": "$media:layered_icon",
     "label": "$string:app_name",
     "bundleType": "app",
