@@ -31,6 +31,16 @@ for (const [name, mode, current, expected] of [
   });
 }
 
+test('target lead distinguishes late frames from small positive lead and retains the aggregate', () => {
+  const stats = Object.assign(new report.StreamReportStats(), {
+    presentationLeadUnder1Ms: 10, presentationLeadLateOver2Ms: 1,
+    presentationLeadLateUpTo2Ms: 2, presentationLeadUnder500Us: 3, presentationLead500UsTo1Ms: 4
+  });
+  const text = report.buildStreamDiagnosticsText(stats, null, 'game', 20000);
+  assert.ok(text.includes('target-lead: <1ms=10,'));
+  assert.ok(text.includes('target-lead-detail: <-2ms=1, [-2,0)ms=2, [0,0.5)ms=3, [0.5,1)ms=4'));
+});
+
 test('display follows the streaming window across screens', async () => {
   let displayId = 0;
   const win = {

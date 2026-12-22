@@ -1,3 +1,7 @@
+// Keep standalone test checks active in release builds too.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "presentation_scheduler.h"
 #include "two_step_presentation_scheduler.h"
 
@@ -348,9 +352,30 @@ void TestDiagnosticsCountWithoutChangingTimelineReset() {
     scheduler.ResetStats();
     assert(scheduler.GetStats().preparedTargets == 0);
 }
+
+void TestSignedLeadBuckets() {
+    TwoStepPresentationScheduler scheduler;
+    scheduler.Configure(90);
+    for (int64_t lead : {-2000001, -2000000, -1, 0, 499999, 500000, 999999, 1000000}) {
+        scheduler.Reset();
+        assert(scheduler.PrepareFrame(0, kStartNs));
+        auto plan = scheduler.PlanDecodedFrame(0, kStartNs + scheduler.GetInitialLeadNs() - lead);
+        assert(plan.event == PreparedPresentationEvent::EXPIRED_TARGET);
+        assert(plan.targetLeadNs == lead);
+    }
+    const auto stats = scheduler.GetStats();
+    assert(stats.expiredTargets == 8 && stats.leadUnder1Ms == 7 && stats.lead1To2Ms == 1);
+    assert(stats.leadLateOver2Ms == 1 && stats.leadLateUpTo2Ms == 2);
+    assert(stats.leadUnder500Us == 2 && stats.lead500UsTo1Ms == 2);
+    scheduler.ResetStats();
+    const auto cleared = scheduler.GetStats();
+    assert(cleared.leadLateOver2Ms + cleared.leadLateUpTo2Ms +
+           cleared.leadUnder500Us + cleared.lead500UsTo1Ms == 0);
+}
 } // namespace
 
 int main() {
+    TestSignedLeadBuckets();
     TestDecodeTimeConsumesPreparedLead();
     TestExpiredPreparedTargetRendersImmediately();
     TestMissingTargetDoesNotPoisonNewTimeline();

@@ -79,6 +79,10 @@ export class StreamReportStats {
   immediateAtTimeCalls: number = 0;
   immediateFallbacks: number = 0;
   presentationLeadUnder1Ms: number = 0;
+  presentationLeadLateOver2Ms: number = 0;
+  presentationLeadLateUpTo2Ms: number = 0;
+  presentationLeadUnder500Us: number = 0;
+  presentationLead500UsTo1Ms: number = 0;
   presentationLead1To2Ms: number = 0;
   presentationLead2To4Ms: number = 0;
   presentationLead4To8Ms: number = 0;
@@ -455,6 +459,10 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
     ', 2-4ms=' + formatDiagnosticCount(stats.presentationLead2To4Ms) +
     ', 4-8ms=' + formatDiagnosticCount(stats.presentationLead4To8Ms) +
     ', >=8ms=' + formatDiagnosticCount(stats.presentationLeadAtLeast8Ms));
+  lines.push('target-lead-detail: <-2ms=' + formatDiagnosticCount(stats.presentationLeadLateOver2Ms) +
+    ', [-2,0)ms=' + formatDiagnosticCount(stats.presentationLeadLateUpTo2Ms) +
+    ', [0,0.5)ms=' + formatDiagnosticCount(stats.presentationLeadUnder500Us) +
+    ', [0.5,1)ms=' + formatDiagnosticCount(stats.presentationLead500UsTo1Ms));
   lines.push('sync-drain: events=' + formatDiagnosticCount(stats.syncDrainEvents) +
     ', frames=' + formatDiagnosticCount(stats.syncDrainFrames) +
     ', pending-high-water=' + formatDiagnosticCount(stats.presentationPendingHighWater));

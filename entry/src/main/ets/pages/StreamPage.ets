@@ -2050,6 +2050,10 @@ struct StreamPage {
       snapshot.immediateAtTimeCalls = sessionStats.immediateAtTimeCalls;
       snapshot.immediateFallbacks = sessionStats.immediateFallbacks;
       snapshot.presentationLeadUnder1Ms = sessionStats.presentationLeadUnder1Ms;
+      snapshot.presentationLeadLateOver2Ms = sessionStats.presentationLeadLateOver2Ms;
+      snapshot.presentationLeadLateUpTo2Ms = sessionStats.presentationLeadLateUpTo2Ms;
+      snapshot.presentationLeadUnder500Us = sessionStats.presentationLeadUnder500Us;
+      snapshot.presentationLead500UsTo1Ms = sessionStats.presentationLead500UsTo1Ms;
       snapshot.presentationLead1To2Ms = sessionStats.presentationLead1To2Ms;
       snapshot.presentationLead2To4Ms = sessionStats.presentationLead2To4Ms;
       snapshot.presentationLead4To8Ms = sessionStats.presentationLead4To8Ms;

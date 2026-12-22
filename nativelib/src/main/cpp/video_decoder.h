@@ -323,6 +323,7 @@ private:
     // 同步模式输出处理
     // 返回值: 1=成功, 0=正常等待/无数据, -1=API错误
     int SyncProcessOutput(int64_t timeoutUs);
+    int64_t NewestPendingInputTimeMs();
     
     // 更新接收帧统计
     void UpdateReceivedStats(int size, int frameNumber, uint16_t hostProcessingLatency);

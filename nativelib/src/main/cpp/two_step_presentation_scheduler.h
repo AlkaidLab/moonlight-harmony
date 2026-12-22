@@ -40,6 +40,10 @@ struct TwoStepPresentationStats {
     uint64_t immediateAtTimeCalls = 0;
     uint64_t immediateFallbacks = 0;
     uint64_t leadUnder1Ms = 0;
+    uint64_t leadLateOver2Ms = 0;
+    uint64_t leadLateUpTo2Ms = 0;
+    uint64_t leadUnder500Us = 0;
+    uint64_t lead500UsTo1Ms = 0;
     uint64_t lead1To2Ms = 0;
     uint64_t lead2To4Ms = 0;
     uint64_t lead4To8Ms = 0;
