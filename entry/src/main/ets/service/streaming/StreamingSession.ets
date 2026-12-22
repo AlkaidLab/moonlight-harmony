@@ -1953,7 +1953,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.nativeModule.setDecoderBufferCount(this.config.decoderBufferCount);
     this.nativeModule.setDecoderSyncMode(this.config.enableSyncDecode);
     this.nativeModule.setVsyncEnabled(this.config.enableVsync);
-    this.nativeModule.setTimestampImmediateFrames(this.config.timestampImmediateFrames ?? false);
+    this.nativeModule.setTimestampImmediateFrames(this.config.timestampImmediateFrames ?? true);
     this.nativeModule.setHostPacedPresentationEnabled(
       this.config.enableHostPacedPresentation ?? true);
     this.nativeModule.setVrrEnabled(this.config.enableVrr);

@@ -12,11 +12,7 @@ int main() {
         return ++calls == 1;
     };
 
-    assert(!policy.TryTimestamp(true, clock, submit));
-    assert(policy.Frames() == 1 && reads == 0 && calls == 0);
-    assert(policy.Fallbacks() == 0);
-
-    policy.BeginSession(true);
+    // A fresh renderer uses the timestamp path without a developer override.
     assert(policy.TryTimestamp(true, clock, submit));
     assert(policy.Frames() == 1 && policy.Calls() == 1 && policy.Fallbacks() == 0);
     assert(!policy.TryTimestamp(true, clock, submit)); // codec error
