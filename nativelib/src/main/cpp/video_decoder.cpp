@@ -18,6 +18,7 @@
 #define LOG_TAG "VideoDecoder"
 
 #include "video_decoder.h"
+#include "sync_output_wait.h"
 #include "hdr_vivid_metadata_scanner.h"
 #include "native_render.h"
 #include "gl_post_processor.h"
@@ -405,8 +406,8 @@ static constexpr double kEmaAlphaNormal = 0.1;     // 普通帧权重
 // 直接提交超时（在网络回调线程中）：必须为 0 以避免阻塞网络线程
 // 参考官方文档：timeoutUs = 0 表示立即退出，不等待
 static constexpr int64_t kSyncDirectSubmitTimeoutUs = 0;
-// SyncDecodeLoop 中输入/输出查询超时：同样为 0，由循环自身控制节奏
-static constexpr int64_t kSyncLoopQueryTimeoutUs = 0;
+// 后备队列的输入查询也不能阻塞输出。
+static constexpr int64_t kSyncInputQueryTimeoutUs = 0;
 
 // 延迟恢复常量
 // L1: 同步模式 drain-to-latest（始终丢弃堆积帧，仅渲染最新帧）
@@ -1997,6 +1998,13 @@ int VideoDecoder::CheckLatencyRecovery(VideoFrameType frameType, int size, int f
     return 0;
 }
 
+int64_t VideoDecoder::NewestPendingInputTimeMs() {
+    std::lock_guard<std::mutex> lock(timestampMutex_);
+    const auto& latest = timestampEntries_[
+        (timestampWriteIndex_ + timestampEntries_.size() - 1) % timestampEntries_.size()];
+    return latest.valid ? latest.enqueueTimeMs : 0;
+}
+
 void VideoDecoder::SyncDecodeLoop() {
     OH_LOG_INFO(LOG_APP, "Sync decode loop started (output-focused mode), decoder=%{public}p", static_cast<void*>(decoder_));
     
@@ -2041,7 +2049,7 @@ void VideoDecoder::SyncDecodeLoop() {
             }
             
             // 有后备帧，尝试提交（注意：不持有锁时调用，避免死锁）
-            int inputResult = SyncProcessInput(kSyncLoopQueryTimeoutUs);
+            int inputResult = SyncProcessInput(kSyncInputQueryTimeoutUs);
             if (inputResult > 0) {
                 totalQueueInputSuccess++;
                 queueProcessed++;
@@ -2055,7 +2063,12 @@ void VideoDecoder::SyncDecodeLoop() {
         }
         
         // 2. 处理输出 - 核心任务（优先级高于输入）
-        int outputResult = SyncProcessOutput(kSyncLoopQueryTimeoutUs);
+        // Only the first output query may wait. Input and drain-to-latest stay nonblocking.
+        const int64_t newestInputMs = NewestPendingInputTimeMs();
+        const int64_t timeoutUs = SyncOutputWait::QueryTimeoutUs(
+            pendingFrameCount_.load(std::memory_order_relaxed) != 0, newestInputMs, GetSteadyTimeMs());
+        const auto queryStart = std::chrono::steady_clock::now();
+        int outputResult = SyncProcessOutput(timeoutUs);
         if (outputResult > 0) {
             totalOutputSuccess++;
             consecutiveOutputErrors = 0;
@@ -2110,18 +2123,19 @@ void VideoDecoder::SyncDecodeLoop() {
                 consecutiveOutputErrors = 0;
             }
             
-            // 短暂让出 CPU
-            // 主路径：直接提交成功后 pendingFrameCond_ 会被 notify，立即唤醒
-            // 超时只是兜底，不影响正常延迟
+            const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - queryStart).count();
             std::unique_lock<std::mutex> lock(pendingFrameMutex_);
-            if (pendingFrameQueue_.empty() && syncDecodeRunning_) {
-                // 队列空：等待 notify 或超时（2ms 兜底轮询，确保输出不被遗漏）
-                pendingFrameCond_.wait_for(lock, std::chrono::milliseconds(2));
-            } else if (syncDecodeRunning_) {
-                // 队列非空但解码器还没输出：短暂休眠避免空轮询烧 CPU
-                // 1ms 足够让解码器推进，远短于帧间隔
-                lock.unlock();
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            const bool queued = !pendingFrameQueue_.empty();
+            const int64_t retryUs = SyncOutputWait::RetryDelayUs(timeoutUs, elapsedUs, queued);
+            if (syncDecodeRunning_ && retryUs > 0) {
+                if (queued) {
+                    lock.unlock();
+                    std::this_thread::sleep_for(std::chrono::microseconds(retryUs));
+                } else if (timeoutUs > 0 || NewestPendingInputTimeMs() == newestInputMs) {
+                    // A direct submission may have notified us during a zero-timeout query.
+                    pendingFrameCond_.wait_for(lock, std::chrono::microseconds(retryUs));
+                }
             }
         }
         

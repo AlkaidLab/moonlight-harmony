@@ -130,7 +130,17 @@ void TwoStepPresentationScheduler::NoteSubmittedPts(int64_t ptsUs) {
 
 void TwoStepPresentationScheduler::RecordTargetLead(int64_t targetLeadNs) {
     if (targetLeadNs < kNanosecondsPerMillisecond) {
+        // Keep the historical aggregate for comparisons with earlier reports.
         stats_.leadUnder1Ms++;
+        if (targetLeadNs < -2 * kNanosecondsPerMillisecond) {
+            stats_.leadLateOver2Ms++;
+        } else if (targetLeadNs < 0) {
+            stats_.leadLateUpTo2Ms++;
+        } else if (targetLeadNs < kNanosecondsPerMillisecond / 2) {
+            stats_.leadUnder500Us++;
+        } else {
+            stats_.lead500UsTo1Ms++;
+        }
     } else if (targetLeadNs < 2 * kNanosecondsPerMillisecond) {
         stats_.lead1To2Ms++;
     } else if (targetLeadNs < 4 * kNanosecondsPerMillisecond) {

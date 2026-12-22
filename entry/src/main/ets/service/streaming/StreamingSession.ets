@@ -136,6 +136,10 @@ export interface StreamStats {
   immediateAtTimeCalls: number;
   immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
+  presentationLeadLateOver2Ms: number;
+  presentationLeadLateUpTo2Ms: number;
+  presentationLeadUnder500Us: number;
+  presentationLead500UsTo1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
   presentationLead4To8Ms: number;
@@ -331,6 +335,10 @@ export interface VideoStats {
   immediateAtTimeCalls: number;
   immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
+  presentationLeadLateOver2Ms: number;
+  presentationLeadLateUpTo2Ms: number;
+  presentationLeadUnder500Us: number;
+  presentationLead500UsTo1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
   presentationLead4To8Ms: number;
@@ -606,6 +614,10 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     immediateAtTimeCalls: 0,
     immediateFallbacks: 0,
     presentationLeadUnder1Ms: 0, presentationLead1To2Ms: 0,
+    presentationLeadLateOver2Ms: 0,
+    presentationLeadLateUpTo2Ms: 0,
+    presentationLeadUnder500Us: 0,
+    presentationLead500UsTo1Ms: 0,
     presentationLead2To4Ms: 0, presentationLead4To8Ms: 0,
     presentationLeadAtLeast8Ms: 0, presentationPendingHighWater: 0
   };
@@ -1366,6 +1378,10 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.stats.immediateAtTimeCalls = vs.immediateAtTimeCalls || 0;
       this.stats.immediateFallbacks = vs.immediateFallbacks || 0;
       this.stats.presentationLeadUnder1Ms = vs.presentationLeadUnder1Ms || 0;
+      this.stats.presentationLeadLateOver2Ms = vs.presentationLeadLateOver2Ms || 0;
+      this.stats.presentationLeadLateUpTo2Ms = vs.presentationLeadLateUpTo2Ms || 0;
+      this.stats.presentationLeadUnder500Us = vs.presentationLeadUnder500Us || 0;
+      this.stats.presentationLead500UsTo1Ms = vs.presentationLead500UsTo1Ms || 0;
       this.stats.presentationLead1To2Ms = vs.presentationLead1To2Ms || 0;
       this.stats.presentationLead2To4Ms = vs.presentationLead2To4Ms || 0;
       this.stats.presentationLead4To8Ms = vs.presentationLead4To8Ms || 0;
@@ -1442,6 +1458,10 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       immediateAtTimeCalls: this.stats.immediateAtTimeCalls,
       immediateFallbacks: this.stats.immediateFallbacks,
       presentationLeadUnder1Ms: this.stats.presentationLeadUnder1Ms,
+      presentationLeadLateOver2Ms: this.stats.presentationLeadLateOver2Ms,
+      presentationLeadLateUpTo2Ms: this.stats.presentationLeadLateUpTo2Ms,
+      presentationLeadUnder500Us: this.stats.presentationLeadUnder500Us,
+      presentationLead500UsTo1Ms: this.stats.presentationLead500UsTo1Ms,
       presentationLead1To2Ms: this.stats.presentationLead1To2Ms,
       presentationLead2To4Ms: this.stats.presentationLead2To4Ms,
       presentationLead4To8Ms: this.stats.presentationLead4To8Ms,

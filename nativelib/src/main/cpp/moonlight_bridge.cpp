@@ -1951,6 +1951,10 @@ napi_value MoonBridge_GetVideoStats(napi_env env, napi_callback_info info) {
     setCounter("immediateAtTimeCalls", stats.presentation.immediateAtTimeCalls);
     setCounter("immediateFallbacks", stats.presentation.immediateFallbacks);
     setCounter("presentationLeadUnder1Ms", stats.presentation.leadUnder1Ms);
+    setCounter("presentationLeadLateOver2Ms", stats.presentation.leadLateOver2Ms);
+    setCounter("presentationLeadLateUpTo2Ms", stats.presentation.leadLateUpTo2Ms);
+    setCounter("presentationLeadUnder500Us", stats.presentation.leadUnder500Us);
+    setCounter("presentationLead500UsTo1Ms", stats.presentation.lead500UsTo1Ms);
     setCounter("presentationLead1To2Ms", stats.presentation.lead1To2Ms);
     setCounter("presentationLead2To4Ms", stats.presentation.lead2To4Ms);
     setCounter("presentationLead4To8Ms", stats.presentation.lead4To8Ms);
