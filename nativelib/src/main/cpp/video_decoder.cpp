@@ -1258,6 +1258,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
                                 presentationTarget.Commit();
                                 return 0;  // 直接提交成功
                             }
+                            TakeEnqueueTimestamp(timestamp);
                         }
                     }
                 } else if (ret == AV_ERR_UNSUPPORT) {
@@ -2265,6 +2266,7 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     // 提交输入 buffer
     ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
     if (ret != AV_ERR_OK) {
+        TakeEnqueueTimestamp(frame.timestamp);
         OH_LOG_ERROR(LOG_APP, "Sync PushInputBuffer failed: %{public}d", ret);
         return -1;  // API 错误
     }
