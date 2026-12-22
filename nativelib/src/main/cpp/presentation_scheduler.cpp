@@ -90,7 +90,7 @@ void PtsPresentationScheduler::ApplySlowDriftCorrection(
 }
 
 PresentationPlan PtsPresentationScheduler::PlanFrame(
-        int64_t ptsUs, int64_t decodedAtNs) {
+        int64_t ptsUs, int64_t decodedAtNs, bool refreshAnchor) {
     if (ptsUs < 0 || decodedAtNs <= 0) {
         PresentationPlan plan;
         plan.event = PresentationEvent::INVALID_PTS;
@@ -112,6 +112,11 @@ PresentationPlan PtsPresentationScheduler::PlanFrame(
         ptsDeltaUs > discontinuityNs_ / kNanosecondsPerMicrosecond) {
         return AnchorFrame(
             ptsUs, decodedAtNs, PresentationEvent::DISCONTINUITY);
+    }
+    // A feedback correction changes the phase, not the PTS sequence. Real
+    // discontinuities above still invalidate the previous sequence.
+    if (refreshAnchor) {
+        return AnchorFrame(ptsUs, decodedAtNs, PresentationEvent::INITIAL_ANCHOR);
     }
     lastPtsUs_ = ptsUs;
 

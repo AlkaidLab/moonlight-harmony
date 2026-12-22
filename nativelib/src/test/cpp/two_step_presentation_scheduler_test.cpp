@@ -372,9 +372,138 @@ void TestSignedLeadBuckets() {
     assert(cleared.leadLateOver2Ms + cleared.leadLateUpTo2Ms +
            cleared.leadUnder500Us + cleared.lead500UsTo1Ms == 0);
 }
+
+void TestFutureFeedbackKeepsInflightTargetsAndWatermark() {
+    TwoStepPresentationScheduler s;
+    s.Configure(120);
+    assert(s.PrepareFrame(0, kStartNs));
+    s.DiscardFrame(int64_t{0});
+    // A step in host PTS leaves two more targets in flight when feedback fires.
+    for (int i = 0; i < 10; ++i) {
+        assert(s.PrepareFrame(60000 + i * 8333, kStartNs + i * 8333 * kUsToNs));
+        if (i < 2) continue;
+        const int64_t inputUs = (i - 2) * 8333;
+        auto plan = s.PlanDecodedFrame(60000 + inputUs, kStartNs + (inputUs + 18000) * kUsToNs);
+        assert(plan.event == PreparedPresentationEvent::FUTURE_TARGET);
+    }
+    assert(s.PrepareFrame(143330, kStartNs + 83330 * kUsToNs));
+    assert(s.GetPendingTargetCount() == 3);
+    assert(s.PlanDecodedFrame(60000, kStartNs + 84 * kMs).action == PreparedPresentationAction::DROP);
+    for (int i = 8; i < 10; ++i) {
+        auto plan = s.PlanDecodedFrame(60000 + i * 8333, kStartNs + (i * 8333 + 18000) * kUsToNs);
+        assert(plan.event == PreparedPresentationEvent::FUTURE_TARGET);
+    }
+    auto recovered = s.PlanDecodedFrame(143330, kStartNs + 94 * kMs);
+    assert(recovered.event == PreparedPresentationEvent::EXPIRED_TARGET);
+    assert(s.GetStats().phaseRefreshes == 1 && s.GetStats().missingTargets == 0);
+    assert(s.PrepareFrame(151663, kStartNs + 95 * kMs));
+    assert(s.PlanDecodedFrame(151663, kStartNs + 99 * kMs).action == PreparedPresentationAction::SCHEDULE);
+}
+
+void TestPersistentExpiryAddsBoundedTemporaryReserve(int pipelineMs) {
+    TwoStepPresentationScheduler s;
+    s.Configure(120);
+    assert(s.PrepareFrame(0, kStartNs));
+    for (int i = 0; i < 300; ++i) {
+        const int64_t pts = i * 8333;
+        const int64_t t = kStartNs + pts * kUsToNs;
+        // At 10 or 12 ms the next input is in flight before this output.
+        if (i < 40) assert(s.PrepareFrame(pts + 8333, t + 8333 * kUsToNs));
+        if (i > 40) assert(s.PrepareFrame(pts, t));
+        auto plan = s.PlanDecodedFrame(pts, t + (i < 40 ? pipelineMs : 4) * kMs);
+        assert(plan.targetLeadNs <= s.GetInitialLeadNs() + 8 * kMs);
+        // Two half-millisecond steps can rescue a 10 ms pipeline before
+        // the sustained correction. Frame 8 still carries the old mapping.
+        if (i < 9 && (pipelineMs == 12 || i < 2 || i == 8)) {
+            assert(plan.event == PreparedPresentationEvent::EXPIRED_TARGET);
+        } else {
+            assert(plan.action == PreparedPresentationAction::SCHEDULE);
+        }
+        if (i == 299) assert(plan.targetTimeNs == t + s.GetInitialLeadNs());
+    }
+    assert(s.GetStats().leadIncreases == 1 && s.GetStats().leadDecreases > 0);
+    s.Reset();
+    // Pathological delays must not create an ever-growing reserve.
+    for (int i = 0; i < 64; ++i) {
+        int64_t pts = i * 50000;
+        int64_t t = kStartNs + pts * kUsToNs;
+        assert(s.PrepareFrame(pts, t));
+        auto p = s.PlanDecodedFrame(pts, t + 40 * kMs);
+        assert(p.targetLeadNs == s.GetInitialLeadNs() - 40 * kMs + (i >= 8 ? 8 * kMs : 0));
+    }
+    s.Reset();
+    assert(s.PrepareFrame(0, kStartNs));
+    assert(s.PlanDecodedFrame(0, kStartNs + kMs).targetLeadNs == s.GetInitialLeadNs() - kMs);
+}
+
+void TestShortMissTrimAndRecovery() {
+    TwoStepPresentationScheduler s;
+    s.Configure(120);
+    const int64_t base = s.GetInitialLeadNs();
+    for (int i = 0; i < 48; ++i) {
+        const int64_t pts = i * 16667;
+        const int64_t t = kStartNs + pts * kUsToNs;
+        assert(s.PrepareFrame(pts, t));
+        const int64_t pipeline = i < 6 ? 11 * kMs : 7 * kMs;
+        auto p = s.PlanDecodedFrame(pts, t + pipeline);
+        assert(p.targetLeadNs <= base - pipeline + 1500 * kUsToNs);
+        if (i == 0) assert(p.targetLeadNs == base - pipeline);
+        if (i == 5) assert(p.targetLeadNs == base - pipeline + 1500 * kUsToNs);
+        if (i == 47) assert(p.targetTimeNs == t + base);
+    }
+    assert(s.GetStats().leadIncreases == 0);
+    s.Reset();
+    for (int i = 0; i < 80; ++i) {
+        const int64_t pts = i * 16667;
+        const int64_t t = kStartNs + pts * kUsToNs;
+        assert(s.PrepareFrame(pts, t));
+        auto p = s.PlanDecodedFrame(pts, t + (i < 79 ? 1 : 9) * kMs);
+        assert(p.action == PreparedPresentationAction::SCHEDULE);
+        assert(p.targetTimeNs <= t + base);
+        if (i == 78) assert(p.targetTimeNs < t + base);
+        if (i == 79) assert(p.targetTimeNs == t + base);
+    }
+}
+
+void TestReconfigureClearsFeedbackAndCapsReserve() {
+    TwoStepPresentationScheduler s;
+    for (const int fps : {60, 90, 120, 144, 240}) {
+        s.Configure(fps);
+        const int64_t interval = std::llround(1e9 / fps);
+        const int64_t limit = std::min(8 * kMs, interval);
+        const int64_t base = s.GetInitialLeadNs();
+        for (int i = 0; i < 16; ++i) {
+            const int64_t pts = i * 50000;
+            const int64_t t = kStartNs + pts * kUsToNs;
+            assert(s.PrepareFrame(pts, t));
+            const auto plan = s.PlanDecodedFrame(pts, t + 40 * kMs);
+            assert(plan.targetLeadNs == base - 40 * kMs + (i < 8 ? 0 : limit));
+        }
+        assert(s.GetStats().leadIncreases == 1);
+    }
+}
+
+void TestTransientExcursionsDoNotRetune() {
+    TwoStepPresentationScheduler s;
+    s.Configure(120);
+    for (int i = 0; i < 64; ++i) {
+        int64_t pts = i * 16667;
+        int64_t t = kStartNs + pts * kUsToNs;
+        assert(s.PrepareFrame(pts, t));
+        s.PlanDecodedFrame(pts, t + (i % 8 == 7 ? 4 : 13) * kMs);
+    }
+    assert(s.GetStats().leadIncreases == 0);
+    assert(s.GetStats().phaseRefreshes == 0);
+}
 } // namespace
 
 int main() {
+    TestFutureFeedbackKeepsInflightTargetsAndWatermark();
+    TestPersistentExpiryAddsBoundedTemporaryReserve(10);
+    TestPersistentExpiryAddsBoundedTemporaryReserve(12);
+    TestShortMissTrimAndRecovery();
+    TestReconfigureClearsFeedbackAndCapsReserve();
+    TestTransientExcursionsDoNotRetune();
     TestSignedLeadBuckets();
     TestDecodeTimeConsumesPreparedLead();
     TestExpiredPreparedTargetRendersImmediately();
