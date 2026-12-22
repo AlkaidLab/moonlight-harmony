@@ -40,7 +40,7 @@ static std::once_flag g_renderAtTimeOnce;
 
 static int64_t GetMonotonicTimeNs() {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
     return static_cast<int64_t>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
 }
 
@@ -393,7 +393,11 @@ bool NativeRender::IsHostPacedPresentationActive() const {
 
 TwoStepPresentationStats NativeRender::GetTwoStepPresentationStats() const {
     std::lock_guard<std::mutex> lock(presentationMutex_);
-    return twoStepScheduler_.GetStats();
+    auto stats = twoStepScheduler_.GetStats();
+    stats.immediateFrames = immediate_.Frames();
+    stats.immediateAtTimeCalls = immediate_.Calls();
+    stats.immediateFallbacks = immediate_.Fallbacks();
+    return stats;
 }
 
 PresentationTargetHandle NativeRender::PreparePresentationFrame(int64_t ptsUs) {
@@ -655,7 +659,7 @@ NativeRender::FrameSubmitResult NativeRender::SubmitFrame(const DecodedFrame& fr
 
     bool bufferConsumed = false;
     bool framePresented = false;
-    auto renderImmediately = [&frame, &bufferConsumed, &framePresented]() {
+    auto renderPlain = [&frame, &bufferConsumed, &framePresented]() {
         const OH_AVErrCode result =
             OH_VideoDecoder_RenderOutputBuffer(frame.codec, frame.bufferIndex);
         if (result == AV_ERR_OK) {
@@ -663,6 +667,19 @@ NativeRender::FrameSubmitResult NativeRender::SubmitFrame(const DecodedFrame& fr
             framePresented = true;
         }
         return result;
+    };
+    const auto renderAtTime = GetRenderAtTimeFunc();
+    auto renderImmediately = [&]() {
+        // Let Surface discard overlapping frames without scheduling a future target.
+        if (immediate_.TryTimestamp(renderAtTime != nullptr, GetMonotonicTimeNs,
+                [&](int64_t nowNs) {
+                    return renderAtTime(frame.codec, frame.bufferIndex, nowNs) == AV_ERR_OK;
+                })) {
+            bufferConsumed = true;
+            framePresented = true;
+            return AV_ERR_OK;
+        }
+        return renderPlain();
     };
     auto freeFrame = [&frame, &bufferConsumed]() {
         if (bufferConsumed) return AV_ERR_OK;
@@ -677,7 +694,6 @@ NativeRender::FrameSubmitResult NativeRender::SubmitFrame(const DecodedFrame& fr
     if (!vsyncEnabled_.load() && !hostPacedPresentationEnabled_.load()) {
         renderResult = renderImmediately();
     } else {
-        PFN_RenderOutputBufferAtTime renderAtTime = GetRenderAtTimeFunc();
         if (renderAtTime == nullptr) {
             renderResult = renderImmediately();
         } else if (!hostPacedPresentationEnabled_.load()) {
@@ -692,7 +708,7 @@ NativeRender::FrameSubmitResult NativeRender::SubmitFrame(const DecodedFrame& fr
                 bufferConsumed = true;
                 framePresented = true;
             } else {
-                renderResult = renderImmediately();
+                renderResult = renderPlain();
             }
         } else {
             const int64_t decodedAtNs = GetMonotonicTimeNs();
@@ -722,7 +738,7 @@ NativeRender::FrameSubmitResult NativeRender::SubmitFrame(const DecodedFrame& fr
                         "Host-paced render failed: %{public}d, pts=%{public}lld, targetNs=%{public}lld; falling back",
                         renderResult, static_cast<long long>(frame.ptsUs),
                         static_cast<long long>(plan.targetTimeNs));
-                    renderResult = renderImmediately();
+                    renderResult = renderPlain();
                 }
             }
         }

@@ -132,6 +132,9 @@ export interface StreamStats {
   presentationFuture: number;
   presentationNonMonotonicDrops: number;
   presentationRenderFallbacks: number;
+  immediateFrames: number;
+  immediateAtTimeCalls: number;
+  immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
@@ -211,6 +214,7 @@ interface NativeModule {
   isDecoderSyncMode(): boolean;
   setVsyncEnabled(enabled: boolean): void;
   isVsyncEnabled(): boolean;
+  setTimestampImmediateFrames(enabled: boolean): void;
   setHostPacedPresentationEnabled(enabled: boolean): void;
   setVrrEnabled(enabled: boolean): void;
   setPostProcessEnabled(enabled: boolean): void;
@@ -323,6 +327,9 @@ export interface VideoStats {
   presentationFuture: number;
   presentationNonMonotonicDrops: number;
   presentationRenderFallbacks: number;
+  immediateFrames: number;
+  immediateAtTimeCalls: number;
+  immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
@@ -595,6 +602,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     presentationPrepared: 0, presentationScheduled: 0,
     presentationExpired: 0, presentationMissing: 0, presentationFuture: 0,
     presentationNonMonotonicDrops: 0, presentationRenderFallbacks: 0,
+    immediateFrames: 0,
+    immediateAtTimeCalls: 0,
+    immediateFallbacks: 0,
     presentationLeadUnder1Ms: 0, presentationLead1To2Ms: 0,
     presentationLead2To4Ms: 0, presentationLead4To8Ms: 0,
     presentationLeadAtLeast8Ms: 0, presentationPendingHighWater: 0
@@ -1352,6 +1362,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.stats.presentationFuture = vs.presentationFuture || 0;
       this.stats.presentationNonMonotonicDrops = vs.presentationNonMonotonicDrops || 0;
       this.stats.presentationRenderFallbacks = vs.presentationRenderFallbacks || 0;
+      this.stats.immediateFrames = vs.immediateFrames || 0;
+      this.stats.immediateAtTimeCalls = vs.immediateAtTimeCalls || 0;
+      this.stats.immediateFallbacks = vs.immediateFallbacks || 0;
       this.stats.presentationLeadUnder1Ms = vs.presentationLeadUnder1Ms || 0;
       this.stats.presentationLead1To2Ms = vs.presentationLead1To2Ms || 0;
       this.stats.presentationLead2To4Ms = vs.presentationLead2To4Ms || 0;
@@ -1425,6 +1438,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       presentationFuture: this.stats.presentationFuture,
       presentationNonMonotonicDrops: this.stats.presentationNonMonotonicDrops,
       presentationRenderFallbacks: this.stats.presentationRenderFallbacks,
+      immediateFrames: this.stats.immediateFrames,
+      immediateAtTimeCalls: this.stats.immediateAtTimeCalls,
+      immediateFallbacks: this.stats.immediateFallbacks,
       presentationLeadUnder1Ms: this.stats.presentationLeadUnder1Ms,
       presentationLead1To2Ms: this.stats.presentationLead1To2Ms,
       presentationLead2To4Ms: this.stats.presentationLead2To4Ms,
@@ -1937,6 +1953,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.nativeModule.setDecoderBufferCount(this.config.decoderBufferCount);
     this.nativeModule.setDecoderSyncMode(this.config.enableSyncDecode);
     this.nativeModule.setVsyncEnabled(this.config.enableVsync);
+    this.nativeModule.setTimestampImmediateFrames(this.config.timestampImmediateFrames ?? true);
     this.nativeModule.setHostPacedPresentationEnabled(
       this.config.enableHostPacedPresentation ?? true);
     this.nativeModule.setVrrEnabled(this.config.enableVrr);

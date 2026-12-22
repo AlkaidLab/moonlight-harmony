@@ -155,6 +155,7 @@ export class SettingsKeys {
   static readonly ENABLE_VRR: string = 'settings_enable_vrr';  // VRR 可变刷新率模式
   static readonly ENABLE_VSYNC: string = 'settings_enable_vsync';
   // Keep the PR #58 key value so existing experimental settings migrate without data loss.
+  static readonly TIMESTAMP_IMMEDIATE_FRAMES: string = 'settings_timestamp_immediate_frames';
   static readonly ENABLE_HOST_PACED_PRESENTATION: string = 'settings_enable_two_step_precise_sync';
   static readonly ADAPTIVE_BITRATE: string = 'settings_adaptive_bitrate';  // 智能码率调节
   static readonly ABR_MODE: string = 'settings_abr_mode';  // ABR 模式: balanced | quality | lowLatency
@@ -769,6 +770,7 @@ export class SettingsService {
       enableSyncDecode: enableSyncDecode,
       enableVrr: enableVrr,
       enableVsync: enableVsync,
+      timestampImmediateFrames: !developerMode || await this.getBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, true),
       enableHostPacedPresentation: enableHostPacedPresentation,
       enablePostProcess: enablePostProcess,
       sdrToHdrMode: sdrToHdrMode,

@@ -2046,6 +2046,9 @@ struct StreamPage {
       snapshot.presentationFuture = sessionStats.presentationFuture;
       snapshot.presentationNonMonotonicDrops = sessionStats.presentationNonMonotonicDrops;
       snapshot.presentationRenderFallbacks = sessionStats.presentationRenderFallbacks;
+      snapshot.immediateFrames = sessionStats.immediateFrames;
+      snapshot.immediateAtTimeCalls = sessionStats.immediateAtTimeCalls;
+      snapshot.immediateFallbacks = sessionStats.immediateFallbacks;
       snapshot.presentationLeadUnder1Ms = sessionStats.presentationLeadUnder1Ms;
       snapshot.presentationLead1To2Ms = sessionStats.presentationLead1To2Ms;
       snapshot.presentationLead2To4Ms = sessionStats.presentationLead2To4Ms;
