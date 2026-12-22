@@ -43,6 +43,12 @@ const OH_KEYCODE_F12 = 2101;
 const OH_KEYCODE_NUMPAD_0 = 2103;
 const OH_KEYCODE_NUMPAD_9 = 2112;
 
+// JIS 106/109 专用键（InputKit KeyCode）
+const OH_KEYCODE_RO = 2603;
+const OH_KEYCODE_HENKAN = 2606;
+const OH_KEYCODE_KATAKANA_HIRAGANA = 2607;
+const OH_KEYCODE_MUHENKAN = 2608;
+
 // ==================== Windows VK 常量 ====================
 
 const VK_0 = 0x30;         // 48
@@ -50,7 +56,17 @@ const VK_A = 0x41;         // 65
 const VK_F1 = 0x70;        // 112
 const VK_NUMPAD0 = 0x60;   // 96
 
+// moonlight-common-c Limelight.h
+const SS_KBE_FLAG_NON_NORMALIZED = 0x01;
+
 export class KeyboardTranslator {
+
+  private static readonly JIS_KEY_MAP: Map<number, number> = new Map<number, number>([
+    [OH_KEYCODE_RO, 0xE2],                  // VK_OEM_102
+    [OH_KEYCODE_HENKAN, 0x1C],              // VK_CONVERT
+    [OH_KEYCODE_KATAKANA_HIRAGANA, 0xF2],    // VK_DBE_HIRAGANA (JIS 组合键的基础 VK)
+    [OH_KEYCODE_MUHENKAN, 0x1D]             // VK_NONCONVERT
+  ]);
 
   /**
    * 判断 HarmonyOS 按键码是否为键盘按键（非手柄按键）
@@ -67,6 +83,7 @@ export class KeyboardTranslator {
    *   - 2043-2083: 标点、修饰键、特殊键
    *   - 2090-2101: F1-F12
    *   - 2102-2120: NUM_LOCK、小键盘
+   *   - JIS_KEY_MAP: 已支持的 JIS 专用键
    */
   static isKeyboardKey(keyCode: number): boolean {
     // 数字 0-9
@@ -81,7 +98,7 @@ export class KeyboardTranslator {
     if (keyCode >= 2090 && keyCode <= 2101) return true;
     // NUM_LOCK + 小键盘 (2102 ~ NUMPAD_EQUALS 2120)
     if (keyCode >= 2102 && keyCode <= 2120) return true;
-    return false;
+    return KeyboardTranslator.JIS_KEY_MAP.has(keyCode);
   }
 
   /**
@@ -202,11 +219,16 @@ export class KeyboardTranslator {
       case 2117: return 0x6E; // KEYCODE_NUMPAD_DOT      → VK_DECIMAL
       case 2119: return 0x0D; // KEYCODE_NUMPAD_ENTER    → VK_RETURN
 
-      default: return 0;
+      default: return KeyboardTranslator.JIS_KEY_MAP.get(keyCode) ?? 0;
     }
   }
 
-  /** VK → HarmonyOS 反向映射（懒加载，焦点恢复对账时反查物理键码用） */
+  static getKeyboardFlags(keyCode: number): number {
+    // 同一个 VK_OEM_102 在美式与日式扫描码映射中对应的物理键可能不同。
+    return keyCode === OH_KEYCODE_RO ? SS_KBE_FLAG_NON_NORMALIZED : 0;
+  }
+
+  /** VK → HarmonyOS 反向映射（本地热键对账使用）。 */
   private static reverseMap: Map<number, number> | null = null;
 
   // 多个 HarmonyOS 键码映射到同一 VK 时的优先键码（否则反查会命中
@@ -237,6 +259,9 @@ export class KeyboardTranslator {
           map.set(vk, keyCode);
         }
       }
+      KeyboardTranslator.JIS_KEY_MAP.forEach((vk: number, keyCode: number) => {
+        map.set(vk, keyCode);
+      });
       overrides.forEach((keyCode: number, vk: number) => {
         map.set(vk, keyCode);
       });
