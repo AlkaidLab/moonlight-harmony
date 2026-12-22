@@ -36,6 +36,9 @@ struct TwoStepPresentationStats {
     uint64_t futureTargets = 0;
     uint64_t nonMonotonicDrops = 0;
     uint64_t renderAtTimeFallbacks = 0;
+    uint64_t immediateFrames = 0;
+    uint64_t immediateAtTimeCalls = 0;
+    uint64_t immediateFallbacks = 0;
     uint64_t leadUnder1Ms = 0;
     uint64_t lead1To2Ms = 0;
     uint64_t lead2To4Ms = 0;

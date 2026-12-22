@@ -29,6 +29,7 @@
 #include <hilog/log.h>
 
 #include "two_step_presentation_scheduler.h"
+#include "immediate_presentation.h"
 
 #include <cstdint>
 #include <mutex>
@@ -103,6 +104,7 @@ public:
      * Enable host-PTS paced presentation. The existing setting/API name is
      * retained for compatibility with persisted preferences.
     */
+    void SetTimestampImmediateFrames(bool enabled) { immediate_.BeginSession(enabled); }
     void SetHostPacedPresentationEnabled(bool enable);
     bool IsHostPacedPresentationActive() const;
     TwoStepPresentationStats GetTwoStepPresentationStats() const;
@@ -182,6 +184,7 @@ private:
     
     // VSync 模式
     std::atomic<bool> vsyncEnabled_{false};
+    ImmediatePresentation immediate_;
     std::atomic<bool> hostPacedPresentationEnabled_{false};
     
     // Timed presentation state. Legacy VSync and host-paced presentation use

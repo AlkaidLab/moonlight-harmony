@@ -75,6 +75,9 @@ export class StreamReportStats {
   presentationFuture: number = 0;
   presentationNonMonotonicDrops: number = 0;
   presentationRenderFallbacks: number = 0;
+  immediateFrames: number = 0;
+  immediateAtTimeCalls: number = 0;
+  immediateFallbacks: number = 0;
   presentationLeadUnder1Ms: number = 0;
   presentationLead1To2Ms: number = 0;
   presentationLead2To4Ms: number = 0;
@@ -121,6 +124,7 @@ export class StreamReportConfigSnapshot {
   decoderBufferCount: number = 0;
   syncDecode: boolean = false;
   vsync: boolean = false;
+  timestampImmediateFrames: boolean = false;
   hostPacedPresentation: boolean = false;
   vrr: boolean = false;
 }
@@ -173,6 +177,7 @@ export function createStreamReportConfigSnapshot(config: StreamConfig | null | u
   snapshot.decoderBufferCount = config.decoderBufferCount;
   snapshot.syncDecode = config.enableSyncDecode;
   snapshot.vsync = config.enableVsync;
+  snapshot.timestampImmediateFrames = config.timestampImmediateFrames;
   snapshot.hostPacedPresentation = config.enableHostPacedPresentation;
   snapshot.vrr = config.enableVrr;
   return snapshot;
@@ -441,6 +446,10 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
     ', future=' + formatDiagnosticCount(stats.presentationFuture) +
     ', non-monotonic-drop=' + formatDiagnosticCount(stats.presentationNonMonotonicDrops) +
     ', render-fallback=' + formatDiagnosticCount(stats.presentationRenderFallbacks));
+  lines.push('immediate: mode=' + (config ? (config.timestampImmediateFrames ? 'at-time-now' : 'plain') : 'unknown') +
+    ', frames=' + formatDiagnosticCount(stats.immediateFrames) +
+    ', at-time-calls=' + formatDiagnosticCount(stats.immediateAtTimeCalls) +
+    ', fallback=' + formatDiagnosticCount(stats.immediateFallbacks));
   lines.push('target-lead: <1ms=' + formatDiagnosticCount(stats.presentationLeadUnder1Ms) +
     ', 1-2ms=' + formatDiagnosticCount(stats.presentationLead1To2Ms) +
     ', 2-4ms=' + formatDiagnosticCount(stats.presentationLead2To4Ms) +
