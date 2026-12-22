@@ -76,20 +76,65 @@ public:
 
     void Cancel() {
         std::lock_guard<std::mutex> lock(mutex_);
-        generation_.fetch_add(1, std::memory_order_relaxed);
-        untilMs_.store(0, std::memory_order_release);
+        ResetLocked();
     }
 
     bool TryStart(uint64_t generation, int64_t untilMs) {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (generation != Generation()) return false;
+        if (generation != Generation() || untilMs_.load(std::memory_order_relaxed) != 0) return false;
+        skipped_ = false;
         untilMs_.store(untilMs, std::memory_order_release);
         return true;
     }
 
-    int64_t Deadline() const { return untilMs_.load(std::memory_order_acquire); }
+    int64_t Deadline() const {
+        const auto value = untilMs_.load(std::memory_order_acquire);
+        return value > 0 ? value : 0;
+    }
+
+    bool IdrRequested() const { return untilMs_.load(std::memory_order_acquire) == kIdrRequested; }
+
+    // Only called for a live drain. Serialize the first skipped picture with
+    // expiry so a stalled input cannot leave an unreported reference gap.
+    bool SkipPredictive(int64_t nowMs, std::atomic<bool>& recovering) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto deadline = Deadline();
+        if (!deadline) return false;
+        if (nowMs < deadline && !recovering.load()) {
+            skipped_ = true;
+            return true;
+        }
+        // Input won the race. Only a broken chain needs an L3 request.
+        if (skipped_) recovering.store(true);
+        ResetLocked();
+        return false;
+    }
+
+    // Output can claim the deadline without another input callback. Publish
+    // recovery before dropping the deadline, under the same lock as Cancel.
+    // The caller signals the host after releasing the lock.
+    bool TryExpire(int64_t nowMs, std::atomic<bool>& recovering, std::atomic<int64_t>& startMs) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto deadline = Deadline();
+        if (!deadline || nowMs < deadline) return false;
+        if (!skipped_) {
+            ResetLocked();
+            return false;
+        }
+        startMs.store(nowMs);
+        recovering.store(true);
+        untilMs_.store(kIdrRequested, std::memory_order_release);
+        return true;
+    }
 
 private:
+    void ResetLocked() {
+        generation_.fetch_add(1, std::memory_order_relaxed);
+        untilMs_.store(0, std::memory_order_release);
+    }
+
+    static constexpr int64_t kIdrRequested = -1;
+    bool skipped_ = false;
     std::mutex mutex_;
     std::atomic<uint64_t> generation_{0};
     std::atomic<int64_t> untilMs_{0};

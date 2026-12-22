@@ -29,6 +29,57 @@ void TestDrainCancellation() {
     assert(drain.Deadline() == 3048);
 }
 
+void TestDrainExpiry() {
+    SyncOutputWait::DrainControl drain;
+    std::atomic<bool> recovering{false};
+    std::atomic<int64_t> startMs{0};
+    auto tick = [&](int64_t now) { return drain.TryExpire(now, recovering, startMs); };
+
+    // Skip a P-frame and then receive nothing. Output must signal exactly once.
+    assert(drain.TryStart(drain.Generation(), 1048));
+    assert(drain.SkipPredictive(1008, recovering));
+    assert(!tick(1047) && !recovering && !drain.IdrRequested());
+    assert(tick(1048) && recovering && startMs == 1048);
+    assert(drain.Deadline() == 0 && drain.IdrRequested());
+    assert(!tick(1049) && !tick(1548));
+    assert(!drain.SkipPredictive(1050, recovering)); // stale input snapshot
+    assert(drain.IdrRequested() && recovering);
+    drain.Cancel();
+    assert(!drain.IdrRequested());
+    recovering = false;
+    startMs = 0;
+
+    // A keyframe cancels even if the output thread already read the deadline.
+    assert(drain.TryStart(drain.Generation(), 2048));
+    assert(drain.SkipPredictive(2010, recovering));
+    const auto deadline = drain.Deadline();
+    drain.Cancel();
+    assert(!tick(deadline) && !recovering && startMs == 0);
+
+    // A new interval must not inherit a gap from a cancelled drain.
+    assert(drain.TryStart(drain.Generation(), 3048));
+    assert(!tick(3048) && !recovering && drain.Deadline() == 0);
+    assert(drain.TryStart(drain.Generation(), 4048));
+    assert(!drain.SkipPredictive(4048, recovering) && !recovering);
+
+    // Input can still win expiry and return DR_NEED_IDR through normal L3.
+    assert(drain.TryStart(drain.Generation(), 5048));
+    assert(drain.SkipPredictive(5010, recovering));
+    assert(!drain.SkipPredictive(5048, recovering));
+    assert(recovering && !drain.IdrRequested() && !tick(5048));
+
+    // Competing expiry checks must agree on which side owns the request.
+    recovering = false;
+    assert(drain.TryStart(drain.Generation(), 6048));
+    assert(drain.SkipPredictive(6001, recovering));
+    std::thread input([&] { assert(!drain.SkipPredictive(6048, recovering)); });
+    const bool outputWon = tick(6048);
+    input.join();
+    assert(recovering && drain.Deadline() == 0);
+    assert(drain.IdrRequested() == outputWon);
+    assert(startMs == (outputWon ? 6048 : 0));
+}
+
 void TestLostQueuedKeyframe() {
     enum class Type { I, P };
     struct Frame { Type frameType; int target; };
@@ -57,6 +108,7 @@ void TestLostQueuedKeyframe() {
 
 int main() {
     TestDrainCancellation();
+    TestDrainExpiry();
     TestLostQueuedKeyframe();
     using namespace SyncOutputWait;
     assert(QueryTimeoutUs(false, 0, 10) == 0);

@@ -1,3 +1,7 @@
+// Keep standalone test checks active in release builds too.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "immediate_presentation.h"
 
 #include <cassert>

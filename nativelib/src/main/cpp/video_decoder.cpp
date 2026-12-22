@@ -1212,20 +1212,19 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
         if (frameType == VideoFrameType::I_FRAME) {
             // Also invalidate a decision still in flight when the deadline is zero.
             drain_.Cancel();
-        } else if (const int64_t untilMs = drain_.Deadline()) {
-            if (GetSteadyTimeMs() < untilMs && !latencyRecoveryActive_.load()) {
-                UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
-                RecordDroppedFrames(DropReason::L3);
-                return 0;
-            }
-            drain_.Cancel();
-            latencyRecoveryActive_.store(true);
+        } else if (drain_.Deadline() &&
+                   drain_.SkipPredictive(GetSteadyTimeMs(), latencyRecoveryActive_)) {
+            UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
+            RecordDroppedFrames(DropReason::L3);
+            return 0;
         }
     }
     int recoveryResult = CheckLatencyRecovery(
         frameType, totalSize, frameNumber, hostProcessingLatency);
     if (recoveryResult < 0) {
-        return recoveryResult;  // -1 = DR_NEED_IDR
+        // Output may have requested the IDR while input was stalled. L3
+        // still counts/drops dependent frames, without a second request.
+        return drain_.IdrRequested() ? 0 : recoveryResult;
     }
 
     PresentationTargetGuard presentationTarget(render_, timestamp);
@@ -2000,6 +1999,7 @@ int VideoDecoder::CheckLatencyRecovery(VideoFrameType frameType, int size, int f
         // 若继续盲丢所有 P 帧会造成长时间冻结。超时后恢复正常提交并补发一次 IDR 请求，
         // 宁可短暂出现参考链断裂的瑕疵，也不要长冻结。
         if (currentTimeMs - startMs > kLatencyRecoveryTimeoutMs) {
+            if (drain_.IdrRequested()) drain_.Cancel();
             latencyRecoveryActive_.store(false);
             latencyRecoveryStartMs_.store(0);
             // 重置陈旧的解码耗时读数：恢复期间无新解码，lastInstantDecodeTimeMs_ 仍是触发时的高值，
@@ -2127,9 +2127,20 @@ void VideoDecoder::SyncDecodeLoop() {
         const auto queryStart = std::chrono::steady_clock::now();
         const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             queryStart.time_since_epoch()).count();
-        const int64_t timeoutUs = coalesce
+        // Reuse the query clock on both busy and idle iterations. Do not
+        // wait for another P-frame or the 500 ms freeze detector to signal.
+        const auto deadline = coalesce ? drain_.Deadline() : 0;
+        int64_t timeoutUs = coalesce
             ? SyncOutputWait::CoalescedQueryUs(pending, newestInputMs, nowMs)
             : SyncOutputWait::QueryTimeoutUs(pending, newestInputMs, nowMs);
+        if (deadline) {
+            if (nowMs < deadline) {
+                timeoutUs = std::min<int64_t>(timeoutUs, (deadline - nowMs) * 1000);
+            } else if (running_ && syncDecodeRunning_ &&
+                       drain_.TryExpire(nowMs, latencyRecoveryActive_, latencyRecoveryStartMs_)) {
+                LiRequestIdrFrame();
+            }
+        }
         bool drainEmpty = false;
         int outputResult = SyncProcessOutput(timeoutUs, drainEmpty);
         if (outputResult > 0) {
