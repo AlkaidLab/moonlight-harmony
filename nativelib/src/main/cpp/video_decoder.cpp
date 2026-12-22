@@ -18,7 +18,6 @@
 #define LOG_TAG "VideoDecoder"
 
 #include "video_decoder.h"
-#include "sync_output_wait.h"
 #include "hdr_vivid_metadata_scanner.h"
 #include "native_render.h"
 #include "gl_post_processor.h"
@@ -875,8 +874,11 @@ int VideoDecoder::Start() {
         return -1;
     }
     
+    // Reset before publishing the new session to the input callback.
+    backlogWatch_ = {};
+    drainUntilMs_.store(0);
     running_ = true;
-    
+
     // 同步模式：启动解码线程
     if (config_.decoderMode == DecoderMode::SYNC) {
         syncDecodeRunning_ = true;
@@ -1199,6 +1201,23 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     
     // === L3 延迟恢复：临界延迟检查 ===
     // 当解码延迟过高时，丢弃 P 帧并触发 IDR 请求
+    // Let the queued pictures leave the codec before asking for the new
+    // reference. Never sleep in the network callback. A spontaneous IDR
+    // can safely end the drain early. Otherwise L3 requests a keyframe
+    // before further predictive frames can reach the decoder.
+    const int64_t untilMs = drainUntilMs_.load(std::memory_order_relaxed);
+    if (untilMs != 0) {
+        if (frameType == VideoFrameType::I_FRAME) {
+            drainUntilMs_.store(0);
+        } else if (GetSteadyTimeMs() < untilMs && !latencyRecoveryActive_.load()) {
+            UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
+            RecordDroppedFrames(DropReason::L3);
+            return 0;
+        } else {
+            drainUntilMs_.store(0);
+            latencyRecoveryActive_.store(true);
+        }
+    }
     int recoveryResult = CheckLatencyRecovery(
         frameType, totalSize, frameNumber, hostProcessingLatency);
     if (recoveryResult < 0) {
@@ -2006,6 +2025,12 @@ int64_t VideoDecoder::NewestPendingInputTimeMs() {
     return latest.valid ? latest.enqueueTimeMs : 0;
 }
 
+bool VideoDecoder::NoTrackedInputs() {
+    std::lock_guard<std::mutex> lock(timestampMutex_);
+    return std::none_of(timestampEntries_.begin(), timestampEntries_.end(),
+                        [](const TimestampEntry& entry) { return entry.valid; });
+}
+
 void VideoDecoder::SyncDecodeLoop() {
     OH_LOG_INFO(LOG_APP, "Sync decode loop started (output-focused mode), decoder=%{public}p", static_cast<void*>(decoder_));
     
@@ -2029,6 +2054,7 @@ void VideoDecoder::SyncDecodeLoop() {
     auto lastOutputTime = std::chrono::steady_clock::now();
     constexpr int64_t kFreezeDetectionMs = 500;  // 500ms 无输出视为冻结
     
+    const bool coalesce = SyncOutputWait::Is120Fps(config_.fps);
     while (syncDecodeRunning_ && running_) {
         // ====== 优化模式：输出优先 + 批量处理后备队列 ======
         // 大部分输入已在 SubmitDecodeUnit 中直接提交
@@ -2039,6 +2065,7 @@ void VideoDecoder::SyncDecodeLoop() {
         const int maxQueueBatch = 4;
         
         while (queueProcessed < maxQueueBatch) {
+            if (coalesce && pendingFrameCount_.load(std::memory_order_relaxed) == 0) break;
             bool hasQueuedFrame = false;
             {
                 std::lock_guard<std::mutex> lock(pendingFrameMutex_);
@@ -2066,10 +2093,15 @@ void VideoDecoder::SyncDecodeLoop() {
         // 2. 处理输出 - 核心任务（优先级高于输入）
         // Only the first output query may wait. Input and drain-to-latest stay nonblocking.
         const int64_t newestInputMs = NewestPendingInputTimeMs();
-        const int64_t timeoutUs = SyncOutputWait::QueryTimeoutUs(
-            pendingFrameCount_.load(std::memory_order_relaxed) != 0, newestInputMs, GetSteadyTimeMs());
+        const bool pending = pendingFrameCount_.load(std::memory_order_relaxed) != 0;
         const auto queryStart = std::chrono::steady_clock::now();
-        int outputResult = SyncProcessOutput(timeoutUs);
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            queryStart.time_since_epoch()).count();
+        const int64_t timeoutUs = coalesce
+            ? SyncOutputWait::CoalescedQueryUs(pending, newestInputMs, nowMs)
+            : SyncOutputWait::QueryTimeoutUs(pending, newestInputMs, nowMs);
+        bool drainEmpty = false;
+        int outputResult = SyncProcessOutput(timeoutUs, drainEmpty);
         if (outputResult > 0) {
             totalOutputSuccess++;
             consecutiveOutputErrors = 0;
@@ -2077,6 +2109,16 @@ void VideoDecoder::SyncDecodeLoop() {
             if (!firstFrameRendered) {
                 firstFrameRendered = true;
                 OH_LOG_INFO(LOG_APP, "Sync decode: first frame rendered!");
+            }
+            // Drain already checked for a second output. Only reuse that
+            // result when no timestamp or queued input remains. Release
+            // the codec lock before the normal interruptible 2 ms wait.
+            if (coalesce && drainEmpty && !pending) {
+                std::unique_lock<std::mutex> lock(pendingFrameMutex_);
+                if (pendingFrameQueue_.empty() && running_ && syncDecodeRunning_ && NoTrackedInputs()) {
+                    pendingFrameCond_.wait_for(lock, std::chrono::microseconds(
+                        SyncOutputWait::RetryDelayUs(0, 0, false)));
+                }
             }
         } else if (outputResult < 0) {
             consecutiveOutputErrors++;
@@ -2276,7 +2318,8 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     return 1;  // 成功处理了一帧
 }
 
-int VideoDecoder::SyncProcessOutput(int64_t timeoutUs) {
+int VideoDecoder::SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty) {
+    drainEmpty = false;
     if (decoder_ == nullptr || !syncDecodeRunning_) {
         return 0;  // 正常情况
     }
@@ -2358,6 +2401,7 @@ int VideoDecoder::SyncProcessOutput(int64_t timeoutUs) {
         uint32_t nextOutputIndex = 0;
         OH_AVErrCode nextRet = pfn_QueryOutputBuffer(decoder_, &nextOutputIndex, 0);
         if (nextRet != AV_ERR_OK) {
+            drainEmpty = nextRet == AV_ERR_TRY_AGAIN_LATER && totalFrames == 1;
             break;  // 没有更多可用帧
         }
         
@@ -2408,6 +2452,17 @@ int VideoDecoder::SyncProcessOutput(int64_t timeoutUs) {
     // prepared before decode. Drained targets are removed above.
     SubmitDecodedFrame(decoder_, latestIndex, latestAttr,
                        enqueueTimeMs, outputTimeMs);
+
+    if (backlogWatch_.Observe(outputTimeMs, enqueueTimeMs, config_.fps,
+            codecOutputFrames_.load(std::memory_order_relaxed) <= kLatencyRecoveryMinFrames ||
+            latencyRecoveryActive_.load(std::memory_order_relaxed) ||
+            !render_->IsHostPacedPresentationActive())) {
+        const int64_t lag = outputTimeMs - enqueueTimeMs;
+        const int64_t drain = SyncOutputWait::DrainMs(lag);
+        drainUntilMs_.store(outputTimeMs + drain);
+        OH_LOG_WARN(LOG_APP, "Sync backlog %{public}lldms, drain for %{public}lldms before IDR",
+                    static_cast<long long>(lag), static_cast<long long>(drain));
+    }
 
     return 1;  // 成功渲染一帧
 }

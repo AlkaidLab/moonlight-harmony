@@ -38,6 +38,7 @@
 
 #include "hdr_metadata_write_state.h"
 #include "rolling_frame_rate.h"
+#include "sync_output_wait.h"
 #include "two_step_presentation_scheduler.h"
 
 class NativeRender;
@@ -322,8 +323,9 @@ private:
     
     // 同步模式输出处理
     // 返回值: 1=成功, 0=正常等待/无数据, -1=API错误
-    int SyncProcessOutput(int64_t timeoutUs);
+    int SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty);
     int64_t NewestPendingInputTimeMs();
+    bool NoTrackedInputs();
     
     // 更新接收帧统计
     void UpdateReceivedStats(int size, int frameNumber, uint16_t hostProcessingLatency);
@@ -397,6 +399,8 @@ private:
     
     // 同步模式解码线程
     std::thread syncDecodeThread_;
+    SyncOutputWait::BacklogWatch backlogWatch_;
+    std::atomic<int64_t> drainUntilMs_{0};
     std::atomic<bool> syncDecodeRunning_{false};
     
     // Fixed-size timestamp ring avoids a node allocation/free for every frame.
