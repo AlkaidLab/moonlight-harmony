@@ -31,7 +31,7 @@ public:
     uint64_t Fallbacks() const { return fallbacks_.load(std::memory_order_relaxed); }
 
 private:
-    std::atomic<bool> enabled_{true};
+    std::atomic<bool> enabled_{false};
     std::atomic<uint64_t> frames_{0};
     std::atomic<uint64_t> calls_{0};
     std::atomic<uint64_t> fallbacks_{0};

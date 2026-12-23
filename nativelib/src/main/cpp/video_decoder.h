@@ -38,6 +38,7 @@
 
 #include "hdr_metadata_write_state.h"
 #include "rolling_frame_rate.h"
+#include "sync_output_wait.h"
 #include "two_step_presentation_scheduler.h"
 
 class NativeRender;
@@ -317,13 +318,18 @@ private:
     void SyncDecodeLoop();
     
     // 同步模式输入处理
-    // 返回值: 1=成功, 0=正常等待/无数据, -1=API错误
+    // 返回值: 1=成功, 0=正常等待/无数据, -1=API错误, kSyncNeedIdr=关键帧提交失败
+    static constexpr int kSyncNeedIdr = -2;
     int SyncProcessInput(int64_t timeoutUs);
     
     // 同步模式输出处理
     // 返回值: 1=成功, 0=正常等待/无数据, -1=API错误
-    int SyncProcessOutput(int64_t timeoutUs);
-    int64_t NewestPendingInputTimeMs();
+    int SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty);
+    int64_t NewestPendingInputTimeMsLocked() const;
+    bool NoTrackedInputsLocked() const;
+    bool AllowSyncInputLocked(VideoFrameType type);
+    uint64_t DiscardDependentsLocked();
+    bool RecoverFailedKeyframe();
     
     // 更新接收帧统计
     void UpdateReceivedStats(int size, int frameNumber, uint16_t hostProcessingLatency);
@@ -344,8 +350,8 @@ private:
                              uint16_t hostProcessingLatency);
     
     // 记录帧入队时间戳（用于计算解码延迟）
-    void RecordEnqueueTimestamp(int64_t timestamp);
-    int64_t TakeEnqueueTimestamp(int64_t timestamp);
+    void RecordEnqueueTimestamp(int64_t timestamp, uint64_t generation);
+    int64_t TakeEnqueueTimestamp(int64_t timestamp, uint64_t* generation = nullptr);
     
     // 解码器实例
     OH_AVCodec* decoder_ = nullptr;
@@ -381,12 +387,15 @@ private:
         VideoFrameType frameType;
         int64_t timestamp;
         uint16_t hostProcessingLatency;
+        uint64_t drainGeneration;
         PresentationTargetHandle presentationTarget;
     };
     std::mutex pendingFrameMutex_;
     // 串行化直交路径与同步队列消费线程对 OH_VideoDecoder_PushInputBuffer 的提交顺序，
     // 防止队列未清空时新帧绕过待处理队列造成乱序
     std::mutex syncInputOrderMutex_;
+    // Both the direct timestamp and the queued count are published under
+    // timestampMutex_ before notifying. Never acquire the queue lock from it.
     std::condition_variable pendingFrameCond_;
     std::queue<PendingFrame> pendingFrameQueue_;
     // 异步模式不使用该队列；同步模式在自动档（bufferCount == 0）下保留最少 4 帧突发吸收槽，
@@ -397,18 +406,21 @@ private:
     
     // 同步模式解码线程
     std::thread syncDecodeThread_;
+    SyncOutputWait::BacklogWatch backlogWatch_;
+    SyncOutputWait::DrainControl drain_;
     std::atomic<bool> syncDecodeRunning_{false};
     
     // Fixed-size timestamp ring avoids a node allocation/free for every frame.
     struct TimestampEntry {
         int64_t pts = 0;
         int64_t enqueueTimeMs = 0;
+        uint64_t drainGeneration = 0;
         bool valid = false;
     };
     static constexpr size_t kTimestampEntryCount = 32;
     std::mutex timestampMutex_;
     std::array<TimestampEntry, kTimestampEntryCount> timestampEntries_{};
-    size_t timestampWriteIndex_ = 0;
+    size_t timestampWriteCount_ = 0;
     
     // 统计信息
     mutable std::mutex statsMutex_;

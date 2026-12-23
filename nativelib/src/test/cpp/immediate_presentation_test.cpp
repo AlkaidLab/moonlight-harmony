@@ -1,3 +1,7 @@
+// Keep standalone test checks active in release builds too.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "immediate_presentation.h"
 
 #include <cassert>
@@ -12,7 +16,12 @@ int main() {
         return ++calls == 1;
     };
 
-    // A fresh renderer uses the timestamp path without a developer override.
+    // A fresh renderer uses plain submission without reading the clock.
+    assert(!policy.TryTimestamp(true, clock, submit));
+    assert(policy.Frames() == 1 && policy.Calls() == 0 && policy.Fallbacks() == 0);
+    assert(reads == 0 && calls == 0);
+
+    policy.BeginSession(true);
     assert(policy.TryTimestamp(true, clock, submit));
     assert(policy.Frames() == 1 && policy.Calls() == 1 && policy.Fallbacks() == 0);
     assert(!policy.TryTimestamp(true, clock, submit)); // codec error

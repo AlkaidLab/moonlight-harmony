@@ -29,6 +29,9 @@ struct PreparedPresentationPlan {
 };
 
 struct TwoStepPresentationStats {
+    uint64_t phaseRefreshes = 0;
+    uint64_t leadIncreases = 0;
+    uint64_t leadDecreases = 0;
     uint64_t preparedTargets = 0;
     uint64_t scheduledFrames = 0;
     uint64_t expiredTargets = 0;
@@ -94,7 +97,11 @@ private:
 
     void ClearTargets();
     PresentationTargetHandle StoreTarget(int64_t ptsUs, int64_t targetTimeNs);
-    bool TakeTarget(int64_t ptsUs, int64_t& targetTimeNs);
+    bool TakeTarget(int64_t ptsUs, PreparedTarget& result);
+    void ResetFeedback();
+    void ObserveLead(int64_t leadNs);
+    int64_t AdjustOutputLead(int64_t rawLeadNs);
+    void ChangeReserve(int64_t deltaNs);
     void NoteSubmittedPts(int64_t ptsUs);
     void RecordTargetLead(int64_t targetLeadNs);
 
@@ -110,6 +117,17 @@ private:
     int64_t maxFutureLeadNs_ = 50000000LL;
     int64_t lastSubmittedPtsUs_ = 0;
     bool hasSubmittedPts_ = false;
+    // Feedback applies only to subsequently prepared targets. Older targets
+    // still render normally but cannot feed the same correction back twice.
+    uint64_t feedbackStartId_ = 1;
+    int64_t phaseTrimNs_ = 0;
+    int64_t reserveNs_ = 0;
+    int64_t reserveLimitNs_ = 0;
+    int64_t bestLateLeadNs_ = 0;
+    unsigned futureRun_ = 0;
+    unsigned expiredRun_ = 0;
+    unsigned spareRun_ = 0;
+    bool refreshAnchor_ = false;
     TwoStepPresentationStats stats_{};
 };
 

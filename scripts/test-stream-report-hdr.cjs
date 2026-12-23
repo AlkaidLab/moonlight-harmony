@@ -5,7 +5,7 @@ const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 const report = loadArkTsModule('entry/src/main/ets/components/StreamSessionReport.ets',
   { APP_NAME: 'Moonlight', deviceInfo: { sdkApiVersion: 22 }, $r: key => key },
   ['StreamReportStats', 'StreamReportConfigSnapshot', 'buildStreamReportDataFromSnapshot',
-    'buildStreamDiagnosticsText', 'markStreamReportAiLoading']);
+    'buildStreamDiagnosticsText', 'markStreamReportAiLoading', 'createStreamReportConfigSnapshot']);
 
 for (const [name, mode, current, expected] of [
   ['HLG switched to SDR before exit', 2, false, true],
@@ -30,6 +30,32 @@ for (const [name, mode, current, expected] of [
     else if (expected) assert.match(text, /hdr-sent: 未上报/);
   });
 }
+
+test('immediate timestamps require developer mode and an explicit opt-in', async () => {
+  const model = loadArkTsModule('entry/src/main/ets/model/StreamConfig.ets', {}, [
+    'getDefaultStreamConfig', 'getRecommendedBitrate', 'normalizeVideoFecPercentage', 'VIDEO_FEC_HOST',
+    'normalizeGameVibrationStrength', 'GAME_VIBRATION_STRENGTH_DEFAULT', 'AudioConfiguration', 'ColorRange',
+    'HdrMode', 'RemoteConfig', 'ScreenCombinationMode', 'PerfOverlayOrientation', 'PerfOverlayPosition'
+  ]);
+  const { SettingsService, SettingsKeys } = loadArkTsModule('entry/src/main/ets/service/SettingsService.ets',
+    { ...model, OVERLAY_PADDING_KEY: 'padding', OVERLAY_FONT_SIZE_KEY: 'font' }, ['SettingsService', 'SettingsKeys']);
+  const service = SettingsService.getInstance();
+  const saved = new Map();
+  service.getString = service.getNumber = service.getBoolean = async (key, fallback) => saved.get(key) ?? fallback;
+  assert.equal(model.getDefaultStreamConfig().timestampImmediateFrames, false);
+  assert.equal(report.createStreamReportConfigSnapshot({}).timestampImmediateFrames, false);
+  for (const [developer, optIn, expected] of [
+    [false, undefined, false], [true, undefined, false], [true, true, true],
+    [false, true, false], [true, false, false]
+  ]) {
+    saved.set(SettingsKeys.DEVELOPER_MODE, developer);
+    saved.set(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, optIn);
+    const config = await service.getStreamConfig();
+    assert.equal(config.timestampImmediateFrames, expected);
+    const snapshot = report.createStreamReportConfigSnapshot(config);
+    assert.equal(snapshot.timestampImmediateFrames, expected);
+  }
+});
 
 test('target lead distinguishes late frames from small positive lead and retains the aggregate', () => {
   const stats = Object.assign(new report.StreamReportStats(), {

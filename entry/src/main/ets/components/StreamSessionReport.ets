@@ -128,7 +128,7 @@ export class StreamReportConfigSnapshot {
   decoderBufferCount: number = 0;
   syncDecode: boolean = false;
   vsync: boolean = false;
-  timestampImmediateFrames: boolean = true;
+  timestampImmediateFrames: boolean = false;
   hostPacedPresentation: boolean = false;
   vrr: boolean = false;
 }
@@ -181,7 +181,7 @@ export function createStreamReportConfigSnapshot(config: StreamConfig | null | u
   snapshot.decoderBufferCount = config.decoderBufferCount;
   snapshot.syncDecode = config.enableSyncDecode;
   snapshot.vsync = config.enableVsync;
-  snapshot.timestampImmediateFrames = config.timestampImmediateFrames ?? true;
+  snapshot.timestampImmediateFrames = config.timestampImmediateFrames ?? false;
   snapshot.hostPacedPresentation = config.enableHostPacedPresentation;
   snapshot.vrr = config.enableVrr;
   return snapshot;

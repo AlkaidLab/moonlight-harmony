@@ -272,7 +272,7 @@ struct SettingsPageV2 {
   @State enableSyncDecode: boolean = false;  // 同步解码模式，默认禁用
   @State enableVrr: boolean = false;  // VRR 可变刷新率，默认禁用
   @State enableVsync: boolean = false;
-  @State timestampImmediateFrames: boolean = true;
+  @State timestampImmediateFrames: boolean = false;
   @State enableHostPacedPresentation: boolean = true;
   @State enablePostProcess: boolean = false;  // 后处理滤镜（暗区抖动补偿）
   @State upscaleMode: number = 0;             // 超分辨率模式
@@ -674,7 +674,7 @@ struct SettingsPageV2 {
       this.enableSyncDecode = await this.loadBoolean(SettingsKeys.ENABLE_SYNC_DECODE, false);  // 默认禁用
       this.enableVrr = await this.loadBoolean(SettingsKeys.ENABLE_VRR, false);  // VRR 默认禁用
       this.enableVsync = await this.loadBoolean(SettingsKeys.ENABLE_VSYNC, false);
-      this.timestampImmediateFrames = await this.loadBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, true);
+      this.timestampImmediateFrames = await this.loadBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false);
       this.enableHostPacedPresentation = await this.loadBoolean(
         SettingsKeys.ENABLE_HOST_PACED_PRESENTATION, true);
       this.enablePostProcess = await this.loadBoolean(SettingsKeys.ENABLE_POST_PROCESS, false);
@@ -2624,7 +2624,7 @@ struct SettingsPageV2 {
               },
               {
                 title: '立即送显使用时间戳',
-                subtitle: '默认开启，允许系统丢弃重叠帧。若画面异常，可关闭以恢复旧策略，重新连接后生效',
+                subtitle: '默认关闭。开启后为立即送显的帧附加当前时间戳，允许系统丢弃重叠帧。重新连接后生效',
                 type: 'toggle',
                 visible: this.developerMode,
                 value: this.timestampImmediateFrames,
