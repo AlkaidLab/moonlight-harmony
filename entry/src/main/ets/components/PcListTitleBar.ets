@@ -103,6 +103,12 @@ export struct PcListTitleBar {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .flexShrink(1)
+
+              Text('›')
+                .fontSize(AppSizes.FontCaption)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.Primary)
+                .flexShrink(0)
             }
           }
           .alignItems(HorizontalAlign.Start)
