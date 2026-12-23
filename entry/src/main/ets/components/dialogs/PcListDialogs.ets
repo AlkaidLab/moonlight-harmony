@@ -27,16 +27,13 @@ import { DialogCloseButton } from './DialogCloseButton';
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
 const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
-const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
+const DOUYIN_URL = 'https://v.douyin.com/75GB72sBSDk/';
 const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
 const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
-// 社媒 App 的 deep link scheme,优先拉起对方 App;未安装/未声明 scheme 时回落网页版。
-// bilibili://space 与 xhsdiscover://user 为各自 App 实际使用的格式;
-// 抖音 snssdk1128://user/profile 接受 sec_uid;小黑盒 scheme 无公开文档,不提供。
+// 社媒 App 的 deep link scheme,仅用于格式有公开实锤的入口(哔哩哔哩)。
+// 抖音/小红书的 scheme 格式存在争议(CodeRabbit review:App 启动成功但落错页时
+// 无法触发网页回退),改走各自平台短链由平台路由,见 openSocial。
 const BILIBILI_APP_URI = 'bilibili://space/3747591091129910';
-const XIAOHONGSHU_APP_URI = 'xhsdiscover://user//683e5615000000001b01bef8';
-const DOUYIN_APP_URI =
-  'snssdk1128://user/profile/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
 
 /**
  * PIN 码对话框
@@ -197,9 +194,9 @@ export struct AboutDialogView {
             this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
               () => { AboutDialogView.openSocial(BILIBILI_APP_URI, BILIBILI_URL); })
             this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
-              () => { AboutDialogView.openSocial(XIAOHONGSHU_APP_URI, XIAOHONGSHU_URL); })
+              () => { AboutDialogView.openSocial(null, XIAOHONGSHU_URL); })
             this.IconTile($r('app.media.ic_social_douyin'), '抖音',
-              () => { AboutDialogView.openSocial(DOUYIN_APP_URI, DOUYIN_URL); })
+              () => { AboutDialogView.openSocial(null, DOUYIN_URL); })
             this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
               () => { AboutDialogView.openUrl(HEYBOX_URL); })
           }
@@ -306,14 +303,30 @@ export struct AboutDialogView {
     }
   }
 
-  /** 优先用 deep link 拉起对方 App(openLink 未匹配到能力时抛错),失败回落浏览器打开网页版 */
-  static async openSocial(appUri: string, webUrl: string): Promise<void> {
+  /**
+   * 打开社媒入口。
+   * - appUri 非空时先按 deep link scheme 拉起对方 App(仅 B 站,格式有公开实锤);
+   * - 主路径 openLink(webUrl, { appLinkingOnly: false }):https 链接先按 App Linking
+   *   匹配已验证域名的 App(对方声明了域名校验时直接落到 App 内目标页),未匹配则
+   *   浏览器打开 H5。抖音/小红书走各自平台短链(v.douyin.com / xhslink.com),
+   *   由平台自己路由,两种情况都到达目标主页,消除"App 启动成功但未到主页
+   *   且不触发网页回退"的失效模式(scheme 格式无接收方契约)。
+   */
+  static async openSocial(appUri: string | null, webUrl: string): Promise<void> {
+    const context = UI.get().getHostContext() as common.UIAbilityContext;
+    if (appUri !== null) {
+      try {
+        await context.openLink(appUri, { appLinkingOnly: false });
+        return;
+      } catch (_e) {
+        // 未安装对应 App 或其未声明该 scheme → 继续走平台链接
+      }
+    }
     try {
-      const context = UI.get().getHostContext() as common.UIAbilityContext;
-      await context.openLink(appUri, { appLinkingOnly: false });
+      await context.openLink(webUrl, { appLinkingOnly: false });
       return;
     } catch (_e) {
-      // 未安装对应 App 或其未声明该 scheme → 浏览器
+      // openLink 不可用(如设备无浏览器)→ startAbility 兜底
     }
     await AboutDialogView.openUrl(webUrl);
   }
