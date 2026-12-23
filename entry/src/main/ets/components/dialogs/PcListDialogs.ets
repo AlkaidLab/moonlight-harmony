@@ -18,6 +18,7 @@
 import { APP_NAME } from '../../common/AppBrand';
 import { common, bundleManager, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { display } from '@kit.ArkUI';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
@@ -29,8 +30,6 @@ const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
 const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
 const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
 const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
-// 关于弹窗标题栏高度：上内边距 20 + 关闭按钮 40 + 下内边距 12
-const ABOUT_HEADER_HEIGHT = 72;
 
 /**
  * PIN 码对话框
@@ -110,11 +109,27 @@ export struct PinDialogView {
 /**
  * 关于对话框
  */
+/** 关于弹窗最大宽度（vp）：与关于卡片视觉规则一致，宽屏不无限拉伸 */
+const ABOUT_DIALOG_MAX_WIDTH = 420;
+
 @CustomDialog
 export struct AboutDialogView {
   controller: CustomDialogController;
-  /** 内容区最大高度：取根容器被约束后的实际高度减去标题栏，矮窗口 / 分屏时 Scroll 内部滚动 */
-  @State scrollMaxHeight: number = 0;
+  /** 弹窗宽度：小屏取屏宽 90%，宽屏封顶 420vp。用 display 外部参照计算，
+   * 不用 constraintSize——它会改变节点约束解析路径，导致 height('70%') 百分比失效 */
+  @State dialogWidth: Length = '90%';
+
+  aboutToAppear(): void {
+    try {
+      const info = display.getDefaultDisplaySync();
+      const widthVp = info.width / info.densityPixels;
+      if (widthVp > 0) {
+        this.dialogWidth = Math.min(widthVp * 0.9, ABOUT_DIALOG_MAX_WIDTH);
+      }
+    } catch (err) {
+      // 取不到屏幕信息时保持 '90%'
+    }
+  }
 
   build() {
     Column() {
@@ -202,20 +217,14 @@ export struct AboutDialogView {
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
-      .constraintSize(this.scrollMaxHeight > 0 ? { maxHeight: this.scrollMaxHeight } : {})
+      .layoutWeight(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
     }
-    .width('90%')
-    .constraintSize({ maxWidth: 420, maxHeight: '90%' })
+    .width(this.dialogWidth)
+    .height('70%')
     .backgroundColor(AppColors.Background)
     .borderRadius(32)
-    .onAreaChange((_oldValue: Area, newValue: Area) => {
-      const available = Math.floor((newValue.height as number) - ABOUT_HEADER_HEIGHT);
-      if (available > 0 && available !== this.scrollMaxHeight) {
-        this.scrollMaxHeight = available;
-      }
-    })
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
   }
