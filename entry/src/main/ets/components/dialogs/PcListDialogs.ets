@@ -131,73 +131,79 @@ export struct AboutDialogView {
       .alignItems(VerticalAlign.Center)
       .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, top: 20, bottom: 12 })
 
-      // 内容
-      Column() {
-        Image($r('app.media.app_icon'))
-          .width(80)
-          .height(80)
-          .borderRadius(16)
-          .objectFit(ImageFit.Cover)
-          .margin({ bottom: AppSpacing.Medium })
+      // 内容（可滚动，矮窗口 / 分屏下也能访问全部入口）
+      Scroll() {
+        Column() {
+          Image($r('app.media.app_icon'))
+            .width(80)
+            .height(80)
+            .borderRadius(16)
+            .objectFit(ImageFit.Cover)
+            .margin({ bottom: AppSpacing.Medium })
 
-        Text(APP_NAME)
-          .fontSize(AppSizes.FontLargeTitle)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(AppColors.Primary)
-          .margin({ bottom: AppSpacing.Small })
+          Text(APP_NAME)
+            .fontSize(AppSizes.FontLargeTitle)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.Primary)
+            .margin({ bottom: AppSpacing.Small })
 
-        Text(AboutDialogView.getVersionInfo())
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
+          Text(AboutDialogView.getVersionInfo())
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .margin({ bottom: AppSpacing.Large })
+
+          Text('基于 Moonlight 开源项目独立开发的第三方客户端')
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .textAlign(TextAlign.Center)
+            .margin({ bottom: AppSpacing.Small })
+
+          Text('支持 NVIDIA GeForce Experience 和 Sunshine')
+            .fontSize(AppSizes.FontCaption)
+            .fontColor(AppColors.TextTertiary)
+            .textAlign(TextAlign.Center)
+            .margin({ bottom: AppSpacing.Large })
+
+          // 官方社媒入口
+          this.SectionHeader('关注我们')
+
+          Row() {
+            this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
+              () => { AboutDialogView.openUrl(BILIBILI_URL); })
+            this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
+              () => { AboutDialogView.openUrl(XIAOHONGSHU_URL); })
+            this.IconTile($r('app.media.ic_social_douyin'), '抖音',
+              () => { AboutDialogView.openUrl(DOUYIN_URL); })
+            this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
+              () => { AboutDialogView.openUrl(HEYBOX_URL); })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Top)
+          .padding({ left: AppSpacing.Small, right: AppSpacing.Small })
           .margin({ bottom: AppSpacing.Large })
 
-        Text('基于 Moonlight 开源项目独立开发的第三方客户端')
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
-          .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.Small })
+          // 社区入口
+          this.SectionHeader('联系我们')
 
-        Text('支持 NVIDIA GeForce Experience 和 Sunshine')
-          .fontSize(AppSizes.FontCaption)
-          .fontColor(AppColors.TextTertiary)
-          .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.Large })
-
-        // 官方社媒入口
-        this.SectionHeader('关注我们')
-
-        Row() {
-          this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
-            () => { AboutDialogView.openUrl(BILIBILI_URL); })
-          this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
-            () => { AboutDialogView.openUrl(XIAOHONGSHU_URL); })
-          this.IconTile($r('app.media.ic_social_douyin'), '抖音',
-            () => { AboutDialogView.openUrl(DOUYIN_URL); })
-          this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
-            () => { AboutDialogView.openUrl(HEYBOX_URL); })
+          Row({ space: 48 }) {
+            this.IconTile($r('app.media.ic_social_github'), 'GitHub',
+              () => { AboutDialogView.openUrl(GITHUB_URL); })
+            this.IconTile($r('app.media.ic_social_qq'), 'QQ群',
+              () => { AboutDialogView.copyQQGroupNumber(); })
+          }
         }
         .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
-        .alignItems(VerticalAlign.Top)
-        .padding({ left: AppSpacing.Small, right: AppSpacing.Small })
-        .margin({ bottom: AppSpacing.Large })
-
-        // 社区入口
-        this.SectionHeader('联系我们')
-
-        Row({ space: 48 }) {
-          this.IconTile($r('app.media.ic_social_github'), 'GitHub',
-            () => { AboutDialogView.openUrl(GITHUB_URL); })
-          this.IconTile($r('app.media.ic_social_qq'), 'QQ群',
-            () => { AboutDialogView.copyQQGroupNumber(); })
-        }
+        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, bottom: AppSpacing.XLarge })
+        .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
-      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, bottom: AppSpacing.XLarge })
-      .alignItems(HorizontalAlign.Center)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .flexShrink(1)
     }
     .width('90%')
-    .constraintSize({ maxWidth: 420 })
+    .constraintSize({ maxWidth: 420, maxHeight: '90%' })
     .backgroundColor(AppColors.Background)
     .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
@@ -274,12 +280,12 @@ export struct AboutDialogView {
     }
   }
 
-  static openUrl(url: string): void {
+  static async openUrl(url: string): Promise<void> {
     try {
       // getContext 已废弃；静态方法内无法用 this.getUIContext()，改用全局 UIContext 载体
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       const want: Want = { action: 'ohos.want.action.viewData', uri: url };
-      context.startAbility(want);
+      await context.startAbility(want);
     } catch (_e) {
       ToastQueue.show({ message: '无法打开链接' });
     }
