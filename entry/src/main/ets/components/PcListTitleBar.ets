@@ -97,18 +97,18 @@ export struct PcListTitleBar {
                   .fill(this.config.onlineCount > 0 ? AppColors.Online : AppColors.Offline)
                   .flexShrink(0)
               }
-              Text() {
-                Span(this.deviceSummary())
-                  .fontColor(AppColors.TextSecondary)
+              Text(this.deviceSummary())
+                .fontSize(AppSizes.FontCaption)
+                .fontColor(AppColors.TextSecondary)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
 
-                Span(' ›')
-                  .fontColor(AppColors.Primary)
-                  .fontWeight(FontWeight.Medium)
-              }
-              .fontSize(AppSizes.FontCaption)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .flexShrink(1)
+              Text('›')
+                .fontSize(AppSizes.FontCaption)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.Primary)
+                .flexShrink(0)
             }
           }
           .alignItems(HorizontalAlign.Start)

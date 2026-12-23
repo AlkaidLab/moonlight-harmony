@@ -29,6 +29,8 @@ const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
 const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
 const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
 const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
+// 关于弹窗标题栏高度：上内边距 20 + 关闭按钮 40 + 下内边距 12
+const ABOUT_HEADER_HEIGHT = 72;
 
 /**
  * PIN 码对话框
@@ -111,6 +113,8 @@ export struct PinDialogView {
 @CustomDialog
 export struct AboutDialogView {
   controller: CustomDialogController;
+  /** 内容区最大高度：取根容器被约束后的实际高度减去标题栏，矮窗口 / 分屏时 Scroll 内部滚动 */
+  @State scrollMaxHeight: number = 0;
 
   build() {
     Column() {
@@ -198,14 +202,20 @@ export struct AboutDialogView {
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
+      .constraintSize(this.scrollMaxHeight > 0 ? { maxHeight: this.scrollMaxHeight } : {})
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
-      .flexShrink(1)
     }
     .width('90%')
     .constraintSize({ maxWidth: 420, maxHeight: '90%' })
     .backgroundColor(AppColors.Background)
     .borderRadius(32)
+    .onAreaChange((_oldValue: Area, newValue: Area) => {
+      const available = Math.floor((newValue.height as number) - ABOUT_HEADER_HEIGHT);
+      if (available > 0 && available !== this.scrollMaxHeight) {
+        this.scrollMaxHeight = available;
+      }
+    })
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
   }
