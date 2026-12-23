@@ -21,9 +21,14 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
+import { DialogCloseButton } from './DialogCloseButton';
 
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
+const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
+const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
+const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
+const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
 
 /**
  * PIN 码对话框
@@ -103,20 +108,30 @@ export struct PinDialogView {
 /**
  * 关于对话框
  */
-@Component
+@CustomDialog
 export struct AboutDialogView {
-  onClose: () => void = () => {};
+  controller: CustomDialogController;
 
   build() {
-    Stack() {
-      // 背景遮罩
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor('#66000000')
-        .onClick(() => { this.onClose(); })
+    Column() {
+      // 标题栏（左侧标题 + 右上角关闭按钮）
+      Row() {
+        Text('关于我们')
+          .fontSize(AppSizes.FontHeadline)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.TextPrimary)
 
-      // 对话框
+        Blank()
+
+        DialogCloseButton({
+          onTap: () => { this.controller.close(); }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, top: 20, bottom: 12 })
+
+      // 内容
       Column() {
         Image($r('app.media.app_icon'))
           .width(80)
@@ -146,50 +161,108 @@ export struct AboutDialogView {
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextTertiary)
           .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.XLarge })
+          .margin({ bottom: AppSpacing.Large })
 
-        // 按钮组
+        // 官方社媒入口
+        this.SectionHeader('关注我们')
+
         Row() {
-          Button('GitHub')
-            .height(40)
-            .fontSize(AppSizes.FontBody)
-            .fontColor(Color.White)
-            .backgroundColor('#24292e')
-            .borderRadius(AppSizes.RadiusMedium)
-            .layoutWeight(1)
-            .onClick(() => { AboutDialogView.openUrl(GITHUB_URL); })
-
-          Button('复制QQ群号')
-            .height(40)
-            .fontSize(AppSizes.FontBody)
-            .fontColor(Color.White)
-            .backgroundColor('#12B7F5')
-            .borderRadius(AppSizes.RadiusMedium)
-            .layoutWeight(1)
-            .margin({ left: AppSpacing.Medium })
-            .onClick(() => { AboutDialogView.copyQQGroupNumber(); })
+          this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
+            () => { AboutDialogView.openUrl(BILIBILI_URL); })
+          this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
+            () => { AboutDialogView.openUrl(XIAOHONGSHU_URL); })
+          this.IconTile($r('app.media.ic_social_douyin'), '抖音',
+            () => { AboutDialogView.openUrl(DOUYIN_URL); })
+          this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
+            () => { AboutDialogView.openUrl(HEYBOX_URL); })
         }
         .width('100%')
-        .margin({ bottom: AppSpacing.Medium })
+        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Top)
+        .padding({ left: AppSpacing.Small, right: AppSpacing.Small })
+        .margin({ bottom: AppSpacing.Large })
 
-        Button('关闭')
-          .width('100%')
-          .height(44)
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => { this.onClose(); })
+        // 社区入口
+        this.SectionHeader('联系我们')
+
+        Row({ space: 48 }) {
+          this.IconTile($r('app.media.ic_social_github'), 'GitHub',
+            () => { AboutDialogView.openUrl(GITHUB_URL); })
+          this.IconTile($r('app.media.ic_social_qq'), 'QQ群',
+            () => { AboutDialogView.copyQQGroupNumber(); })
+        }
       }
-      .width('85%')
-      .padding(AppSpacing.XLarge)
-      .backgroundColor(AppColors.Surface)
-      .borderRadius(AppSizes.RadiusXLarge)
+      .width('100%')
+      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, bottom: AppSpacing.XLarge })
       .alignItems(HorizontalAlign.Center)
     }
-    .width('100%')
-    .height('100%')
+    .width('90%')
+    .constraintSize({ maxWidth: 420 })
+    .backgroundColor(AppColors.Background)
+    .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
+  }
+
+  @Builder
+  SectionHeader(title: string) {
+    Row({ space: AppSpacing.Medium }) {
+      Divider()
+        .strokeWidth(1)
+        .color(AppColors.Divider)
+        .layoutWeight(1)
+
+      Text(title)
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextTertiary)
+
+      Divider()
+        .strokeWidth(1)
+        .color(AppColors.Divider)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+    .margin({ bottom: AppSpacing.Medium })
+  }
+
+  @Builder
+  IconTile(icon: Resource, label: string, action: () => void) {
+    Column() {
+      Image(icon)
+        .width(44)
+        .height(44)
+        .borderRadius(13)
+        .objectFit(ImageFit.Cover)
+        .border({ width: 1, color: AppColors.CardBorder })
+
+      Text(label)
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextSecondary)
+        .margin({ top: 6 })
+    }
+    .onClick(() => action())
+  }
+
+  @Builder
+  GlyphTile(icon: Resource, bgColor: string, label: string, action: () => void) {
+    Column() {
+      Stack() {
+        Image(icon)
+          .width(26)
+          .height(26)
+      }
+      .width(44)
+      .height(44)
+      .borderRadius(13)
+      .backgroundColor(bgColor)
+
+      Text(label)
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextSecondary)
+        .margin({ top: 6 })
+    }
+    .onClick(() => action())
   }
 
   static getVersionInfo(): string {
