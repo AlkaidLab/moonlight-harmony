@@ -104,10 +104,10 @@ export struct PcListTitleBar {
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .flexShrink(1)
 
-              Text('›')
+              // 系统符号字体的 chevron,字形墨迹在行框内居中;Text('›') 的标点墨迹贴基线会视觉下垂
+              SymbolGlyph($r('sys.symbol.chevron_right'))
                 .fontSize(AppSizes.FontCaption)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(AppColors.Primary)
+                .fontColor([AppColors.Primary])
                 .flexShrink(0)
             }
           }

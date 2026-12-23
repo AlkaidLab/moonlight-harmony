@@ -30,6 +30,13 @@ const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
 const DOUYIN_URL = 'https://www.douyin.com/user/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
 const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
 const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
+// 社媒 App 的 deep link scheme,优先拉起对方 App;未安装/未声明 scheme 时回落网页版。
+// bilibili://space 与 xhsdiscover://user 为各自 App 实际使用的格式;
+// 抖音 snssdk1128://user/profile 接受 sec_uid;小黑盒 scheme 无公开文档,不提供。
+const BILIBILI_APP_URI = 'bilibili://space/3747591091129910';
+const XIAOHONGSHU_APP_URI = 'xhsdiscover://user//683e5615000000001b01bef8';
+const DOUYIN_APP_URI =
+  'snssdk1128://user/profile/MS4wLjABAAAABELpH5qnLo-TAlvy98kxryG_zlIZTrVpYgPoRupgQa5DYzT4dmKl0w0nooFSy8Yf';
 
 /**
  * PIN 码对话框
@@ -188,11 +195,11 @@ export struct AboutDialogView {
 
           Row() {
             this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
-              () => { AboutDialogView.openUrl(BILIBILI_URL); })
+              () => { AboutDialogView.openSocial(BILIBILI_APP_URI, BILIBILI_URL); })
             this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
-              () => { AboutDialogView.openUrl(XIAOHONGSHU_URL); })
+              () => { AboutDialogView.openSocial(XIAOHONGSHU_APP_URI, XIAOHONGSHU_URL); })
             this.IconTile($r('app.media.ic_social_douyin'), '抖音',
-              () => { AboutDialogView.openUrl(DOUYIN_URL); })
+              () => { AboutDialogView.openSocial(DOUYIN_APP_URI, DOUYIN_URL); })
             this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
               () => { AboutDialogView.openUrl(HEYBOX_URL); })
           }
@@ -297,6 +304,18 @@ export struct AboutDialogView {
     } catch (_e) {
       return '版本未知';
     }
+  }
+
+  /** 优先用 deep link 拉起对方 App(openLink 未匹配到能力时抛错),失败回落浏览器打开网页版 */
+  static async openSocial(appUri: string, webUrl: string): Promise<void> {
+    try {
+      const context = UI.get().getHostContext() as common.UIAbilityContext;
+      await context.openLink(appUri, { appLinkingOnly: false });
+      return;
+    } catch (_e) {
+      // 未安装对应 App 或其未声明该 scheme → 浏览器
+    }
+    await AboutDialogView.openUrl(webUrl);
   }
 
   static async openUrl(url: string): Promise<void> {
