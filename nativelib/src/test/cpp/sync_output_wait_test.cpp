@@ -29,6 +29,38 @@ void TestDrainCancellation() {
     assert(drain.Deadline() == 3048);
 }
 
+void TestBacklogGeneration() {
+    using namespace SyncOutputWait;
+    BacklogWatch watch;
+    DrainControl drain;
+    int64_t now = 1000;
+    auto slow = [&](uint64_t generation) {
+        now += 8;
+        return watch.ObserveAndStart(now, now - 34, 120, false, generation, drain);
+    };
+
+    // The 60th old frame was in flight when a new keyframe arrived. It
+    // must neither arm a drain nor consume the 10-second cooldown.
+    const auto old = drain.Generation();
+    for (int i = 0; i < 59; ++i) assert(!slow(old));
+    drain.Cancel();
+    assert(!slow(old));
+    assert(drain.Deadline() == 0);
+
+    // No late output at the boundary: 59 old + 1 new is not a slow run.
+    const auto next = drain.Generation();
+    for (int i = 0; i < 59; ++i) assert(!slow(next));
+    drain.Cancel();
+    const auto current = drain.Generation();
+    for (int i = 0; i < 59; ++i) assert(!slow(current));
+    assert(slow(current));
+    assert(drain.Deadline() == now + DrainMs(34));
+
+    // A successful drain, unlike a stale proposal, keeps its cooldown.
+    drain.Cancel();
+    for (int i = 0; i < 60; ++i) assert(!slow(drain.Generation()));
+}
+
 void TestDrainExpiry() {
     SyncOutputWait::DrainControl drain;
     std::atomic<bool> recovering{false};
@@ -108,6 +140,7 @@ void TestLostQueuedKeyframe() {
 
 int main() {
     TestDrainCancellation();
+    TestBacklogGeneration();
     TestDrainExpiry();
     TestLostQueuedKeyframe();
     using namespace SyncOutputWait;
@@ -156,15 +189,18 @@ int main() {
     assert(DrainMs(60) == 48 && DrainMs(1000) == 48);
 
     BacklogWatch watch;
+    DrainControl drain;
     int64_t now = 1000;
     auto sample = [&](int64_t age, double fps = 120, bool busy = false) {
         now += 8;
-        return watch.Observe(now, now - age, fps, busy);
+        const bool started = watch.ObserveAndStart(now, now - age, fps, busy, drain.Generation(), drain);
+        if (started) drain.Cancel(); // simulate arrival of the requested IDR
+        return started;
     };
     // A recovery, a missing timestamp or a change of frame rate breaks
     // the consecutive slow-output run.
     for (int i = 0; i < 59; ++i) assert(!sample(40));
-    assert(!watch.Observe(now, 0, 120, false));
+    assert(!watch.ObserveAndStart(now, 0, 120, false, drain.Generation(), drain));
     for (int i = 0; i < 59; ++i) assert(!sample(40));
     for (int i = 0; i < 100; ++i) assert(!sample(50, 60));
     for (int i = 0; i < 100; ++i) assert(!sample(50, 144));

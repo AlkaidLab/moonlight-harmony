@@ -1077,18 +1077,19 @@ private:
     bool committed_ = false;
 };
 
-void VideoDecoder::RecordEnqueueTimestamp(int64_t timestamp) {
+void VideoDecoder::RecordEnqueueTimestamp(int64_t timestamp, uint64_t generation) {
     const int64_t enqueueTimeMs = GetSteadyTimeMs();
     std::lock_guard<std::mutex> lock(timestampMutex_);
 
     TimestampEntry& entry = timestampEntries_[timestampWriteCount_ % timestampEntries_.size()];
     entry.pts = timestamp;
     entry.enqueueTimeMs = enqueueTimeMs;
+    entry.drainGeneration = generation;
     entry.valid = true;
     ++timestampWriteCount_;
 }
 
-int64_t VideoDecoder::TakeEnqueueTimestamp(int64_t timestamp) {
+int64_t VideoDecoder::TakeEnqueueTimestamp(int64_t timestamp, uint64_t* generation) {
     std::lock_guard<std::mutex> lock(timestampMutex_);
 
     // Search newest-first so a repeated PTS resolves to the latest submission.
@@ -1098,6 +1099,7 @@ int64_t VideoDecoder::TakeEnqueueTimestamp(int64_t timestamp) {
         TimestampEntry& entry = timestampEntries_[index];
         if (entry.valid && entry.pts == timestamp) {
             entry.valid = false;
+            if (generation) *generation = entry.drainGeneration;
             return entry.enqueueTimeMs;
         }
     }
@@ -1233,6 +1235,9 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     if (config_.decoderMode == DecoderMode::SYNC) {
         UpdateReceivedStats(totalSize, frameNumber, hostProcessingLatency);
         
+        // Capture on the input thread. A queued frame may reach the codec
+        // after a newer keyframe has already cancelled the previous drain.
+        const uint64_t generation = drain_.Generation();
         if (!firstFrameReceived_) {
             firstFrameReceived_ = true;
             OH_LOG_INFO(LOG_APP, "First video frame (scatter sync): %{public}dx%{public}d", 
@@ -1275,7 +1280,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
                                 return -1;
                             }
                             
-                            RecordEnqueueTimestamp(timestamp);
+                            RecordEnqueueTimestamp(timestamp, generation);
                             
                             ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
                             if (ret == AV_ERR_OK) {
@@ -1327,6 +1332,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
             frame.frameNumber = frameNumber;
             frame.frameType = frameType;
             frame.timestamp = timestamp;
+            frame.drainGeneration = generation;
             frame.hostProcessingLatency = hostProcessingLatency;
             frame.presentationTarget = presentationTarget.GetTarget();
             
@@ -1403,7 +1409,7 @@ int VideoDecoder::SubmitDecodeUnitScatter(const BufferSegment* segments, int seg
     auto attr = MakeInputBufferAttr(totalSize, timestamp, frameType);
     OH_AVBuffer_SetBufferAttr(inputBuffer, &attr);
     
-    RecordEnqueueTimestamp(timestamp);
+    RecordEnqueueTimestamp(timestamp, 0);
     
     int32_t ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
     if (ret != AV_ERR_OK) {
@@ -2388,7 +2394,7 @@ int VideoDecoder::SyncProcessInput(int64_t timeoutUs) {
     }
     
     // 记录入队时间
-    RecordEnqueueTimestamp(frame.timestamp);
+    RecordEnqueueTimestamp(frame.timestamp, frame.drainGeneration);
     
     // 提交输入 buffer
     ret = OH_VideoDecoder_PushInputBuffer(decoder_, inputIndex);
@@ -2530,25 +2536,22 @@ int VideoDecoder::SyncProcessOutput(int64_t timeoutUs, bool& drainEmpty) {
     const uint32_t latestIndex = latestFrame.index;
     const OH_AVCodecBufferAttr& latestAttr = latestFrame.attr;
     const int64_t pts = latestAttr.pts;
-    const int64_t enqueueTimeMs = TakeEnqueueTimestamp(pts);
+    uint64_t generation = 0;
+    const int64_t enqueueTimeMs = TakeEnqueueTimestamp(pts, &generation);
     const int64_t outputTimeMs = GetSteadyTimeMs();
     
     // Step 2 consumes only the newest decoded frame and looks up the target
     // prepared before decode. Drained targets are removed above.
-    const uint64_t generation = drain_.Generation();
     SubmitDecodedFrame(decoder_, latestIndex, latestAttr,
                        enqueueTimeMs, outputTimeMs);
 
-    if (backlogWatch_.Observe(outputTimeMs, enqueueTimeMs, config_.fps,
+    if (backlogWatch_.ObserveAndStart(outputTimeMs, enqueueTimeMs, config_.fps,
             codecOutputFrames_.load(std::memory_order_relaxed) <= kLatencyRecoveryMinFrames ||
             latencyRecoveryActive_.load(std::memory_order_relaxed) ||
-            !render_->IsHostPacedPresentationActive())) {
+            !render_->IsHostPacedPresentationActive(), generation, drain_)) {
         const int64_t lag = outputTimeMs - enqueueTimeMs;
-        const int64_t drain = SyncOutputWait::DrainMs(lag);
-        if (drain_.TryStart(generation, outputTimeMs + drain)) {
-            OH_LOG_WARN(LOG_APP, "Sync backlog %{public}lldms, drain for %{public}lldms before IDR",
-                        static_cast<long long>(lag), static_cast<long long>(drain));
-        }
+        OH_LOG_WARN(LOG_APP, "Sync backlog %{public}lldms, drain for %{public}lldms before IDR",
+                    static_cast<long long>(lag), static_cast<long long>(SyncOutputWait::DrainMs(lag)));
     }
 
     return 1;  // 成功渲染一帧

@@ -69,7 +69,8 @@ uint64_t DiscardDependents(Queue& queue, FrameType keyframe, Discard discard) {
 }
 
 // One output thread proposes a drain. Keyframes invalidate even a proposal
-// that has already passed Observe(). Only the rare transitions take this lock.
+// whose last slow output is already being presented. Only rare transitions
+// take this lock.
 class DrainControl {
 public:
     uint64_t Generation() const { return generation_.load(std::memory_order_relaxed); }
@@ -145,7 +146,8 @@ private:
 // the existing critical-latency recovery path alone.
 class BacklogWatch {
 public:
-    bool Observe(int64_t nowMs, int64_t enqueueMs, double fps, bool recovering) {
+    bool ObserveAndStart(int64_t nowMs, int64_t enqueueMs, double fps, bool recovering,
+                         uint64_t generation, DrainControl& drain) {
         if (!Is120Fps(fps) || recovering || enqueueMs <= 0 || nowMs < enqueueMs) {
             slow_ = healthy_ = 0;
             return false;
@@ -166,8 +168,17 @@ public:
             slow_ = 0;
             return false;
         }
+        // Slow frames must belong to one reference chain. Keep the cooldown
+        // and attempt budget across keyframes, including recovery IDRs.
+        if (generation != slowGeneration_) {
+            slowGeneration_ = generation;
+            slow_ = 0;
+        }
         if (++slow_ < kSlowFrames) return false;
         slow_ = 0;
+        // Check the input generation under the publication lock. A stale
+        // output must not consume a recovery attempt or start the cooldown.
+        if (!drain.TryStart(generation, nowMs + DrainMs(elapsed))) return false;
         lastMs_ = nowMs;
         ++attempts_;
         return true;
@@ -180,6 +191,7 @@ private:
     static constexpr unsigned kHealthyFrames = 120;
     static constexpr unsigned kMaxAttempts = 2;
 
+    uint64_t slowGeneration_ = 0;
     unsigned slow_ = 0;
     unsigned healthy_ = 0;
     unsigned attempts_ = 0;

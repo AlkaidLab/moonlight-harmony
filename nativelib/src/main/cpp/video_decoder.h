@@ -350,8 +350,8 @@ private:
                              uint16_t hostProcessingLatency);
     
     // 记录帧入队时间戳（用于计算解码延迟）
-    void RecordEnqueueTimestamp(int64_t timestamp);
-    int64_t TakeEnqueueTimestamp(int64_t timestamp);
+    void RecordEnqueueTimestamp(int64_t timestamp, uint64_t generation);
+    int64_t TakeEnqueueTimestamp(int64_t timestamp, uint64_t* generation = nullptr);
     
     // 解码器实例
     OH_AVCodec* decoder_ = nullptr;
@@ -387,6 +387,7 @@ private:
         VideoFrameType frameType;
         int64_t timestamp;
         uint16_t hostProcessingLatency;
+        uint64_t drainGeneration;
         PresentationTargetHandle presentationTarget;
     };
     std::mutex pendingFrameMutex_;
@@ -413,6 +414,7 @@ private:
     struct TimestampEntry {
         int64_t pts = 0;
         int64_t enqueueTimeMs = 0;
+        uint64_t drainGeneration = 0;
         bool valid = false;
     };
     static constexpr size_t kTimestampEntryCount = 32;
