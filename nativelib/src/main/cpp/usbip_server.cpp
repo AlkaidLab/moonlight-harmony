@@ -178,6 +178,7 @@ bool discardBytes(int fd, size_t remaining) {
 struct IsoUrb {
     bool pipeline = false;
     bool hasHaptics = false;
+    bool committed = false;
     std::shared_ptr<IsoRequest> request = std::make_shared<IsoRequest>();
     std::vector<uint8_t> reply;
     std::chrono::steady_clock::time_point deadline;
@@ -259,10 +260,11 @@ class PadReader {
     using Clock = std::chrono::steady_clock;
     std::mutex mutex;
     std::condition_variable cv;
-    std::thread worker, second;
+    // One DDK reader preserves wire order even for a one-report button press.
+    // Multiple host requests can still wait independently of this thread.
+    std::thread worker;
     bool held = false;
-    uint32_t sensor = 0;
-    bool haveSensor = false;
+    bool first = true;
     bool stop = false, ready = false, edge = false;
     uint8_t sample[64]{};
     size_t length = 0;
@@ -282,23 +284,8 @@ class PadReader {
             const auto rc = api.SendPipeRequest(&pipe, raw);
             const auto captured = Clock::now();
             lock.lock();
-            cv.wait(lock, [&]{return stop || !held;});
             if (stop) break;
-            // A parallel read may have finished before the idle slot was
-            // released. Do not re-stamp an old sample on the next demand.
-            if (Clock::now() - captured > milliseconds(32)) continue;
-            const bool first = !haveSensor;
             const bool full = !rc && raw->transferedLength == sizeof(sample) && raw->address[0] == 1;
-            if (full) {
-                // Use the wired DualSense sensor clock to reject late parallel completions.
-                uint32_t now = 0;
-                std::memcpy(&now, raw->address + 28, sizeof(now));
-                if (haveSensor && int32_t(now - sensor) < 0 && Clock::now()-timestamp < milliseconds(100)) {
-                    continue;
-                }
-                sensor = now;
-                haveSensor = true;
-            }
             edge = full && std::memcmp(sample + 8, raw->address + 8, 3) != 0;
             status = rc;
             length = rc ? 0 : raw->transferedLength;
@@ -307,6 +294,7 @@ class PadReader {
             ready = true;
             cv.notify_all();
             if (first || !full || edge || timestamp - demand >= milliseconds(32)) {
+                first = false;
                 held = true;
                 cv.wait(lock, [&] { return stop || !held; });
             }
@@ -322,7 +310,6 @@ public:
         }
         cv.notify_all();
         worker.join();
-        if (second.joinable()) second.join();
     }
 
     int32_t Read(DdkApi &api, uint64_t device, UsbRequestPipe pipe, UsbDeviceMemMap *out) {
@@ -336,12 +323,6 @@ public:
                 return api.SendPipeRequest(&pipe, out);
             }
             worker = std::thread(&PadReader::Run, this, std::ref(api), pipe, raw);
-            UsbDeviceMemMap *extra = nullptr;
-            if (!api.CreateDeviceMemMap(device, sizeof(sample), &extra) && extra) {
-                if (extra->address && extra->size == sizeof(sample))
-                    second = std::thread(&PadReader::Run, this, std::ref(api), pipe, extra);
-                else api.DestroyDeviceMemMap(extra);
-            }
         }
         demand = Clock::now();
         if (ready && demand - timestamp > milliseconds(edge ? 32 : 12)) {
@@ -381,7 +362,7 @@ struct IsoQueue {
 
     // 48 kHz stereo speakers and two signed 16-bit actuator channels.
     // Only move across a silent suffix. Never edit an in-flight buffer.
-    void ScheduleHaptics(IsoUrb &urb) {
+    void ClassifyHaptics(IsoUrb &urb) {
         auto &data = urb.request->data;
         if (data.size() != 3840 || urb.request->endpoint != 1 || urb.request->packets != 10) return;
         for (size_t i = 0; i < 10; ++i) {
@@ -395,17 +376,26 @@ struct IsoQueue {
                 break;
             }
         }
-        if (!urb.hasHaptics) return;
-        IsoUrb *slot = nullptr;
-        for (auto it = pending.rbegin(); it != pending.rend(); ++it) {
-            if (it->submitted || !it->pipeline || it->hasHaptics) break;
-            slot = &*it;
+    }
+
+    // Until dispatch each URB owns its original samples, so queued UNLINKs
+    // need no undo log. Once dispatched neither participant can be retracted.
+    void FillSilentSlot(size_t index) {
+        auto &slot = pending[index];
+        if (!slot.pipeline || slot.hasHaptics) return;
+        for (size_t i = index + 1; i < pending.size(); ++i) {
+            auto &source = pending[i];
+            if (source.submitted || !source.pipeline) break;
+            if (!source.hasHaptics) continue;
+            auto &data = source.request->data;
+            auto &dest = slot.request->data;
+            for (size_t offset = 4; offset < data.size(); offset += 8)
+                std::swap_ranges(data.begin() + offset, data.begin() + offset + 4, dest.begin() + offset);
+            slot.hasHaptics = true;
+            source.hasHaptics = false;
+            slot.committed = source.committed = true;
+            break;
         }
-        if (!slot) return;
-        for (size_t i = 4; i < data.size(); i += 8)
-            std::swap_ranges(data.begin()+i, data.begin()+i+4, slot->request->data.begin()+i);
-        slot->hasHaptics = true;
-        urb.hasHaptics = false;
     }
 
     IsoQueue(int socket, IsoDispatch post) : fd(socket), dispatch(std::move(post)) {}
@@ -438,6 +428,7 @@ struct IsoQueue {
     bool Unlink(uint32_t target) {
         for (auto it = pending.begin(); it != pending.end(); ++it) {
             if (it->request->seq != target) continue;
+            if (it->committed) return false;
             Cancel(*it);
             pending.erase(it);
             return true;
@@ -457,6 +448,7 @@ struct IsoQueue {
                     if (++depth > Window(next.pipeline)) break;
                     if (next.submitted) continue;
                     next.deadline = steady_clock::now() + milliseconds(500);
+                    FillSilentSlot(depth - 1);
                     next.submitted = dispatch(next.request);
                     if (!next.submitted) {
                         failure = "dispatch";
@@ -1202,7 +1194,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             UsbDeviceMemMap *mmap = mapChunk(chunk, true);
             if (!mmap) return Drive::Closed;
             const bool livePad = iso && device.vendorId == 0x054c && device.productId == 0x0ce6 &&
-                                 pipe.endpoint == 0x84 && p.length == 64;
+                                 pipe.endpoint == 0x84 && chunk >= 64;
             const int32_t rc = livePad ? pad.Read(*ddk_, device.deviceId, pipe, mmap)
                                        : ddk_->SendPipeRequest(&pipe, mmap);
 
@@ -1324,7 +1316,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 }
                 if (device.vendorId == 0x054c && device.productId == 0x0ce6 &&
                     readU32(pdu + kSetupOffset) == 0x44533501 && readU32(pdu + kSetupOffset + 4) == 0)
-                    queue.ScheduleHaptics(urb);
+                    queue.ClassifyHaptics(urb);
                 queue.pending.push_back(std::move(urb));
                 if (queue.pending.size() > queue.highWater) {
                     queue.highWater = queue.pending.size();

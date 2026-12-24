@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
+const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 
 function device(address, productName, ifaceClass) {
   return {
@@ -124,7 +124,7 @@ test('microphone toggle retains its saved state on write failure and allows retr
   const source = require('node:fs').readFileSync(require('node:path').resolve(
     __dirname, '../entry/src/main/ets/pages/SettingsPageV2.ets'), 'utf8');
   const methods = source.match(/^  private async (?:toggleDualSenseMic|saveSetting)\([\s\S]*?^  }/gm);
-  const js = require('node:module').stripTypeScriptTypes('class Page {\n' + methods.join('\n') + '\n}');
+  const js = stripTypes('class Page {\n' + methods.join('\n') + '\n}');
   const writes = [];
   let backups = 0;
   const page = require('node:vm').runInNewContext(js + '\nnew Page()', {
@@ -138,7 +138,11 @@ test('microphone toggle retains its saved state on write failure and allows retr
   });
   page.showToast = () => {};
   page.usbDualSenseMic = true;
-  await page.toggleDualSenseMic();
+  const first = page.toggleDualSenseMic();
+  assert.equal(page.usbDualSenseMicSaving, true);
+  await Promise.all([first, page.toggleDualSenseMic()]);
+  assert.equal(page.usbDualSenseMicSaving, false);
+  assert.equal(writes.length, 1);
   assert.equal(page.usbDualSenseMic, true);
   assert.equal(backups, 0);
   await page.toggleDualSenseMic();

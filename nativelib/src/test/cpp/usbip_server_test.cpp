@@ -58,7 +58,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
         // is checked. IN 4 belongs to interface 3, OUT 3 to interface 0.
         static UsbDdkEndpointDescriptor endpoints[] = {{{0x03, 3, 64, 1}}, {{0x84, 3, 64, 1}},
                                                        {{0x85, 2, 512, 0}}, {{0x06, 2, 512, 0}},
-                                                       {{0x01, 9, 192, 1}}, {{0x82, 5, 96, 1}}};
+                                                       {{0x01, 9, 384, 1}}, {{0x82, 5, 96, 1}}};
         static UsbDdkInterfaceDescriptor alts[] = {{{0, 0, 3, 0, 0, 1}, &endpoints[0]},
                                                    {{3, 0, 3, 0, 0, 1}, &endpoints[1]},
                                                    {{4, 0, 8, 6, 0x50, 2}, &endpoints[2]},
@@ -250,7 +250,20 @@ struct Fixture {
                 field(72) == (status ? 0 : std::max(0, second)) &&
                 field(76) == (status ? status : std::min(0, second)), "bad per-packet result");
     }
-    void unlink(uint32_t seq) {
+    void sendHaptics(uint32_t seq, uint8_t amplitude) {
+        sendSubmit(seq, 0, 1, 3840, {0x44,0x53,0x35,1,0,0,0,0}, 10);
+        std::array<uint8_t, 3840 + 160> bytes{};
+        for (size_t i = 0; i < 3840; i += 8) {
+            std::memset(bytes.data() + i, seq, 4);
+            std::memset(bytes.data() + i + 4, amplitude, 4);
+        }
+        for (unsigned i = 0; i < 10; ++i) {
+            be32(bytes.data() + 3840 + i * 16, i * 384);
+            be32(bytes.data() + 3844 + i * 16, 384);
+        }
+        sendBytes(fd, bytes.data(), bytes.size());
+    }
+    void unlink(uint32_t seq, int32_t expected = -104) {
         std::array<uint8_t, 48> data{};
         be32(data.data(), 2);
         be32(data.data() + 4, 1000 + seq);
@@ -258,7 +271,7 @@ struct Fixture {
         sendBytes(fd, data.data(), data.size());
         recvBytes(fd, data.data(), data.size());
         require(read32(data.data()) == 4 && read32(data.data() + 4) == 1000 + seq &&
-                static_cast<int32_t>(read32(data.data() + 20)) == -104, "bad ISO unlink reply");
+                static_cast<int32_t>(read32(data.data() + 20)) == expected, "bad ISO unlink reply");
     }
     void sendSubmit(uint32_t seqnum, uint32_t direction, uint32_t ep, uint32_t length,
                     std::array<uint8_t, 8> setup = {}, uint32_t packets = 0xffffffff) {
@@ -378,16 +391,51 @@ int main() {
         f.audioReply(71, -5);
         require(transfers == 64, "unsupported packet reached bridge");
     });
+    test("tagged haptics retain ownership until dispatch and reject late UNLINK", [] {
+        for (unsigned cancel : {4u, 5u, 0u}) {
+            using Request = std::shared_ptr<usbip::IsoRequest>;
+            std::promise<Request> first, fourth;
+            auto a = first.get_future();
+            auto b = fourth.get_future();
+            Fixture f([&](const Request &r) {
+                if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+                if (r->op == usbip::IsoRequest::Submit) {
+                    if (r->seq == 1) first.set_value(r);
+                    if (r->seq == (cancel == 4 ? 5u : 4u)) fourth.set_value(r);
+                }
+                return true;
+            });
+            f.selectAudio(1);
+            for (unsigned seq = 1; seq <= 5; ++seq) f.sendHaptics(seq, seq == 5 ? 77 : 0);
+            require(f.submit(1, 4, 64).size() == 2, "HID barrier failed");
+            if (cancel) f.unlink(cancel);
+            require(a.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "no first batch");
+            a.get()->Complete(0, std::vector<int32_t>(10, 384));
+            std::array<uint8_t, 208> reply{};
+            recvBytes(f.fd, reply.data(), reply.size());
+            require(read32(reply.data() + 4) == 1, "first batch failed");
+            require(b.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "no fourth batch");
+            auto req = b.get();
+            for (size_t i = 0; i < req->data.size(); ++i) {
+                const auto expected = i % 8 < 4 ? req->seq : (cancel == 5 ? 0u : 77u);
+                require(req->data[i] == expected, "wrong speaker or haptic content");
+            }
+            if (!cancel) {
+                f.unlink(4, -2);
+                f.unlink(5, -2);
+            }
+        }
+    });
     test("DualSense live reports keep button edges, stop on idle and discard stale input", [] {
         struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
         g_liveSequence = 1;
         Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
-        const auto read = [&] {
-            auto data = f.submit(1, 4, 64);
+        const auto read = [&](unsigned length = 64) {
+            auto data = f.submit(1, 4, length);
             require(data.size() == 64 && data[0] == 1, "bad live report");
             return data;
         };
-        require(read()[8] == 0 && read()[8] == 0x20 && read()[8] == 0, "button edge lost");
+        require(read()[8] == 0 && read(128)[8] == 0x20 && read()[8] == 0, "button edge lost");
         usleep(80000);
         const unsigned next = g_liveSequence;
         usleep(20000);

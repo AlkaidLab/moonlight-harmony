@@ -236,6 +236,7 @@ struct SettingsPageV2 {
   @State ddkHighSpeedPolling: boolean = false;  // USB 驱动高速轮询
   @State usbForwardingEnabled: boolean = false;  // USB/IP 反向隧道转发
   @State usbDualSenseMic: boolean = false;
+  @State usbDualSenseMicSaving: boolean = false;
   
   // 输入 - 屏幕控制器
   @State enableOnscreenControls: boolean = false;
@@ -799,23 +800,29 @@ struct SettingsPageV2 {
   }
 
   private async toggleDualSenseMic(): Promise<void> {
-    const enabled = !this.usbDualSenseMic;
-    if (enabled) {
-      try {
-        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
-          context, ['ohos.permission.MICROPHONE']);
-        if (grant.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
-          ToastQueue.show({ message: '未获得麦克风权限，手柄麦克风直通保持关闭', duration: 2500 });
+    if (this.usbDualSenseMicSaving) return;
+    this.usbDualSenseMicSaving = true;
+    try {
+      const enabled = !this.usbDualSenseMic;
+      if (enabled) {
+        try {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
+            context, ['ohos.permission.MICROPHONE']);
+          if (grant.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+            ToastQueue.show({ message: '未获得麦克风权限，手柄麦克风直通保持关闭', duration: 2500 });
+            return;
+          }
+        } catch {
+          ToastQueue.show({ message: '无法申请麦克风权限', duration: 2500 });
           return;
         }
-      } catch {
-        ToastQueue.show({ message: '无法申请麦克风权限', duration: 2500 });
-        return;
       }
-    }
-    if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
-      this.usbDualSenseMic = enabled;
+      if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
+        this.usbDualSenseMic = enabled;
+      }
+    } finally {
+      this.usbDualSenseMicSaving = false;
     }
   }
 
@@ -2034,6 +2041,7 @@ struct SettingsPageV2 {
                 subtitle: '开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。',
                 type: 'toggle',
                 value: this.usbDualSenseMic,
+                disabled: this.usbDualSenseMicSaving,
                 action: () => { this.toggleDualSenseMic(); }
               },
               {

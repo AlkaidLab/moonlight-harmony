@@ -55,7 +55,10 @@ Coverage:
    `SET_INTERFACE` with the expected nonzero alternate and `ok=true`, then
    `ISO OUT` with nonzero actual bytes. Check physical feedback and button
    input together for at least one minute. An import alone proves neither.
-3. Stop and restart haptics, then end forwarding during playback. Verify the
+3. Cancel a queued silent batch and check that the following vibration still plays.
+   Cancel a queued vibration and verify it does not play. After a move has been
+   dispatched, neither participant should report successful cancellation.
+   Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no
    microphone data. Opt in on a trusted host, grant microphone permission,
@@ -68,13 +71,15 @@ The bridge accepts contiguous equal-size packets on active audio alternates.
 IN requires a separate recording interface, opt-in and microphone permission.
 IN completions omit slot padding and failed packets. Incomplete capture buffers,
 unequal or padded requests and excess requests receive per-packet errors.
-Each direction has a queue of 16 URBs including one in flight.
-usbManager cancels by endpoint, so only the head is submitted. The device
-timeout is 250 ms and the native callback deadline is 500 ms. After UNLINK,
-the bridge holds the next submit or interface change until the old callback
-arrives or the SDK reports 14400011 (already terminal). A missing callback
-after 200 ms disables only that direction. During teardown, a still-busy
-interface is left for pipe closure instead of switching its alternate. Host start
+The native queue accepts 16 URBs per direction. The device bridge also
+limits active plus retired transfers to 16. Up to four transfers may run
+concurrently, or two to three on the negotiated DualSense playback path.
+The device timeout is 250 ms and the native callback deadline is 500 ms.
+UNLINK retires an active transfer without cancelling the whole endpoint.
+New submissions can continue while a retired callback is pending. A later
+alternate selection waits for outstanding callbacks and disables that
+direction after 320 ms without draining. Only teardown cancels by endpoint.
+A still-busy interface is left for pipe closure. Host start
 frames are echoed without frame scheduling. Measure gaps and underruns on
 hardware before considering audio timing verified.
 

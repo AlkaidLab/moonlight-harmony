@@ -77,4 +77,4 @@ function loadArkTsModule(relativePath, bindings, exportNames) {
   return context.__arktsExports;
 }
 
-module.exports = { loadArkTsModule };
+module.exports = { loadArkTsModule, stripTypes };
