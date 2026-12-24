@@ -18,22 +18,21 @@
 import { APP_NAME } from '../../common/AppBrand';
 import { common, bundleManager, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { display } from '@kit.ArkUI';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
+import { openSocialLink } from '../../utils/SocialLink';
 import { DialogCloseButton } from './DialogCloseButton';
 
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
-const BILIBILI_URL = 'https://space.bilibili.com/3747591091129910';
+const BILIBILI_UID = '3747591091129910';
+const BILIBILI_URL = 'https://space.bilibili.com/' + BILIBILI_UID;
 const DOUYIN_URL = 'https://v.douyin.com/75GB72sBSDk/';
 const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
 const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
-// 社媒 App 的 deep link scheme,仅用于格式有公开实锤的入口(哔哩哔哩)。
-// 抖音/小红书的 scheme 格式存在争议(CodeRabbit review:App 启动成功但落错页时
-// 无法触发网页回退),改走各自平台短链由平台路由,见 openSocial。
-const BILIBILI_APP_URI = 'bilibili://space/3747591091129910';
+// 仅为已知主页路径配置备选 Scheme，并在 module.json5 的 querySchemes 中声明。
+const BILIBILI_APP_URI = 'bilibili://space/' + BILIBILI_UID;
 
 /**
  * PIN 码对话框
@@ -110,30 +109,12 @@ export struct PinDialogView {
   }
 }
 
-/**
- * 关于对话框
- */
-/** 关于弹窗最大宽度（vp）：与关于卡片视觉规则一致，宽屏不无限拉伸 */
+// 限制平板等宽屏设备上的弹窗宽度（vp）。
 const ABOUT_DIALOG_MAX_WIDTH = 420;
 
 @CustomDialog
 export struct AboutDialogView {
   controller: CustomDialogController;
-  /** 弹窗宽度：小屏取屏宽 90%，宽屏封顶 420vp。用 display 外部参照计算，
-   * 不用 constraintSize——它会改变节点约束解析路径，导致 height('70%') 百分比失效 */
-  @State dialogWidth: Length = '90%';
-
-  aboutToAppear(): void {
-    try {
-      const info = display.getDefaultDisplaySync();
-      const widthVp = info.width / info.densityPixels;
-      if (widthVp > 0) {
-        this.dialogWidth = Math.min(widthVp * 0.9, ABOUT_DIALOG_MAX_WIDTH);
-      }
-    } catch (err) {
-      // 取不到屏幕信息时保持 '90%'
-    }
-  }
 
   build() {
     Column() {
@@ -192,13 +173,13 @@ export struct AboutDialogView {
 
           Row() {
             this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
-              () => { AboutDialogView.openSocial(BILIBILI_APP_URI, BILIBILI_URL); })
+              () => { openSocialLink(BILIBILI_URL, BILIBILI_APP_URI); })
             this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
-              () => { AboutDialogView.openSocial(null, XIAOHONGSHU_URL); })
+              () => { openSocialLink(XIAOHONGSHU_URL); })
             this.IconTile($r('app.media.ic_social_douyin'), '抖音',
-              () => { AboutDialogView.openSocial(null, DOUYIN_URL); })
+              () => { openSocialLink(DOUYIN_URL); })
             this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
-              () => { AboutDialogView.openUrl(HEYBOX_URL); })
+              () => { openSocialLink(HEYBOX_URL); })
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)
@@ -221,12 +202,13 @@ export struct AboutDialogView {
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
-      .layoutWeight(1)
+      // 仅限制正文上限，给标题栏预留 72vp（上边距 20 + 关闭按钮 40 + 下边距 12）。
+      .constraintSize({ maxHeight: 'calc(70% - 72vp)' })
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
     }
-    .width(this.dialogWidth)
-    .height('70%')
+    .width('90%')
+    .constraintSize({ maxWidth: ABOUT_DIALOG_MAX_WIDTH })
     .backgroundColor(AppColors.Background)
     .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
@@ -301,34 +283,6 @@ export struct AboutDialogView {
     } catch (_e) {
       return '版本未知';
     }
-  }
-
-  /**
-   * 打开社媒入口。
-   * - appUri 非空时先按 deep link scheme 拉起对方 App(仅 B 站,格式有公开实锤);
-   * - 主路径 openLink(webUrl, { appLinkingOnly: false }):https 链接先按 App Linking
-   *   匹配已验证域名的 App(对方声明了域名校验时直接落到 App 内目标页),未匹配则
-   *   浏览器打开 H5。抖音/小红书走各自平台短链(v.douyin.com / xhslink.com),
-   *   由平台自己路由,两种情况都到达目标主页,消除"App 启动成功但未到主页
-   *   且不触发网页回退"的失效模式(scheme 格式无接收方契约)。
-   */
-  static async openSocial(appUri: string | null, webUrl: string): Promise<void> {
-    const context = UI.get().getHostContext() as common.UIAbilityContext;
-    if (appUri !== null) {
-      try {
-        await context.openLink(appUri, { appLinkingOnly: false });
-        return;
-      } catch (_e) {
-        // 未安装对应 App 或其未声明该 scheme → 继续走平台链接
-      }
-    }
-    try {
-      await context.openLink(webUrl, { appLinkingOnly: false });
-      return;
-    } catch (_e) {
-      // openLink 不可用(如设备无浏览器)→ startAbility 兜底
-    }
-    await AboutDialogView.openUrl(webUrl);
   }
 
   static async openUrl(url: string): Promise<void> {
