@@ -108,6 +108,8 @@ export struct PcListTitleBar {
               .fontColor(AppColors.TextSecondary)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+              // 窄窗口优先保留开头的在线数和末尾的入口箭头。
+              .ellipsisMode(EllipsisMode.CENTER)
               .flexShrink(1)
             }
           }
