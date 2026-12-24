@@ -65,12 +65,13 @@ function tunnelFixture(autoEnabled) {
     CryptoUtil: { base64ToPem: () => '-----BEGIN CERTIFICATE-----' }
   });
   let onState = null;
-  f.usbIp.startTunnel = (config, cb) => { onState = cb; return { code: 0 }; };
+  let lastConfig;
+  f.usbIp.startTunnel = (config, cb) => { lastConfig = config; onState = cb; return { code: 0 }; };
   const beginTunnel = () => f.service.beginStreamForwarding(
     { serverCert: 'ZVJU' }, 'host',
     { getUsbForwardingCapability: async () => ({ available: true, port: 3240, token: 't' }) },
     { filesDir: '/data' });
-  return { ...f, beginTunnel, emit: (state, message) => onState(state, message) };
+  return { ...f, beginTunnel, config: () => lastConfig, emit: (state, message) => onState(state, message) };
 }
 
 function audioFixture() {
@@ -100,7 +101,7 @@ function audioFixture() {
   };
   const dispatch = (op, seq = 1, setting = 1) => handler({
     op, seq, setting, endpoint: 1, packets: 2, data: new Uint8Array(384).fill(seq)
-  }, (status, packets) => replies.push([seq, status, ...(packets ?? [])]));
+  }, (status, packets) => replies.push([seq, status, ...new Int32Array(packets)]));
   return { ...f, pending, events, replies, dispatch };
 }
 
@@ -155,48 +156,67 @@ test('cancel, sequence reuse and teardown ignore late ISO callbacks', async () =
   assert.equal(f.events.at(-1), 'submit');
   f.dispatch('cancel', 5);
   f.dispatch('submit', 5);
-  assert.equal(f.pending.length, 1);
-  f.pending[0].callback(new Error('late'));
   assert.equal(f.pending.length, 2);
+  f.pending[0].callback(new Error('late'));
   f.service.endStreamForwarding();
   f.pending[1].callback(new Error('disconnected'));
   assert.deepEqual(f.replies, [[1, 0]]);
-  assert.deepEqual(f.events.slice(-6), ['alt 1', 'submit', 'cancel 1', 'submit', 'cancel 1', 'close']);
+  assert.deepEqual(f.events.slice(-5), ['alt 1', 'submit', 'submit', 'cancel 1', 'close']);
 });
 
-test('UNLINK drops a deferred head and SET_INTERFACE waits for terminal callback', async () => {
+test('SET_INTERFACE waits for every retired transfer, even in reverse order', async () => {
   const f = audioFixture();
   await f.beginTunnel();
-  f.dispatch('submit', 2);
-  f.dispatch('cancel', 2);
-  f.dispatch('submit', 3);
-  f.dispatch('cancel', 3);
+  for (const seq of [2, 3]) {
+    f.dispatch('submit', seq);
+    f.dispatch('cancel', seq);
+  }
   f.dispatch('select', 4);
-  assert.equal(f.events.at(-1), 'cancel 1');
-  f.pending[0].callback(new Error('cancelled'));
-  assert.equal(f.pending.length, 1);
+  f.pending[1].callback(new Error('late'));
+  assert.equal(f.events.at(-1), 'submit');
+  assert.deepEqual(f.replies, []);
+  f.pending[0].callback(new Error('late'));
   assert.equal(f.events.at(-1), 'alt 1');
   assert.deepEqual(f.replies, [[4, 0]]);
   f.service.endStreamForwarding();
 });
 
-test('only already-terminal cancel errors allow immediate reuse', async () => {
-  for (const code of [14400011, 14400010]) {
+test('UNLINK does not cancel unrelated requests on the same endpoint', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  for (const seq of [1, 2, 3, 4]) f.dispatch('submit', seq);
+  f.dispatch('cancel', 2);
+  for (const i of [3, 2, 1, 0]) {
+    f.pending[i].callback(null, { status: 0, isoPacketDescs: Array(2).fill({ status: 0, actualLength: 192 - i }) });
+  }
+  assert.deepEqual(f.replies, [[4, 0, 189, 189], [3, 0, 190, 190], [1, 0, 192, 192]]);
+  assert.ok(!f.events.includes('cancel 1'));
+  f.service.endStreamForwarding();
+});
+
+test('real DualSense packet dimensions use exact ArrayBuffers and reject adjacent bytes', () => {
+  for (const input of [false, true]) {
     const f = audioFixture();
-    await f.beginTunnel();
-    f.usbManager.usbCancelTransfer = () => { throw { code }; };
-    f.dispatch('submit', 2);
-    f.dispatch('cancel', 2);
-    f.dispatch('submit', 2);
-    f.pending[0].callback(new Error('late'));
-    if (code === 14400011) {
-      f.pending[1].callback(null, { status: 0, isoPacketDescs: Array(2).fill({status: 0, actualLength: 192}) });
-      assert.deepEqual(f.replies, [[2, 0, 192, 192]]);
-    } else {
-      assert.equal(f.pending.length, 1);
-      assert.deepEqual(f.replies, [[2, -5]]);
+    let handler;
+    const bridge = { bindIso(id, iface, cb) { handler = cb; return true; } };
+    const service = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, input ? () => true : undefined);
+    const size = input ? 1960 : 3840;
+    const actualLength = input ? 192 : 384;
+    for (const offset of input ? [0, 1] : [0]) {
+      const data = new Uint8Array(size + offset).subarray(offset);
+      handler({ op: 'submit', endpoint: input ? 130 : 1, packets: 10, seq: 7, data },
+        (...args) => f.replies.push(args));
+      f.pending.at(-1).callback(null, { status: 0, actualLength: size,
+        isoPacketDescs: Array(10).fill({ status: 0, actualLength }) });
+      const [code, lengths, bytes] = f.replies.at(-1);
+      if (offset) assert.deepEqual(f.replies.at(-1), [-5]);
+      else {
+        assert.equal(code, 0);
+        assert.deepEqual([...new Int32Array(lengths)], Array(10).fill(actualLength));
+        assert.equal(bytes, input ? data.buffer : undefined);
+      }
     }
-    f.service.endStreamForwarding();
+    service.close();
   }
 });
 
@@ -206,12 +226,27 @@ test('missing cancel callback fails deferred work and late completion cannot res
   f.dispatch('submit', 2);
   f.dispatch('cancel', 2);
   f.dispatch('select', 3);
-  await new Promise(resolve => setTimeout(resolve, 320));
+  await new Promise(resolve => setTimeout(resolve, 380));
   f.pending[0].callback(new Error('late'));
   f.dispatch('submit', 4);
-  assert.equal(f.events.at(-1), 'cancel 1');
+  assert.equal(f.events.at(-1), 'submit');
   assert.deepEqual(f.replies, [[3, -5], [4, -5]]);
   f.service.endStreamForwarding();
+});
+
+test('microphone capture cannot opt into playback acknowledgement', () => {
+  const f = audioFixture();
+  let handler;
+  const bridge = { bindIso(id, iface, cb) { handler = cb; return true; } };
+  const mic = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, () => true);
+  handler({ op: 'select', seq: 0, setting: 1 }, () => {});
+  handler({ op: 'submit', endpoint: 130, packets: 10, seq: 1, data: new Uint8Array(3840) },
+    (rc) => f.replies.push(rc));
+  assert.equal(f.replies.length, 0);
+  f.pending[0].callback(null, { status: 0, actualLength: 3840,
+    isoPacketDescs: Array(10).fill({ status: 0, actualLength: 384 }) });
+  assert.deepEqual(f.replies, [0]);
+  mic.close();
 });
 
 test('microphone returns only validated IN buffers and rechecks permission on completion', () => {
@@ -222,7 +257,7 @@ test('microphone returns only validated IN buffers and rechecks permission on co
   const mic = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, () => granted);
   const calls = [];
   const read = () => handler({ op: 'submit', endpoint: 0x82, packets: 2, seq: 3, data: new Uint8Array(8) },
-    (code, lengths, bytes) => calls.push([code, ...(lengths ?? []), ...(bytes ?? [])]));
+    (code, lengths, bytes) => calls.push([code, ...new Int32Array(lengths), ...new Uint8Array(bytes)]));
   const result = { status: 0, actualLength: 8, isoPacketDescs: [
     { status: 0, actualLength: 4 }, { status: 0, actualLength: 4 }
   ] };
@@ -258,6 +293,18 @@ test('playback alone cannot open a microphone endpoint', async () => {
   await f.beginTunnel();
   assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1']);
   f.service.endStreamForwarding();
+});
+
+test('only a bound DualSense playback bridge requests the host pipeline', async () => {
+  for (const variant of ['dualSense', 'other', 'legacy', 'bindFailure']) {
+    const f = audioFixture();
+    if (variant === 'other') f.pad.productId = 1;
+    if (variant === 'legacy') f.deviceInfo.sdkApiVersion = 17;
+    if (variant === 'bindFailure') f.usbIp.bindIso = () => false;
+    await f.beginTunnel();
+    assert.equal(f.config().dualSense, variant === 'dualSense');
+    f.service.endStreamForwarding();
+  }
 });
 
 test('older devices and non-DualSense audio skip the ISO bridge', async () => {

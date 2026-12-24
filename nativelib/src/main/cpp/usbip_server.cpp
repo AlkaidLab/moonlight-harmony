@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cerrno>
 #include <cstring>
 #include <deque>
@@ -24,6 +25,7 @@
 #include <dlfcn.h>
 #include <hilog/log.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -174,6 +176,8 @@ bool discardBytes(int fd, size_t remaining) {
 // Keep the wire descriptors with the URB until completion. No DDK pipe
 // request can represent the individual packet lengths or completion status.
 struct IsoUrb {
+    bool pipeline = false;
+    bool hasHaptics = false;
     std::shared_ptr<IsoRequest> request = std::make_shared<IsoRequest>();
     std::vector<uint8_t> reply;
     std::chrono::steady_clock::time_point deadline;
@@ -246,29 +250,184 @@ struct IsoUrb {
     }
 };
 
-// usbCancelTransfer addresses an endpoint, not a seqnum. Serialize hardware
-// submissions so cancellation cannot discard a different host request.
+// Pipeline short URBs to keep the device scheduled during JS/IPC latency.
+// Replies remain FIFO. Cancellation retires a ticket, never a whole endpoint.
+// Avoid a full USB polling delay on each host interrupt round trip.
+// Keep only the latest sample while the host is polling. Stop replacing
+// the slot at a button edge, on a short/error report or after host idle.
+class PadReader {
+    using Clock = std::chrono::steady_clock;
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::thread worker, second;
+    bool held = false;
+    uint32_t sensor = 0;
+    bool haveSensor = false;
+    bool stop = false, ready = false, edge = false;
+    uint8_t sample[64]{};
+    size_t length = 0;
+    int32_t status = 0;
+    Clock::time_point timestamp, demand;
+
+    void Run(DdkApi &api, UsbRequestPipe pipe, UsbDeviceMemMap *raw) {
+        using namespace std::chrono;
+        std::unique_ptr<UsbDeviceMemMap, decltype(api.DestroyDeviceMemMap)> map(raw, api.DestroyDeviceMemMap);
+        pipe.timeout = 32;
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!stop) {
+            lock.unlock();
+            raw->offset = 0;
+            raw->bufferLength = sizeof(sample);
+            raw->transferedLength = 0;
+            const auto rc = api.SendPipeRequest(&pipe, raw);
+            const auto captured = Clock::now();
+            lock.lock();
+            cv.wait(lock, [&]{return stop || !held;});
+            if (stop) break;
+            // A parallel read may have finished before the idle slot was
+            // released. Do not re-stamp an old sample on the next demand.
+            if (Clock::now() - captured > milliseconds(32)) continue;
+            const bool first = !haveSensor;
+            const bool full = !rc && raw->transferedLength == sizeof(sample) && raw->address[0] == 1;
+            if (full) {
+                // Use the wired DualSense sensor clock to reject late parallel completions.
+                uint32_t now = 0;
+                std::memcpy(&now, raw->address + 28, sizeof(now));
+                if (haveSensor && int32_t(now - sensor) < 0 && Clock::now()-timestamp < milliseconds(100)) {
+                    continue;
+                }
+                sensor = now;
+                haveSensor = true;
+            }
+            edge = full && std::memcmp(sample + 8, raw->address + 8, 3) != 0;
+            status = rc;
+            length = rc ? 0 : raw->transferedLength;
+            if (length && length <= sizeof(sample)) std::memcpy(sample, raw->address, length);
+            timestamp = captured;
+            ready = true;
+            cv.notify_all();
+            if (first || !full || edge || timestamp - demand >= milliseconds(32)) {
+                held = true;
+                cv.wait(lock, [&] { return stop || !held; });
+            }
+        }
+    }
+
+public:
+    ~PadReader() {
+        if (!worker.joinable()) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            stop = true;
+        }
+        cv.notify_all();
+        worker.join();
+        if (second.joinable()) second.join();
+    }
+
+    int32_t Read(DdkApi &api, uint64_t device, UsbRequestPipe pipe, UsbDeviceMemMap *out) {
+        using namespace std::chrono;
+        std::unique_lock<std::mutex> lock(mutex);
+        if (!worker.joinable()) {
+            UsbDeviceMemMap *raw = nullptr;
+            if (api.CreateDeviceMemMap(device, sizeof(sample), &raw)) return api.SendPipeRequest(&pipe, out);
+            if (!raw || !raw->address || raw->size != sizeof(sample)) {
+                if (raw) api.DestroyDeviceMemMap(raw);
+                return api.SendPipeRequest(&pipe, out);
+            }
+            worker = std::thread(&PadReader::Run, this, std::ref(api), pipe, raw);
+            UsbDeviceMemMap *extra = nullptr;
+            if (!api.CreateDeviceMemMap(device, sizeof(sample), &extra) && extra) {
+                if (extra->address && extra->size == sizeof(sample))
+                    second = std::thread(&PadReader::Run, this, std::ref(api), pipe, extra);
+                else api.DestroyDeviceMemMap(extra);
+            }
+        }
+        demand = Clock::now();
+        if (ready && demand - timestamp > milliseconds(edge ? 32 : 12)) {
+            ready = held = false;
+            cv.notify_all();
+        }
+        // Yield while the DDK blocks, so submit/unlink and ISO callbacks keep moving.
+        if (!cv.wait_for(lock, microseconds(500), [&] { return ready; })) return kDdkTimeout;
+        out->transferedLength = length;
+        if (length <= sizeof(sample)) std::memcpy(out->address, sample, length);
+        ready = held = false;
+        cv.notify_all();
+        return status;
+    }
+};
+
 struct IsoQueue {
     int fd;
     IsoDispatch dispatch;
     std::deque<IsoUrb> pending;
     bool disabled = false;
+    size_t highWater = 0;
+    static constexpr size_t kWindow = 4;
     static constexpr size_t kCapacity = 16;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point lastCompletion{}, recoverUntil{};
+    // Keep a third transfer scheduled across jitter, but leave the third
+    // slot editable during the first part of a healthy 10 ms interval.
+    size_t Window(bool pipeline) {
+        using namespace std::chrono;
+        if (!pipeline) return kWindow;
+        const auto now = Clock::now();
+        if (pending.size() <= 3 || now - lastCompletion > microseconds(12500))
+            recoverUntil = now + milliseconds(180);
+        return now < recoverUntil || now - lastCompletion >= microseconds(5800) ? 3 : 2;
+    }
+
+    // 48 kHz stereo speakers and two signed 16-bit actuator channels.
+    // Only move across a silent suffix. Never edit an in-flight buffer.
+    void ScheduleHaptics(IsoUrb &urb) {
+        auto &data = urb.request->data;
+        if (data.size() != 3840 || urb.request->endpoint != 1 || urb.request->packets != 10) return;
+        for (size_t i = 0; i < 10; ++i) {
+            const auto *desc = urb.reply.data() + kPduHeaderSize + i * kIsoDescriptorSize;
+            if (readU32(desc) != i * 384 || readU32(desc + 4) != 384) return;
+        }
+        urb.pipeline = true;
+        for (size_t i = 4; i < data.size(); i += 8) {
+            if (data[i] | data[i+1] | data[i+2] | data[i+3]) {
+                urb.hasHaptics = true;
+                break;
+            }
+        }
+        if (!urb.hasHaptics) return;
+        IsoUrb *slot = nullptr;
+        for (auto it = pending.rbegin(); it != pending.rend(); ++it) {
+            if (it->submitted || !it->pipeline || it->hasHaptics) break;
+            slot = &*it;
+        }
+        if (!slot) return;
+        for (size_t i = 4; i < data.size(); i += 8)
+            std::swap_ranges(data.begin()+i, data.begin()+i+4, slot->request->data.begin()+i);
+        slot->hasHaptics = true;
+        urb.hasHaptics = false;
+    }
 
     IsoQueue(int socket, IsoDispatch post) : fd(socket), dispatch(std::move(post)) {}
-    ~IsoQueue() { CancelHead(); }
+    ~IsoQueue() {
+        CancelAll();
+    }
 
-    void CancelHead() {
-        if (pending.empty() || !pending.front().submitted) return;
+    void CancelAll() {
+        for (auto &urb : pending) Cancel(urb);
+    }
+
+    void Cancel(IsoUrb &urb) {
+        if (!urb.submitted || urb.request->done.load()) return;
         auto cancel = std::make_shared<IsoRequest>();
         cancel->op = IsoRequest::Cancel;
-        cancel->seq = pending.front().request->seq;
-        cancel->endpoint = pending.front().request->endpoint;
+        cancel->seq = urb.request->seq;
+        cancel->endpoint = urb.request->endpoint;
         if (!dispatch(cancel)) disabled = true;
     }
 
     bool Drain() {
-        CancelHead();
+        CancelAll();
         while (!pending.empty()) {
             if (!pending.front().Reply(fd, kUsbErrConnreset)) return false;
             pending.pop_front();
@@ -279,7 +438,7 @@ struct IsoQueue {
     bool Unlink(uint32_t target) {
         for (auto it = pending.begin(); it != pending.end(); ++it) {
             if (it->request->seq != target) continue;
-            if (it == pending.begin()) CancelHead();
+            Cancel(*it);
             pending.erase(it);
             return true;
         }
@@ -291,20 +450,35 @@ struct IsoQueue {
         while (!pending.empty()) {
             auto &urb = pending.front();
             auto &req = urb.request;
-            if (!urb.submitted && !disabled) {
-                urb.deadline = steady_clock::now() + milliseconds(500);
-                urb.submitted = dispatch(req);
-                if (!urb.submitted) disabled = true;
+            const char *failure = nullptr;
+            if (!disabled) {
+                size_t depth = 0;
+                for (auto &next : pending) {
+                    if (++depth > Window(next.pipeline)) break;
+                    if (next.submitted) continue;
+                    next.deadline = steady_clock::now() + milliseconds(500);
+                    next.submitted = dispatch(next.request);
+                    if (!next.submitted) {
+                        failure = "dispatch";
+                        break;
+                    }
+                }
             }
-            if (!disabled && !req->done.load()) {
+            if (!disabled && !failure && !req->done.load()) {
                 if (steady_clock::now() < urb.deadline) break;
-                CancelHead();
-                disabled = true;
+                failure = "deadline";
             }
-            if (!disabled && req->status != 0) disabled = true;
-            if (disabled && urb.submitted) {
-                LOGW("[%{public}s] ISO disabled ep=%{public}u seq=%{public}u, keeping HID active",
-                     LOG_TAG, req->endpoint, req->seq);
+            if (!disabled && !failure && req->status != 0) failure = "completion";
+            if (failure) {
+                CancelAll();
+                disabled = true;
+                LOGW("[%{public}s] ISO disabled ep=%{public}u seq=%{public}u reason=%{public}s, keeping HID active",
+                     LOG_TAG, req->endpoint, req->seq, failure);
+            }
+            if (urb.pipeline && !disabled) {
+                const auto now = steady_clock::now();
+                if (now - lastCompletion > microseconds(12200)) recoverUntil = now + milliseconds(180);
+                lastCompletion = now;
             }
             if (!urb.Reply(fd, disabled ? kUsbErrIo : req->status)) return false;
             pending.pop_front();
@@ -692,6 +866,9 @@ void Server::AcceptLoop() {
 
         // Loopback + pre-authorized source port only: the exported device
         // must not be reachable by unrelated local processes.
+        // Small, bidirectional HID replies must not wait for delayed ACKs.
+        const int noDelay = 1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &noDelay, sizeof(noDelay));
         const uint16_t peerPort = ntohs(peer.sin_port);
         const bool fromLoopback = (ntohl(peer.sin_addr.s_addr) >> 24) == 127;
         const int authorized = authorizedPort_.load();
@@ -893,7 +1070,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     using namespace wire;
 
     // An interrupt/bulk IN URB can wait on the device indefinitely while the
-    // host may still send control/OUT traffic. DDK reads run in 200 ms
+    // host may still send control/OUT traffic. DDK reads run in bounded
     // slices; between slices we answer UNLINK for the head URB or suspend it
     // to service queued PDUs, then resume.
     constexpr int kInSliceMs = 200;
@@ -912,18 +1089,22 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     // is smaller. Reuse one exact-size mapping for repeated packets or chunks.
     std::unique_ptr<UsbDeviceMemMap, decltype(ddk_->DestroyDeviceMemMap)> buffer(
         nullptr, ddk_->DestroyDeviceMemMap);
-    const auto mapChunk = [&](size_t size) -> UsbDeviceMemMap * {
-        if (!buffer || buffer->size != size) {
-            buffer.reset();
+    // Alternating HID reports and output commands often use different
+    // sizes. Avoid destroying and remapping both DDK buffers every cycle.
+    decltype(buffer) inputBuffer(nullptr, ddk_->DestroyDeviceMemMap);
+    const auto mapChunk = [&](size_t size, bool input) -> UsbDeviceMemMap * {
+        auto &mapping = input ? inputBuffer : buffer;
+        if (!mapping || mapping->size != size) {
+            mapping.reset();
             UsbDeviceMemMap *allocated = nullptr;
             if (ddk_->CreateDeviceMemMap(device.deviceId, size, &allocated) != 0) return nullptr;
-            buffer.reset(allocated);
-            if (!buffer || buffer->size != size || !buffer->address) return nullptr;
+            mapping.reset(allocated);
+            if (!mapping || mapping->size != size || !mapping->address) return nullptr;
         }
-        buffer->offset = 0;
-        buffer->bufferLength = static_cast<uint32_t>(size);
-        buffer->transferedLength = 0;
-        return buffer.get();
+        mapping->offset = 0;
+        mapping->bufferLength = static_cast<uint32_t>(size);
+        mapping->transferedLength = 0;
+        return mapping.get();
     };
 
     // Endpoint address / interface number -> owning interface handle (pipe
@@ -1004,19 +1185,26 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
 
     // Executes the head IN URB to completion (or suspension). Only called
     // between DDK slices, so pendingIn mutations by the caller are safe.
+    PadReader pad;
     const auto runHeadInUrb = [&]() -> Drive {
         PendingIn &p = pendingIn.front();
         int deviceErrors = 0;
         while (running_.load()) {
             UsbRequestPipe pipe{};
             pipe.interfaceHandle = p.handle;
-            pipe.timeout = isoIdle() ? kInSliceMs : 2;
+            /* DualSense polls slower than 2 ms. On hardware the DDK maps
+             * libusb timeout (-7) to INVALID_OPERATION, not kDdkTimeout.
+             * Allow a full report interval plus scheduling jitter. */
+            pipe.timeout = isoIdle() ? kInSliceMs : 32;
             pipe.endpoint = static_cast<uint8_t>(p.endpoint & 0xFF);
             const size_t remaining = static_cast<size_t>(p.length) - p.received.size();
             const size_t chunk = std::min(remaining, kChunkSize);
-            UsbDeviceMemMap *mmap = mapChunk(chunk);
+            UsbDeviceMemMap *mmap = mapChunk(chunk, true);
             if (!mmap) return Drive::Closed;
-            const int32_t rc = ddk_->SendPipeRequest(&pipe, mmap);
+            const bool livePad = iso && device.vendorId == 0x054c && device.productId == 0x0ce6 &&
+                                 pipe.endpoint == 0x84 && p.length == 64;
+            const int32_t rc = livePad ? pad.Read(*ddk_, device.deviceId, pipe, mmap)
+                                       : ddk_->SendPipeRequest(&pipe, mmap);
 
             if (rc == 0) {
                 const size_t got = mmap->transferedLength;
@@ -1134,7 +1322,15 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                     }
                     return urb.Reply(clientFd, kUsbErrIo);
                 }
+                if (device.vendorId == 0x054c && device.productId == 0x0ce6 &&
+                    readU32(pdu + kSetupOffset) == 0x44533501 && readU32(pdu + kSetupOffset + 4) == 0)
+                    queue.ScheduleHaptics(urb);
                 queue.pending.push_back(std::move(urb));
+                if (queue.pending.size() > queue.highWater) {
+                    queue.highWater = queue.pending.size();
+                    LOGI("[%{public}s] ISO ep=%{public}u depth=%{public}u", LOG_TAG,
+                         endpoint, static_cast<unsigned>(queue.highWater));
+                }
                 return queue.Pump();
             }
 
@@ -1175,6 +1371,14 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                     rebuildRoutes();
                     return sendRetSubmit(seqnum, 0, 0);
                 }
+                // Windows sends CLEAR_FEATURE(ENDPOINT_HALT) during audio
+                // recovery. Isochronous endpoints have no halt state. Do not
+                // send this to a fallback DDK handle for a different interface.
+                if (setup.bmRequestType == 0x02 && setup.bRequest == 1 && setup.wValue == 0 &&
+                    setup.wLength == 0 && transferLength == 0 && direction == 0 && setup.wIndex <= 255 &&
+                    isoRoutes.count(static_cast<uint8_t>(setup.wIndex))) {
+                    return sendRetSubmit(seqnum, 0, 0);
+                }
                 // Class requests carry the target interface in wIndex.
                 const uint64_t handle =
                     handleForIface(static_cast<uint8_t>(setup.wIndex & 0xFF));
@@ -1212,9 +1416,9 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 rc = ddk_->SendControlWriteRequest(handle, &setup, kControlTimeoutMs,
                                                    data, static_cast<uint32_t>(len));
                 if (rc != 0) {
-                    LOGW("[%{public}s] control OUT request=0x%{public}02x value=0x%{public}04x "
+                    LOGW("[%{public}s] control OUT type=0x%{public}02x request=0x%{public}02x value=0x%{public}04x "
                          "index=0x%{public}04x length=%{public}u DDK rc=%{public}d",
-                         LOG_TAG, setup.bRequest, setup.wValue, setup.wIndex, setup.wLength, rc);
+                         LOG_TAG, setup.bmRequestType, setup.bRequest, setup.wValue, setup.wIndex, setup.wLength, rc);
                 }
                 if (rc == kDdkTimeout) rc = kUsbErrTimedout;
                 else if (rc != 0) rc = kUsbErrIo;
@@ -1262,7 +1466,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             size_t sent = 0;
             while (remaining > 0) {
                 const size_t chunk = std::min(remaining, kChunkSize);
-                UsbDeviceMemMap *mmap = mapChunk(chunk);
+                UsbDeviceMemMap *mmap = mapChunk(chunk, false);
                 if (!mmap || !readAll(clientFd, mmap->address, chunk)) return false;
                 remaining -= chunk;
                 UsbRequestPipe pipe{};
@@ -1310,6 +1514,17 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
 
     while (running_.load()) {
         if (!audio.Pump() || !capture.Pump()) return;
+        // Interleave a queued socket command with the next HID completion.
+        // Bound the work so a burst of OUT requests cannot monopolize the loop.
+        if (device.vendorId == 0x054c && device.productId == 0x0ce6 && !pendingIn.empty() &&
+            pendingIn.size() < 12 && waitReadable(clientFd, 0)) {
+            uint8_t next[kPduHeaderSize];
+            if (::recv(clientFd,next,sizeof(next),MSG_PEEK|MSG_DONTWAIT)==sizeof(next) &&
+                readU32(next)==kCmdSubmit && readU32(next+kEpOffset)==1 &&
+                readU32(next+kDirectionOffset)==0 && readU32(next+kNumPacketsOffset)==10) {
+                if (!readAll(clientFd,next,sizeof(next)) || !processPdu(next)) return;
+            }
+        }
         // Drive queued IN URBs; Suspended means a PDU is waiting and takes
         // priority below before the head URB resumes.
         if (!pendingIn.empty()) {

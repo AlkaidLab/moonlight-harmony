@@ -152,24 +152,29 @@ napi_value completeIso(napi_env env, napi_callback_info info) {
     std::vector<int32_t> values;
     std::vector<uint8_t> captured;
     if (status == 0 && req->packets) {
-        napi_typedarray_type type;
-        size_t length = 0;
+        // The bridge passes exact-size backing stores, never typed-array
+        // views. Validate both capacities before copying microphone bytes.
+        size_t size = 0;
         void *data = nullptr;
-        if (argc < 2 || napi_get_typedarray_info(env, args[1], &type, &length, &data, nullptr, nullptr) != napi_ok ||
-            type != napi_int32_array || length != req->packets || !data) {
+        if (argc < 2 || napi_get_arraybuffer_info(env, args[1], &data, &size) != napi_ok ||
+            !data || size != req->packets * sizeof(int32_t)) {
             status = -5;
         } else {
-            values.resize(length);
-            std::memcpy(values.data(), data, length * sizeof(int32_t));
+            values.resize(req->packets);
+            std::memcpy(values.data(), data, size);
             if (req->endpoint & 0x80) {
-                if (argc != 3 || napi_get_typedarray_info(env, args[2], &type, &length, &data, nullptr, nullptr) != napi_ok ||
-                    type != napi_uint8_array || length != req->data.size() || !data) {
+                if (argc != 3 || napi_get_arraybuffer_info(env, args[2], &data, &size) != napi_ok ||
+                    !data || size != req->data.size()) {
                     status = -5;
                 } else {
-                    captured.resize(length);
-                    std::memcpy(captured.data(), data, length);
+                    captured.resize(size);
+                    std::memcpy(captured.data(), data, size);
                 }
             }
+        }
+        if (status != 0) {
+            OH_LOG_WARN(LOG_APP, "ISO invalid completion seq=%{public}u ep=%{public}u argc=%{public}u bytes=%{public}u",
+                        req->seq, req->endpoint, unsigned(argc), unsigned(size));
         }
     }
     req->Complete(status, std::move(values), std::move(captured));
@@ -404,6 +409,9 @@ napi_value StartTunnel(napi_env env, napi_callback_info info) {
         napi_value v;
         if (napi_get_named_property(env, args[0], "host", &v) == napi_ok) config.host = getStringArg(env, v);
         if (napi_get_named_property(env, args[0], "token", &v) == napi_ok) config.sessionToken = getStringArg(env, v);
+        if (napi_get_named_property(env, args[0], "dualSense", &v) == napi_ok) {
+            napi_get_value_bool(env, v, &config.dualSense);
+        }
         if (napi_get_named_property(env, args[0], "busId", &v) == napi_ok) config.localBusId = getStringArg(env, v);
         if (napi_get_named_property(env, args[0], "clientCertPem", &v) == napi_ok) config.clientCertPem = getStringArg(env, v);
         if (napi_get_named_property(env, args[0], "clientKeyPem", &v) == napi_ok) config.clientKeyPem = getStringArg(env, v);

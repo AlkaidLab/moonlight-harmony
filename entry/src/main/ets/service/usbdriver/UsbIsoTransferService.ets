@@ -1,4 +1,4 @@
-import { BusinessError, deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 
 export interface IsoCommand {
@@ -10,7 +10,7 @@ export interface IsoCommand {
   data: Uint8Array;
 }
 
-export type IsoCompletion = (status: number, results?: Int32Array, data?: Uint8Array) => void;
+export type IsoCompletion = (status: number, results?: ArrayBuffer, data?: ArrayBuffer) => void;
 export type IsoHandler = (command: IsoCommand, complete: IsoCompletion) => void;
 
 export interface IsoBridge {
@@ -23,15 +23,18 @@ export class UsbIsoTransferService {
   private base: usbManager.USBInterface;
   private settings: usbManager.USBInterface[];
   private selected: number = 0;
-  private active: usbManager.UsbDataTransferParams | null = null;
-  private cancelling: boolean = false;
-  private cancelTimer: number = -1;
+  private active: Map<number, usbManager.UsbDataTransferParams> = new Map();
+  private retired: Set<usbManager.UsbDataTransferParams> = new Set();
+  private fullOut: number = 0;
+  private shortOut: number = 0;
+  private firstOut: number = 0;
+  private draining: boolean = false;
+  private drainTimer: number = -1;
   private deferred: IsoCommand | null = null;
   private deferredDone: IsoCompletion | null = null;
-  private sequence: number = 0;
   private closed: boolean = false;
   private disabled: boolean = false;
-  private loggedResult: boolean = false;
+  private completed: number = 0;
   private micAllowed?: () => boolean;
 
   private constructor(pipe: usbManager.USBDevicePipe, base: usbManager.USBInterface,
@@ -68,12 +71,16 @@ export class UsbIsoTransferService {
         return service;
       }
     } catch (err) {
-      Logger.warn('UsbIso', `ISO OUT 初始化失败: ${err}`);
+      Logger.warn('UsbIso', `ISO 初始化失败: ${err}`);
     }
     if (claimed) {
       service.close();
     }
     return null;
+  }
+
+  private outstanding(): number {
+    return this.active.size + this.retired.size;
   }
 
   private canCapture(): boolean {
@@ -85,22 +92,6 @@ export class UsbIsoTransferService {
   }
 
   private handle(cmd: IsoCommand, done: IsoCompletion): void {
-    // USB/IP can retire a cancelled URB before the device callback arrives.
-    // Native dispatches only one head per direction. Hold that head here.
-    if (this.cancelling && !this.closed && !this.disabled) {
-      if (cmd.op === 'cancel') {
-        if (this.deferred?.op === 'submit' && this.deferred.seq === cmd.seq) {
-          this.deferred = null;
-          this.deferredDone = null;
-        }
-      } else if (this.deferred) {
-        done(-5);
-      } else {
-        this.deferred = cmd;
-        this.deferredDone = done;
-      }
-      return;
-    }
     if (cmd.op === 'release') {
       done(this.close() ? 0 : -5);
       return;
@@ -111,13 +102,27 @@ export class UsbIsoTransferService {
     }
     try {
       if (cmd.op === 'cancel') {
-        if (this.active && this.sequence === cmd.seq) {
-          this.cancel();
+        const old = this.active.get(cmd.seq);
+        if (old) {
+          // usbCancelTransfer targets the entire endpoint and may suppress
+          // callbacks. Drain this URB naturally without publishing its data.
+          this.active.delete(cmd.seq);
+          this.retired.add(old);
         }
         return;
       }
-      if (this.active) {
+      if (this.draining || this.active.has(cmd.seq)) {
         done(-5);
+        return;
+      }
+      if (cmd.op === 'select' && (this.outstanding())) {
+        this.draining = true;
+        this.deferred = cmd;
+        this.deferredDone = done;
+        this.drainTimer = setTimeout(() => {
+          this.disable('等待 ISO 回调超时');
+          this.resumeSelection();
+        }, 320);
         return;
       }
       if (cmd.op === 'select') {
@@ -154,15 +159,21 @@ export class UsbIsoTransferService {
         buffer: cmd.data,
         userData: new Uint8Array(1),
         callback: (err, result) => {
-          if (this.active !== transfer) {
+          if (this.retired.delete(transfer)) {
+            if (this.draining && !this.outstanding()) this.resumeSelection();
             return;
           }
-          this.active = null;
-          if (this.cancelling) {
-            this.finishCancel();
+          if (this.active.get(cmd.seq) !== transfer) {
             return;
           }
-          if (this.closed || this.disabled) {
+          this.active.delete(cmd.seq);
+          if (this.draining && !this.outstanding()) {
+            this.resumeSelection();
+            return;
+          }
+          if (this.closed) return;
+          if (this.disabled) {
+            done(-5);
             return;
           }
           if (err || !result || result.status !== 0 || result.isoPacketDescs?.length !== cmd.packets) {
@@ -193,22 +204,41 @@ export class UsbIsoTransferService {
             done(-5);
             return;
           }
-          if (!this.loggedResult) {
-            Logger.info('UsbIso', `ISO ${input ? 'IN' : 'OUT'} ep=${cmd.endpoint} packets=${cmd.packets} actual=${actual}/${cmd.data.length}`);
-            this.loggedResult = true;
+          if (!input && cmd.endpoint === 1 && cmd.packets === 10 && cmd.data.length === 3840) {
+            if (actual === 3840) ++this.fullOut;
+            else ++this.shortOut;
+            const now = Date.now();
+            if (!this.firstOut) this.firstOut = now;
+            if (this.fullOut === 1 || this.fullOut % 100 === 0) {
+              Logger.info('UsbIso', `ISO full=${this.fullOut} short=${this.shortOut} ms=${now-this.firstOut}`);
+            }
+          }
+          if (++this.completed === 1 || this.completed % 500 === 0) {
+            Logger.info('UsbIso', `ISO ${input ? 'IN' : 'OUT'} ep=${cmd.endpoint} packets=${cmd.packets} actual=${actual}/${cmd.data.length} seq=${cmd.seq} count=${this.completed}`);
           }
           if (input) {
-            done(0, values, transfer.buffer);
+            // The native side owns a full, zero-initialized request buffer.
+            // Never expose adjacent memory if the SDK returns a subview.
+            const bytes = transfer.buffer;
+            if (bytes.byteOffset !== 0 || bytes.byteLength !== bytes.buffer.byteLength ||
+              bytes.byteLength !== cmd.data.length) {
+              done(-5);
+              return;
+            }
+            done(0, values.buffer as ArrayBuffer, bytes.buffer as ArrayBuffer);
           } else {
-            done(0, values);
+            done(0, values.buffer as ArrayBuffer);
           }
         }
       };
-      this.active = transfer;
-      this.sequence = cmd.seq;
+      if (this.outstanding() >= 16) {
+        done(-5);
+        return;
+      }
+      this.active.set(cmd.seq, transfer);
       usbManager.usbSubmitTransfer(transfer);
     } catch (err) {
-      this.active = null;
+      this.active.delete(cmd.seq);
       this.disable(`ISO ${cmd.op} 失败: ${err}`);
       done(-5);
     }
@@ -219,9 +249,9 @@ export class UsbIsoTransferService {
     Logger.warn('UsbIso', `${reason}，本次会话回退到拒绝等时传输`);
   }
 
-  private finishCancel(): void {
-    clearTimeout(this.cancelTimer);
-    this.cancelling = false;
+  private resumeSelection(): void {
+    clearTimeout(this.drainTimer);
+    this.draining = false;
     const cmd = this.deferred;
     const done = this.deferredDone;
     this.deferred = null;
@@ -235,41 +265,22 @@ export class UsbIsoTransferService {
     }
   }
 
-  private cancel(): void {
-    const transfer = this.active;
-    if (!transfer || this.cancelling || this.disabled) {
-      return;
-    }
-    this.cancelling = true;
-    // Leave room for the next 250 ms transfer inside the native 500 ms
-    // deadline. Timeout is not terminal, so retain active and fail closed.
-    this.cancelTimer = setTimeout(() => {
-      this.disable('等待 ISO 取消回调超时');
-      this.finishCancel();
-    }, 200);
-    try {
-      usbManager.usbCancelTransfer(transfer);
-    } catch (err) {
-      if ((err as BusinessError).code === 14400011) {
-        // Already terminal. A delayed callback is guarded by object identity.
-        this.active = null;
-      } else {
-        this.disable(`取消 ISO 失败: ${err}`);
-      }
-      this.finishCancel();
-    }
-  }
-
   close(): boolean {
-    if (this.closed) {
-      return this.active === null;
-    }
+    if (this.closed) return this.outstanding() === 0;
     this.closed = true;
-    this.cancel();
-    if (this.active) {
-      // The owner closes the shared pipe on teardown. Never switch or
-      // release a live interface, including on native claim rollback.
-      this.finishCancel();
+    if (this.firstOut) {
+      Logger.info('UsbIso', `ISO close full=${this.fullOut} short=${this.shortOut}`);
+    }
+    this.resumeSelection();
+    if (this.outstanding()) {
+      // Only teardown can safely cancel every transfer on this endpoint.
+      let pending: usbManager.UsbDataTransferParams[] = Array.from(this.active.values());
+      if (pending.length === 0) pending = Array.from(this.retired);
+      try {
+        usbManager.usbCancelTransfer(pending[0]);
+      } catch (err) {
+        Logger.warn('UsbIso', `关闭 ISO 端点失败: ${err}`);
+      }
       return false;
     }
     if (this.selected !== 0) {

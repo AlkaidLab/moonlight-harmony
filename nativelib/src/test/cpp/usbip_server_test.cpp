@@ -42,6 +42,8 @@ void recvBytes(int fd, uint8_t *p, size_t n) {
 // lambdas are the only ones that convert to the DDK function-pointer type).
 std::atomic<int32_t> g_claimStatus{0};
 std::atomic<unsigned> g_pipeCalls{0};
+std::atomic<unsigned> g_nonHidCalls{0};
+std::atomic<unsigned> g_liveSequence{0};
 std::atomic<unsigned> g_audioClaims{0};
 
 std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
@@ -95,6 +97,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
     };
     ddk->SendPipeRequest = [](const UsbRequestPipe *p, UsbDeviceMemMap *m) -> int32_t {
         ++g_pipeCalls;
+        if (p->endpoint != 0x84) ++g_nonHidCalls;
         // HarmonyOS can transfer the whole mapping regardless of bufferLength.
         if (p->endpoint == 0x85 && p->interfaceHandle == 104) {
             m->transferedLength = m->size;
@@ -114,6 +117,16 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
             return 0;
         }
         if (p->endpoint == 0x84 && p->interfaceHandle == 103) {
+            if (g_liveSequence && m->size == 64) {
+                usleep(2000);
+                const unsigned n = g_liveSequence++;
+                std::memset(m->address, 0, 64);
+                m->address[0] = 1;
+                m->address[7] = n;
+                m->address[8] = n == 2 ? 0x20 : 0x00;
+                m->transferedLength = 64;
+                return 0;
+            }
             if (m->size == 65536) return 27400004; // idle endpoint for pending-queue tests
             m->address[0] = 0x01; m->address[1] = 0x7f; m->transferedLength = 2; return 0;
         }
@@ -280,7 +293,7 @@ struct Fixture {
 };
 
 void checkIso(Fixture &f, bool in, uint32_t count, uint32_t packetSize) {
-    const unsigned before = g_pipeCalls.load();
+    const unsigned before = g_nonHidCalls.load();
     const uint32_t length = count * packetSize;
     f.sendSubmit(41, in ? 1 : 0, in ? 2 : 1, length, {}, count);
     if (!in && length) {
@@ -313,7 +326,7 @@ void checkIso(Fixture &f, bool in, uint32_t count, uint32_t packetSize) {
             read32(reply.data() + 20) == 0 && read32(reply.data() + 24) == 2, "HID reply lost");
     uint8_t report[2];
     recvBytes(f.fd, report, sizeof(report));
-    require(report[0] == 1 && report[1] == 0x7f && g_pipeCalls.load() == before + 1,
+    require(report[0] == 1 && report[1] == 0x7f && g_nonHidCalls.load() == before,
             "unexpected DDK call or HID payload");
 }
 } // namespace
@@ -351,6 +364,7 @@ int main() {
         f.sendAudio(1);
         f.audioReply(1, -5);
         f.selectAudio(1);
+        f.submit(0, 0, 0, {2,1,0,0,1,0,0,0}); // CLEAR_FEATURE after selecting ISO OUT
         for (uint32_t seq = 2; seq < 66; seq += 8) {
             for (uint32_t i = seq; i < seq + 8; ++i) f.sendAudio(i);
             for (uint32_t i = seq; i < seq + 8; ++i) f.audioReply(i, 0, i == 9 ? -5 : 192);
@@ -363,6 +377,22 @@ int main() {
         f.sendAudio(71);
         f.audioReply(71, -5);
         require(transfers == 64, "unsupported packet reached bridge");
+    });
+    test("DualSense live reports keep button edges, stop on idle and discard stale input", [] {
+        struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
+        g_liveSequence = 1;
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
+        const auto read = [&] {
+            auto data = f.submit(1, 4, 64);
+            require(data.size() == 64 && data[0] == 1, "bad live report");
+            return data;
+        };
+        require(read()[8] == 0 && read()[8] == 0x20 && read()[8] == 0, "button edge lost");
+        usleep(80000);
+        const unsigned next = g_liveSequence;
+        usleep(20000);
+        require(next == g_liveSequence, "polling continued without demand");
+        require(read()[7] >= next, "stale data after idle");
     });
     test("mixed claim failure retries the same import without ISO", [] {
         std::atomic<unsigned> releases{0};
@@ -389,11 +419,10 @@ int main() {
         f.sendAudio(1);
         f.sendAudio(2);
         require(a.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "first not submitted");
-        require(b.wait_for(std::chrono::milliseconds(10)) == std::future_status::timeout, "double submit");
+        require(b.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "pipeline stalled");
+        b.get()->Complete(0, {192, 96});
         a.get()->Complete(0, {192, 192});
         f.audioReply(1);
-        require(b.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "queue stalled");
-        b.get()->Complete(0, {192, 96});
         f.audioReply(2, 0, 96);
     });
     test("queued and active UNLINK, stale callback and disconnect", [] {
@@ -411,10 +440,16 @@ int main() {
             f.selectAudio(1);
             f.sendAudio(1);
             f.sendAudio(2);
-            f.unlink(2);
+            f.sendAudio(5);
+            f.sendAudio(6);
+            f.sendAudio(7);
+            f.unlink(7);
             require(cancels == 0, "queued cancel touched hardware");
+            f.unlink(6);
+            f.unlink(5);
+            f.unlink(2);
             f.unlink(1);
-            require(cancels == 1, "active transfer not canceled");
+            require(cancels == 4, "active transfer not canceled");
             require(first.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "submit missing");
             first.get()->Complete(0, {192, 192});
             f.sendAudio(3);
@@ -422,7 +457,7 @@ int main() {
             f.sendAudio(4);
             require(f.submit(1, 4, 64).size() == 2, "pending ISO blocked HID");
         }
-        require(cancels == 2, "disconnect leaked transfer");
+        require(cancels == 5, "disconnect leaked transfer");
     });
     test("queue saturation rejects excess URBs and alternate reset drains the rest", [] {
         std::atomic<unsigned> cancels{0};
@@ -438,7 +473,7 @@ int main() {
         for (uint32_t i = 1; i <= 16; ++i) f.audioReply(i, -104);
         std::array<uint8_t, 48> reply{};
         recvBytes(f.fd, reply.data(), reply.size());
-        require(read32(reply.data() + 4) == 18 && read32(reply.data() + 20) == 0 && cancels == 1,
+        require(read32(reply.data() + 4) == 18 && read32(reply.data() + 20) == 0 && cancels == 4,
                 "alternate switch did not drain pending ISO");
         require(f.submit(1, 4, 64).size() == 2, "HID interrupted by queue overflow");
     });

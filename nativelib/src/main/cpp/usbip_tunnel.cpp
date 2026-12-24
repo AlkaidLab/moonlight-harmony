@@ -316,7 +316,8 @@ void Tunnel::Run() {
     // One-line JSON handshake, then opaque USB/IP bytes.
     {
         const std::string line = "{\"op\":\"forward\",\"token\":\"" + config_.sessionToken +
-                                 "\",\"busid\":\"" + config_.localBusId + "\"}\n";
+                                 "\",\"busid\":\"" + config_.localBusId +
+                                 (config_.dualSense ? "\",\"dualsense_v1\":true}\n" : "\"}\n");
         if (SSL_write(ssl, line.data(), static_cast<int>(line.size())) <= 0) {
             Fail("failed to send the USB tunnel handshake");
             SSL_free(ssl);
@@ -376,6 +377,10 @@ void Tunnel::Run() {
         }
     }
 
+    // Disable Nagle on the local half too. Otherwise a short header can
+    // stall the next HID request or the body of an ISO transfer.
+    const int noDelay = 1;
+    setsockopt(localFd, IPPROTO_TCP, TCP_NODELAY, &noDelay, sizeof(noDelay));
     // Handshake phase over: pump pacing is poll-driven from here on.
     tv.tv_sec = 0;
     setsockopt(remoteFd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));

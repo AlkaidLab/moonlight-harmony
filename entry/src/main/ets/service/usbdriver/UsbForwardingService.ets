@@ -83,6 +83,7 @@ interface NativeUsbIpAddDeviceResult {
 }
 
 interface NativeUsbIpTunnelConfig {
+  dualSense: boolean;
   host: string;
   port: number;
   token: string;
@@ -362,6 +363,7 @@ export class UsbForwardingService {
         port: capability.port,
         token: capability.token,
         busId: this.activeBusId,
+        dualSense: !!this.iso && target.vendorId === 0x054c && target.productId === 0x0ce6,
         clientCertPem: clientCertPem,
         clientKeyPem: clientKeyPem,
         serverCertPem: serverCertPem
