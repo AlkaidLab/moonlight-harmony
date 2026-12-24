@@ -97,18 +97,20 @@ export struct PcListTitleBar {
                   .fill(this.config.onlineCount > 0 ? AppColors.Online : AppColors.Offline)
                   .flexShrink(0)
               }
-              Text(this.deviceSummary())
-                .fontSize(AppSizes.FontCaption)
-                .fontColor(AppColors.TextSecondary)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
-
-              Text('›')
-                .fontSize(AppSizes.FontCaption)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(AppColors.Primary)
-                .flexShrink(0)
+              // 行内符号与副标题共用基线，半个 em 的间距随字号缩放。
+              Text() {
+                Span(this.deviceSummary() + '\u2002')
+                SymbolSpan($r('sys.symbol.chevron_right'))
+                  .fontSize(AppSizes.FontCaption)
+                  .fontColor([AppColors.Primary])
+              }
+              .fontSize(AppSizes.FontCaption)
+              .fontColor(AppColors.TextSecondary)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              // 窄窗口优先保留开头的在线数和末尾的入口箭头。
+              .ellipsisMode(EllipsisMode.CENTER)
+              .flexShrink(1)
             }
           }
           .alignItems(HorizontalAlign.Start)

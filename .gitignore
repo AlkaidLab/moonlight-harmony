@@ -92,6 +92,7 @@ scripts/test-helpers/*
 !scripts/test-stream-report-hdr.cjs
 !scripts/test-touchpad-zone-geometry.cjs
 !scripts/test-overlay-appearance-save.cjs
+!scripts/test-social-link.cjs
 !scripts/test-stream-start-cancellation.cjs
 !scripts/test-usb-forwarding.cjs
 !scripts/test-usb-tether.cjs
