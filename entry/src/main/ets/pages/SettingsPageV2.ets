@@ -13,7 +13,7 @@ import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
-import { common, Want, bundleManager } from '@kit.AbilityKit';
+import { common, Want, bundleManager, abilityAccessCtrl } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { getSupportedDisplayRates } from '../utils/DisplayFrameRate';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
@@ -235,6 +235,7 @@ struct SettingsPageV2 {
   @State forceUsbDriverOnly: boolean = false;  // 强制纯 USB 驱动模式
   @State ddkHighSpeedPolling: boolean = false;  // USB 驱动高速轮询
   @State usbForwardingEnabled: boolean = false;  // USB/IP 反向隧道转发
+  @State usbDualSenseMic: boolean = false;
   
   // 输入 - 屏幕控制器
   @State enableOnscreenControls: boolean = false;
@@ -637,6 +638,7 @@ struct SettingsPageV2 {
       this.forceUsbDriverOnly = await this.loadBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
       this.ddkHighSpeedPolling = await this.loadBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false);
       this.usbForwardingEnabled = await this.loadBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false);
+      this.usbDualSenseMic = await this.loadBoolean(SettingsKeys.USB_DUALSENSE_MIC, false);
       
       // 输入 - 屏幕控制器
       this.enableOnscreenControls = await this.loadBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
@@ -794,6 +796,25 @@ struct SettingsPageV2 {
       this.saveSetting(SettingsKeys.VIBRATE_FALLBACK_STRENGTH, normalizedValue);
     }
     return normalizedValue;
+  }
+
+  private async toggleDualSenseMic(): Promise<void> {
+    if (!this.usbDualSenseMic) {
+      try {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
+          context, ['ohos.permission.MICROPHONE']);
+        if (grant.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+          ToastQueue.show({ message: '未获得麦克风权限，手柄麦克风直通保持关闭', duration: 2500 });
+          return;
+        }
+      } catch {
+        ToastQueue.show({ message: '无法申请麦克风权限', duration: 2500 });
+        return;
+      }
+    }
+    this.usbDualSenseMic = !this.usbDualSenseMic;
+    await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, this.usbDualSenseMic);
   }
 
   private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
@@ -2003,6 +2024,13 @@ struct SettingsPageV2 {
                     duration: 2500
                   });
                 }
+              },
+              {
+                title: 'DualSense 麦克风直通（实验）',
+                subtitle: '开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。',
+                type: 'toggle',
+                value: this.usbDualSenseMic,
+                action: () => { this.toggleDualSenseMic(); }
               },
               {
                 title: '手柄测试',

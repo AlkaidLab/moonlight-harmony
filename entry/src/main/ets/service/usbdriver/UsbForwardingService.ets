@@ -26,7 +26,7 @@
 
 import { usbManager } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { common } from '@kit.AbilityKit';
+import { common, abilityAccessCtrl } from '@kit.AbilityKit';
 import { ComputerInfo } from '../../model/ComputerInfo';
 import { SettingsService } from '../SettingsService';
 import { UsbDriverService } from './UsbDriverService';
@@ -78,6 +78,7 @@ interface NativeUsbIpAddDeviceResult {
   interfaces?: number;
   hasIsochronous?: number;
   isoOutInterface?: number;
+  isoInInterface?: number;
   error?: string;
 }
 
@@ -133,6 +134,7 @@ export class UsbForwardingService {
   private activeDeviceKey: string = '';
   private heldPipe: usbManager.USBDevicePipe | null = null;
   private iso: UsbIsoTransferService | null = null;
+  private isoMic: UsbIsoTransferService | null = null;
   private lastMessage: string = '';
   /** 状态机与展示信息 */
   private phase: string = 'idle';
@@ -304,7 +306,27 @@ export class UsbForwardingService {
       if ((added.hasIsochronous ?? 0) !== 0) {
         this.iso = UsbIsoTransferService.open(target, this.heldPipe, this.activeBusId,
           added.isoOutInterface ?? -1, usbIp);
-        if (!this.iso) {
+        const input = added.isoInInterface ?? -1;
+        if (input >= 0 && input !== added.isoOutInterface && target.vendorId === 0x054c && target.productId === 0x0ce6) {
+          try {
+            const settings = await SettingsService.getInstance().getInputSettings();
+            if (gen !== this.generation) return;
+            if (settings.usbDualSenseMic) {
+              const manager = abilityAccessCtrl.createAtManager();
+              const token = context.applicationInfo.accessTokenId;
+              const granted = (): boolean => manager.checkAccessTokenSync(token, 'ohos.permission.MICROPHONE')
+                === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+              if (granted()) {
+                this.isoMic = UsbIsoTransferService.open(target, this.heldPipe, this.activeBusId, input, usbIp, granted);
+                if (this.isoMic) ToastQueue.show({ message: '已允许主机读取 DualSense 麦克风', duration: 3000 });
+              }
+            }
+          } catch (err) {
+            Logger.warn('UsbForwardingService', `${TAG} 麦克风直通未开启: ${err}`);
+          }
+          if (gen !== this.generation) return;
+        }
+        if (!this.iso && !this.isoMic) {
           Logger.warn('UsbForwardingService', `${TAG} 等时传输不可用，保留普通 USB 转发`);
         }
       }
@@ -466,6 +488,8 @@ export class UsbForwardingService {
     this.activeBusId = '';
     this.active = false;
 
+    this.isoMic?.close();
+    this.isoMic = null;
     this.iso?.close();
     this.iso = null;
     if (this.heldPipe !== null) {

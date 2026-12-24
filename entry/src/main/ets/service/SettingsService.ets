@@ -115,6 +115,7 @@ export class SettingsKeys {
   static readonly FORCE_USB_DRIVER_ONLY: string = 'settings_force_usb_driver_only';  // 强制纯 USB 驱动模式（禁用 GCK）
   static readonly DDK_HIGH_SPEED_POLLING: string = 'settings_ddk_high_speed_polling';  // USB 驱动高速轮询（DDK）
   static readonly USB_FORWARDING_ENABLED: string = 'settings_usb_forwarding_enabled';  // USB/IP 反向隧道转发（OTG 手柄直通主机）
+  static readonly USB_DUALSENSE_MIC: string = 'settings_usb_dualsense_mic';
 
   // 输入 - 屏幕控制器
   static readonly ENABLE_ONSCREEN_CONTROLS: string = 'settings_enable_onscreen_controls';
@@ -232,6 +233,7 @@ export interface InputSettings {
   forceUsbDriverOnly: boolean;  // 强制纯 USB 驱动模式
   ddkHighSpeedPolling: boolean;  // USB 驱动高速轮询（DDK）
   usbForwardingEnabled: boolean;  // USB/IP 反向隧道转发（OTG 手柄直通主机）
+  usbDualSenseMic: boolean;
 
   // 体感助手
   gyroAssistEnabled: boolean;
@@ -875,6 +877,7 @@ export class SettingsService {
       forceUsbDriverOnly: await this.getBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false),
       ddkHighSpeedPolling: await this.getBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false),
       usbForwardingEnabled: await this.getBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false),
+      usbDualSenseMic: await this.getBoolean(SettingsKeys.USB_DUALSENSE_MIC, false),
 
       // 体感助手
       gyroAssistEnabled: await this.getBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false),

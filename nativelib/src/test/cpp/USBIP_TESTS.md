@@ -54,12 +54,18 @@ Coverage:
    input together for at least one minute. An import alone proves neither.
 3. Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
-4. On fallback (`unsupported ISO`, `ISO OUT disabled` or a DDK-only retry),
+4. With DualSense microphone forwarding off, verify the host receives no
+   microphone data. Opt in on a trusted host, grant microphone permission,
+   reconnect and check for `ISO IN` and audible input while haptics are active.
+   Revoke permission and verify capture stops. Disable the setting afterward.
+5. On fallback (`unsupported ISO`, `ISO disabled` or a DDK-only retry),
    verify buttons and sticks still work and no `unknown PDU cmd 0` follows.
 
-The bridge accepts contiguous equal-size OUT packets on the active audio
-alternate. ISO IN, unequal or padded packets and over-capacity requests
-receive per-packet errors. The queue holds 16 URBs including one in flight.
+The bridge accepts contiguous equal-size packets on active audio alternates.
+IN requires a separate recording interface, opt-in and microphone permission.
+IN completions omit slot padding and failed packets. Incomplete capture buffers,
+unequal or padded requests and excess requests receive per-packet errors.
+Each direction has a queue of 16 URBs including one in flight.
 usbManager cancels by endpoint, so only the head is submitted. The device
 timeout is 250 ms and the native callback deadline is 500 ms. Host start
 frames are echoed without frame scheduling. Measure gaps and underruns on

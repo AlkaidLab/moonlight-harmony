@@ -49,7 +49,7 @@ function fixture(autoEnabled, extraBindings = {}) {
   const begin = () => service.beginStreamForwarding({}, 'host', {
     getUsbForwardingCapability: async () => ({ available: false })
   }, {});
-  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp, deviceInfo };
+  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp, deviceInfo, UsbIsoTransferService };
 }
 
 // Full-path fixture: capability/certificates succeed, startTunnel captured.
@@ -133,6 +133,37 @@ test('cancel, sequence reuse and teardown ignore late ISO callbacks', async () =
   f.pending[1].callback(new Error('disconnected'));
   assert.deepEqual(f.replies, [[1, 0]]);
   assert.deepEqual(f.events.slice(-7), ['submit', 'cancel 1', 'submit', 'cancel 1', 'alt 0', 'release 1', 'close']);
+});
+
+test('microphone returns only validated IN buffers and rechecks permission on completion', () => {
+  const f = audioFixture();
+  let handler;
+  let granted = true;
+  const bridge = { bindIso(id, iface, cb) { handler = cb; return true; } };
+  const mic = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, () => granted);
+  const calls = [];
+  const read = () => handler({ op: 'submit', endpoint: 0x82, packets: 2, seq: 3, data: new Uint8Array(8) },
+    (code, lengths, bytes) => calls.push([code, ...(lengths ?? []), ...(bytes ?? [])]));
+  const result = { status: 0, actualLength: 8, isoPacketDescs: [
+    { status: 0, actualLength: 4 }, { status: 0, actualLength: 4 }
+  ] };
+  read();
+  f.pending[0].buffer.fill(7);
+  f.pending[0].callback(null, result);
+  read();
+  granted = false;
+  f.pending[1].callback(null, result);
+  assert.deepEqual(calls, [[0,4,4,7,7,7,7,7,7,7,7], [-5]]);
+  mic.close();
+});
+
+test('playback alone cannot open a microphone endpoint', async () => {
+  const f = audioFixture();
+  f.usbIp.addDevice = () => ({ code: 0, busId: '1-3', hasIsochronous: 1, isoOutInterface: 1, isoInInterface: 2 });
+  f.pad.configs[0].interfaces.push({ id: 2, clazz: 1, subClass: 2, alternateSetting: 0, endpoints: [] });
+  await f.beginTunnel();
+  assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1']);
+  f.service.endStreamForwarding();
 });
 
 test('older devices and non-DualSense audio skip the ISO bridge', async () => {

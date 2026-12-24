@@ -61,9 +61,11 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
                                                    {{3, 0, 3, 0, 0, 1}, &endpoints[1]},
                                                    {{4, 0, 8, 6, 0x50, 2}, &endpoints[2]},
                                                    {{1, 0, 1, 2, 0, 0}, nullptr},
-                                                   {{1, 1, 1, 2, 0, 2}, &endpoints[4]}};
-        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}, {1, &alts[2]}, {2, &alts[3]}};
-        static UsbDdkConfigDescriptor config = {{4}, ifaces};
+                                                   {{1, 1, 1, 2, 0, 1}, &endpoints[4]},
+                                                   {{2, 0, 1, 2, 0, 0}, nullptr},
+                                                   {{2, 1, 1, 2, 0, 1}, &endpoints[5]}};
+        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}, {1, &alts[2]}, {2, &alts[3]}, {2, &alts[5]}};
+        static UsbDdkConfigDescriptor config = {{5}, ifaces};
         *out = &config; return 0;
     };
     ddk->FreeConfigDescriptor = [](UsbDdkConfigDescriptor *) {};
@@ -181,7 +183,7 @@ int importWithListener(const std::shared_ptr<usbip::DdkApi> &ddk, uint64_t sessi
 struct Fixture {
     usbip::Server server{mockDdk()};
     int fd = -1;
-    explicit Fixture(usbip::IsoDispatch bridge = {}, int32_t claimStatus = 0) {
+    explicit Fixture(usbip::IsoDispatch bridge = {}, int32_t claimStatus = 0, usbip::IsoDispatch mic = {}) {
         g_claimStatus.store(claimStatus);
         std::string error;
         const int port = server.Start(&error);
@@ -191,6 +193,7 @@ struct Fixture {
             require(!server.BindIso("1-2", 3, bridge), "HID claimed as audio");
             require(server.BindIso("1-2", 1, bridge), "bind ISO failed");
         }
+        if (mic) require(server.BindIso("1-2", 2, mic), "bind ISO IN failed");
         fd = socket(AF_INET, SOCK_STREAM, 0);
         require(fd >= 0, "socket failed");
         timeval timeout{2, 0};
@@ -453,9 +456,46 @@ int main() {
         f.audioReply(2, -5);
         require(submitted == 1 && f.submit(1, 4, 64).size() == 2, "timeout fallback failed");
     });
+    test("ISO IN packs short successes without padding and runs independently of OUT", [] {
+        std::promise<std::shared_ptr<usbip::IsoRequest>> playback;
+        auto pending = playback.get_future();
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Submit) playback.set_value(r);
+            return true;
+        }, 0, [](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Submit) {
+                if (r->endpoint != 0x82 || r->data != std::vector<uint8_t>(12, 0)) return false;
+                r->Complete(0, {2, -5, 3}, {1,2,99,99,99,99,99,99,3,4,5,99});
+            }
+            return true;
+        });
+        f.selectAudio(1);
+        f.submit(0, 0, 0, {1,11,1,0,2,0,0,0});
+        f.sendAudio(7);
+        f.sendSubmit(8, 1, 2, 12, {}, 3);
+        std::array<uint8_t, 48> descriptors{};
+        for (int i = 0; i < 3; ++i) {
+            be32(descriptors.data() + i * 16, i * 4);
+            be32(descriptors.data() + i * 16 + 4, 4);
+        }
+        sendBytes(f.fd, descriptors.data(), descriptors.size());
+        std::array<uint8_t, 101> reply{};
+        recvBytes(f.fd, reply.data(), reply.size());
+        require(read32(reply.data() + 4) == 8 && read32(reply.data() + 24) == 5 &&
+                read32(reply.data() + 36) == 1 && read32(reply.data() + 53 + 32) == 8 &&
+                read32(reply.data() + 53 + 40) == 3, "invalid mic header or descriptor");
+        for (int i = 0; i < 5; ++i) require(reply[48 + i] == i + 1, "padding leaked into audio");
+        require(pending.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "no OUT request");
+        pending.get()->Complete(0, {192,192});
+        f.audioReply(7);
+        require(f.submit(1, 4, 64).size() == 2, "lost HID after mic");
+    });
     test("ISO on alternate setting detected without exporting duplicate interfaces", [](Fixture &f) {
         const auto devices = f.server.devices();
-        require(devices.size() == 1 && devices[0].hasIsochronous && devices[0].interfaces.size() == 4 &&
+        require(devices.size() == 1 && devices[0].hasIsochronous && devices[0].interfaces.size() == 5 &&
+                devices[0].isoInInterface == 2 &&
                 devices[0].interfaces.back().endpoints.empty(), "incorrect audio interface enumeration");
     });
     test("ISO OUT leaves pipelined HID aligned", [](Fixture &f) {

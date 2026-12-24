@@ -25,7 +25,7 @@
  *   - URB submit / unlink with RET_SUBMIT / RET_UNLINK
  *   - One device per connection (USB/IP model)
  *
- * An optional usbManager bridge owns one audio streaming interface.
+ * Optional usbManager bridges own the playback and capture interfaces.
  * Unsupported ISO requests receive per-packet errors without losing HID.
  */
 
@@ -111,6 +111,7 @@ struct DeviceInfo {
     std::vector<DeviceInterface> interfaces;
     std::vector<DeviceInterface> settings; // all alternates, including zero
     int isoOutInterface = -1;
+    int isoInInterface = -1;
     bool hasIsochronous = false;
 };
 
@@ -126,12 +127,14 @@ struct IsoRequest {
     std::vector<uint8_t> data;
     // One signed value per packet: actual byte count or negative USB errno.
     std::vector<int32_t> results;
+    std::vector<uint8_t> captured;
     int32_t status = -5;
     std::atomic<bool> done{false};
-    void Complete(int32_t code, std::vector<int32_t> values = {}) {
+    void Complete(int32_t code, std::vector<int32_t> values = {}, std::vector<uint8_t> input = {}) {
         std::lock_guard<std::mutex> lock(completionMutex);
         if (done.load()) return;
         results = std::move(values);
+        captured = std::move(input);
         status = code;
         done.store(true);
     }
@@ -188,7 +191,7 @@ private:
     bool ReadDescriptors(DeviceInfo *info, std::string *error);
     bool ServeImport(int clientFd, const DeviceInfo &device, uint64_t session);
     void PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                     const std::map<uint8_t, uint64_t> &handles, const IsoDispatch &iso);
+                     const std::map<uint8_t, uint64_t> &handles, const IsoDispatch &iso, const IsoDispatch &mic);
 
     std::shared_ptr<DdkApi> ddk_;
     int listenFd_ = -1;
@@ -213,6 +216,7 @@ private:
     std::vector<DeviceInfo> devices_;
     std::string isoBusId_;
     IsoDispatch isoDispatch_;
+    IsoDispatch micDispatch_;
 };
 
 } // namespace usbip

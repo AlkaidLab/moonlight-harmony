@@ -49,7 +49,7 @@ std::shared_ptr<DdkApi> g_ddk;
 std::unique_ptr<Server> g_server;
 std::unique_ptr<Tunnel> g_tunnel;
 napi_threadsafe_function g_tunnelTsfn = nullptr;
-napi_threadsafe_function g_isoTsfn = nullptr;
+std::vector<napi_threadsafe_function> g_isoTsfns;
 // Written from the tunnel thread, read from JS threads querying status.
 // Guarded by its own lock: g_mutex may be held while joining the tunnel
 // thread (Stop*), so taking it from the callback would deadlock.
@@ -141,8 +141,8 @@ using IsoTicket = std::weak_ptr<IsoRequest>;
 // JS receives a completion function bound to exactly one request. No global
 // seqnum lookup: the host may reuse a seqnum after disconnect or UNLINK.
 napi_value completeIso(napi_env env, napi_callback_info info) {
-    size_t argc = 2;
-    napi_value args[2]{};
+    size_t argc = 3;
+    napi_value args[3]{};
     void *raw = nullptr;
     if (napi_get_cb_info(env, info, &argc, args, nullptr, &raw) != napi_ok || !raw) return nullptr;
     auto req = static_cast<IsoTicket *>(raw)->lock();
@@ -150,19 +150,29 @@ napi_value completeIso(napi_env env, napi_callback_info info) {
     int32_t status = -5;
     if (!argc || napi_get_value_int32(env, args[0], &status) != napi_ok || status > 0) status = -5;
     std::vector<int32_t> values;
+    std::vector<uint8_t> captured;
     if (status == 0 && req->packets) {
         napi_typedarray_type type;
         size_t length = 0;
         void *data = nullptr;
-        if (argc != 2 || napi_get_typedarray_info(env, args[1], &type, &length, &data, nullptr, nullptr) != napi_ok ||
+        if (argc < 2 || napi_get_typedarray_info(env, args[1], &type, &length, &data, nullptr, nullptr) != napi_ok ||
             type != napi_int32_array || length != req->packets || !data) {
             status = -5;
         } else {
             values.resize(length);
             std::memcpy(values.data(), data, length * sizeof(int32_t));
+            if (req->endpoint & 0x80) {
+                if (argc != 3 || napi_get_typedarray_info(env, args[2], &type, &length, &data, nullptr, nullptr) != napi_ok ||
+                    type != napi_uint8_array || length != req->data.size() || !data) {
+                    status = -5;
+                } else {
+                    captured.resize(length);
+                    std::memcpy(captured.data(), data, length);
+                }
+            }
         }
     }
-    req->Complete(status, std::move(values));
+    req->Complete(status, std::move(values), std::move(captured));
     return nullptr;
 }
 
@@ -213,7 +223,7 @@ napi_value BindIso(napi_env env, napi_callback_info info) {
     napi_get_boolean(env, false, &result);
     int32_t iface = -1;
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_server || g_isoTsfn || napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+    if (!g_server || g_isoTsfns.size() >= 2 || napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
         argc != 3 || napi_get_value_int32(env, args[1], &iface) != napi_ok) return result;
     napi_create_string_utf8(env, "UsbIpIso", NAPI_AUTO_LENGTH, &name);
     napi_threadsafe_function tsfn = nullptr;
@@ -230,7 +240,7 @@ napi_value BindIso(napi_env env, napi_callback_info info) {
         napi_release_threadsafe_function(tsfn, napi_tsfn_release);
         return result;
     }
-    g_isoTsfn = tsfn;
+    g_isoTsfns.push_back(tsfn);
     napi_get_boolean(env, true, &result);
     return result;
 }
@@ -294,10 +304,8 @@ napi_value StopServer(napi_env env, napi_callback_info info) {
         g_server->Stop();
         g_server.reset();
     }
-    if (g_isoTsfn) {
-        napi_release_threadsafe_function(g_isoTsfn, napi_tsfn_release);
-        g_isoTsfn = nullptr;
-    }
+    for (auto iso : g_isoTsfns) napi_release_threadsafe_function(iso, napi_tsfn_release);
+    g_isoTsfns.clear();
     setFieldInt(env, result, "code", 0);
     return result;
 }
@@ -347,6 +355,7 @@ napi_value AddDevice(napi_env env, napi_callback_info info) {
             setFieldInt(env, result, "interfaces", static_cast<int64_t>(dev.interfaces.size()));
             setFieldInt(env, result, "hasIsochronous", dev.hasIsochronous ? 1 : 0);
             setFieldInt(env, result, "isoOutInterface", dev.isoOutInterface);
+            setFieldInt(env, result, "isoInInterface", dev.isoInInterface);
             break;
         }
     }

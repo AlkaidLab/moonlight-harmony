@@ -10,15 +10,14 @@ export interface IsoCommand {
   data: Uint8Array;
 }
 
-export type IsoCompletion = (status: number, results?: Int32Array) => void;
+export type IsoCompletion = (status: number, results?: Int32Array, data?: Uint8Array) => void;
 export type IsoHandler = (command: IsoCommand, complete: IsoCompletion) => void;
 
 export interface IsoBridge {
   bindIso(busId: string, iface: number, handler: IsoHandler): boolean;
 }
 
-// One audio streaming interface per forwarding session. DDK continues to own
-// the other interfaces. The native queue issues only one submit at a time.
+// Each audio streaming interface has its own queue and cancellation state.
 export class UsbIsoTransferService {
   private pipe: usbManager.USBDevicePipe;
   private base: usbManager.USBInterface;
@@ -29,6 +28,7 @@ export class UsbIsoTransferService {
   private closed: boolean = false;
   private disabled: boolean = false;
   private loggedResult: boolean = false;
+  private micAllowed?: () => boolean;
 
   private constructor(pipe: usbManager.USBDevicePipe, base: usbManager.USBInterface,
     settings: usbManager.USBInterface[]) {
@@ -38,7 +38,7 @@ export class UsbIsoTransferService {
   }
 
   static open(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe, busId: string,
-    iface: number, bridge: IsoBridge): UsbIsoTransferService | null {
+    iface: number, bridge: IsoBridge, micAllowed?: () => boolean): UsbIsoTransferService | null {
     if (deviceInfo.sdkApiVersion < 18) {
       return null;
     }
@@ -53,13 +53,14 @@ export class UsbIsoTransferService {
       return null;
     }
     const service = new UsbIsoTransferService(pipe, base, settings);
+    service.micAllowed = micAllowed;
     let claimed = false;
     try {
       claimed = usbManager.claimInterface(pipe, base, true) === 0;
       if (claimed && bridge.bindIso(busId, iface, (cmd: IsoCommand, done: IsoCompletion) => {
         service.handle(cmd, done);
       })) {
-        Logger.info('UsbIso', `DualSense ISO OUT 已接管接口 ${iface}`);
+        Logger.info('UsbIso', `DualSense ISO ${micAllowed ? 'IN' : 'OUT'} 已接管接口 ${iface}`);
         return service;
       }
     } catch (err) {
@@ -69,6 +70,14 @@ export class UsbIsoTransferService {
       service.close();
     }
     return null;
+  }
+
+  private canCapture(): boolean {
+    try {
+      return this.micAllowed?.() === true;
+    } catch {
+      return false;
+    }
   }
 
   private handle(cmd: IsoCommand, done: IsoCompletion): void {
@@ -107,7 +116,9 @@ export class UsbIsoTransferService {
         done(ok ? 0 : -5);
         return;
       }
-      if (cmd.op !== 'submit' || cmd.endpoint < 1 || cmd.endpoint > 15 || cmd.packets < 1 ||
+      const input = this.micAllowed !== undefined;
+      const ep = input ? cmd.endpoint - 128 : cmd.endpoint;
+      if (cmd.op !== 'submit' || ep < 1 || ep > 15 || (input && !this.canCapture()) || cmd.packets < 1 ||
         cmd.data.length === 0 || cmd.data.length % cmd.packets !== 0) {
         done(-5);
         return;
@@ -135,6 +146,7 @@ export class UsbIsoTransferService {
           const values = new Int32Array(cmd.packets);
           const stride = cmd.data.length / cmd.packets;
           let actual = 0;
+          let lastByte = 0;
           for (let index = 0; index < cmd.packets; ++index) {
             const packet = result.isoPacketDescs[index];
             if (!packet || packet.status !== 0 || !Number.isInteger(packet.actualLength) ||
@@ -143,13 +155,26 @@ export class UsbIsoTransferService {
             } else {
               values[index] = packet.actualLength;
               actual += packet.actualLength;
+              if (packet.actualLength > 0) lastByte = index * stride + packet.actualLength;
             }
           }
+          // Some firmware returns packet lengths but fails to copy all ISO
+          // slots to the JS buffer. Never forward an unverified capture.
+          if (input && (!this.canCapture() || !Number.isInteger(result.actualLength) ||
+            result.actualLength < lastByte || result.actualLength > cmd.data.length)) {
+            this.disable('麦克风权限已失效或系统返回的音频缓冲区不完整');
+            done(-5);
+            return;
+          }
           if (!this.loggedResult) {
-            Logger.info('UsbIso', `ISO OUT ep=${cmd.endpoint} packets=${cmd.packets} actual=${actual}/${cmd.data.length}`);
+            Logger.info('UsbIso', `ISO ${input ? 'IN' : 'OUT'} ep=${cmd.endpoint} packets=${cmd.packets} actual=${actual}/${cmd.data.length}`);
             this.loggedResult = true;
           }
-          done(0, values);
+          if (input) {
+            done(0, values, transfer.buffer);
+          } else {
+            done(0, values);
+          }
         }
       };
       this.active = transfer;
@@ -174,7 +199,7 @@ export class UsbIsoTransferService {
       try {
         usbManager.usbCancelTransfer(transfer);
       } catch (err) {
-        this.disable(`取消 ISO OUT 失败: ${err}`);
+        this.disable(`取消 ISO 失败: ${err}`);
       }
     }
   }
