@@ -23,6 +23,7 @@ import { promptAction } from '@kit.ArkUI';
 import { common, abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit';
 import { displaySync } from '@kit.ArkGraphics2D';
 import { VirtualControllerOverlay } from '../components/virtual/VirtualController';
+import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { PerformanceOverlay } from '../components/PerformanceOverlay';
 import { OptionPickerDialog, OptionPickerDialogConfig } from '../components/dialogs/OptionPickerDialog';
 import { GameMenuDialog, GameMenuCallbacks } from '../components/dialogs/GameMenuDialog';
@@ -64,7 +65,7 @@ import { StreamLifecycleManager } from '../service/streaming/StreamLifecycleMana
 import { StreamIMEManager } from '../service/streaming/StreamIMEManager';
 import { VirtualKeyboard } from '../components/virtual/VirtualKeyboard';
 import { CustomKeyOverlay } from '../components/CustomKeyOverlay';
-import { StreamSessionReport, StreamReportData, StreamReportStats, StreamReportConfigSnapshot, createEmptyStreamReport, createStreamReportConfigSnapshot, buildStreamReportDataFromSnapshot, buildStreamDiagnosticsText, markStreamReportAiLoading } from '../components/StreamSessionReport';
+import { StreamSessionReport, StreamReportData, StreamReportStats, StreamReportConfigSnapshot, createEmptyStreamReport, createStreamReportConfigSnapshot, hasStreamReportHdr, buildStreamReportDataFromSnapshot, buildStreamDiagnosticsText, markStreamReportAiLoading } from '../components/StreamSessionReport';
 import { CustomKeyManager, CustomKeyManagerHost, SessionLike } from '../service/customkey/CustomKeyManager';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { PanZoomHandler, PanZoomState, PointXY } from '../service/input/PanZoomHandler';
@@ -219,6 +220,8 @@ struct StreamPage {
   private useVirtualKeyboard: boolean = false;
   /** 待对话框关闭后显示 IME */
   private pendingShowIME: boolean = false;
+  private brightnessDiagnosticsAvailable: boolean = false;
+  @State private showBrightnessDiagnostics: boolean = false;
   /** 虚拟手柄+触摸共存 */
   @State touchPassthrough: boolean = false;
   /** 虚拟手柄缩放比例 */
@@ -580,11 +583,13 @@ struct StreamPage {
     this.gamepadManager.setListener({
       onGamepadConnected: (deviceId: number, name: string, controllerType: number) => {
         Logger.info('StreamPage', `手柄已连接: ${name} (ID: ${deviceId}, Type: ${controllerType})`);
+        this.viewModel.getSession()?.onPhysicalSlotChanged(deviceId, true);
         this.controllerTypes.set(deviceId, controllerType);
         ToastQueue.show({ message: `手柄已连接: ${name}` });
       },
       onGamepadDisconnected: (deviceId: number) => {
         Logger.info('StreamPage', `手柄已断开: ID ${deviceId}`);
+        this.viewModel.getSession()?.onPhysicalSlotChanged(deviceId, false);
         this.controllerTypes.delete(deviceId);
         ToastQueue.show({ message: '手柄已断开' });
       },
@@ -1110,6 +1115,9 @@ struct StreamPage {
           setTimeout(() => this.imeManager.show(), 300);
         }
       },
+      onToggleBrightnessDiagnostics: () => {
+        this.showBrightnessDiagnostics = !this.showBrightnessDiagnostics;
+      },
       onUnlockOverlay: () => {
         this.viewModel.overlayState.config.isLocked = false;
         this.viewModel.overlayState.configVersion++;
@@ -1309,6 +1317,8 @@ struct StreamPage {
         isPanZoomActive: this.isTouchOverrideEnabled,
         keyInterceptorAvailable: InputInterceptorService.getInstance().isInjectApiAvailable(),
         keyInterceptorEnabled: InputInterceptorService.getInstance().isActive(),
+        brightnessDiagnosticsAvailable: this.brightnessDiagnosticsAvailable,
+        brightnessDiagnosticsVisible: this.showBrightnessDiagnostics,
         callbacks: this.buildGameMenuCallbacks()
       }),
       alignment: DialogAlignment.CenterEnd,
@@ -1815,6 +1825,7 @@ struct StreamPage {
       const parsedDs5Zone = TouchpadZoneGeometry.parseZoneRect(savedDs5Zone);
       this.ds5TouchpadZoneRect = TouchpadZoneGeometry.formatZoneRect(parsedDs5Zone);
       this.touchInputHandler.setDs5TouchpadZone(parsedDs5Zone);
+      this.brightnessDiagnosticsAvailable = await PreferencesUtil.get<boolean>(SettingsKeys.DEVELOPER_MODE, false);
       this.endStreamReportEnabled = await PreferencesUtil.get<boolean>(SettingsKeys.LATENCY_TOAST, false);
       this.lifecycleManager.setLatencyToastEnabled(this.endStreamReportEnabled);
       this.lifecycleManager.setDisableWarnings(
@@ -2006,13 +2017,15 @@ struct StreamPage {
       snapshot.sentPeakNits = sessionStats.sentPeakNits;
       snapshot.sentFullFrameNits = sessionStats.sentFullFrameNits;
     }
-    if (this.viewModel.streamConfig?.hdr) {
+    const config = createStreamReportConfigSnapshot(this.viewModel.streamConfig);
+    if (hasStreamReportHdr(snapshot, config)) {
       try {
-        const brightnessInfo = display.getBrightnessInfo(0);
+        const displayId = this.windowManager?.displayId ?? display.getDefaultDisplaySync().id;
+        const brightnessInfo = display.getBrightnessInfo(displayId);
         snapshot.phoneSdrNits = Math.round(brightnessInfo.sdrNits);
         snapshot.phonePeakNits = Math.round(brightnessInfo.sdrNits * brightnessInfo.maxHeadroom);
       } catch (_) {
-        // 低版本系统无亮度诊断 API 时保持 0，不显示诊断卡片
+        // 低版本系统无亮度诊断 API 时保留未知值
       }
     }
     if (sessionStats) {
@@ -2033,7 +2046,14 @@ struct StreamPage {
       snapshot.presentationFuture = sessionStats.presentationFuture;
       snapshot.presentationNonMonotonicDrops = sessionStats.presentationNonMonotonicDrops;
       snapshot.presentationRenderFallbacks = sessionStats.presentationRenderFallbacks;
+      snapshot.immediateFrames = sessionStats.immediateFrames;
+      snapshot.immediateAtTimeCalls = sessionStats.immediateAtTimeCalls;
+      snapshot.immediateFallbacks = sessionStats.immediateFallbacks;
       snapshot.presentationLeadUnder1Ms = sessionStats.presentationLeadUnder1Ms;
+      snapshot.presentationLeadLateOver2Ms = sessionStats.presentationLeadLateOver2Ms;
+      snapshot.presentationLeadLateUpTo2Ms = sessionStats.presentationLeadLateUpTo2Ms;
+      snapshot.presentationLeadUnder500Us = sessionStats.presentationLeadUnder500Us;
+      snapshot.presentationLead500UsTo1Ms = sessionStats.presentationLead500UsTo1Ms;
       snapshot.presentationLead1To2Ms = sessionStats.presentationLead1To2Ms;
       snapshot.presentationLead2To4Ms = sessionStats.presentationLead2To4Ms;
       snapshot.presentationLead4To8Ms = sessionStats.presentationLead4To8Ms;
@@ -2042,7 +2062,7 @@ struct StreamPage {
     }
     const result = new BuiltStreamReport();
     result.stats = snapshot;
-    result.config = createStreamReportConfigSnapshot(this.viewModel.streamConfig);
+    result.config = config;
     result.durationMs = durationMs;
     result.data = buildStreamReportDataFromSnapshot(snapshot, result.config, this.appName || '远程游戏', durationMs);
     result.diagnosticsText = buildStreamDiagnosticsText(
@@ -3118,6 +3138,17 @@ struct StreamPage {
           // 游玩模式: Transparent — 空白区域穿透给 XComponent（按键自身 Block 阻断）
           .hitTestBehavior(this.customKeyEditMode ? HitTestMode.Default : HitTestMode.Transparent)
           .opacity(this.customKeyHitReady > 0 ? 1 : 0.99) // 父层刷新命中测试区域
+      }
+
+      if (this.viewModel.isConnected && this.showBrightnessDiagnostics && this.brightnessDiagnosticsAvailable) {
+        BrightnessDiagnostics({
+          compact: true,
+          boostEnabled: this.viewModel.streamConfig?.hdr === true && this.viewModel.streamConfig?.hdrHighBrightness === true
+        })
+          .position({ x: '100%', y: '50%' })
+          .translate({ x: '-100%', y: '-50%' })
+          .padding({ right: 12 })
+          .hitTestBehavior(HitTestMode.None)
       }
 
       // 移除悬浮菜单按钮，改用返回手势触发菜单

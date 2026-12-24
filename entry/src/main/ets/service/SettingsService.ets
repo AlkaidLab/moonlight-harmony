@@ -59,6 +59,7 @@ export class SettingsKeys {
   static readonly ENABLE_HDR: string = 'settings_enable_hdr';
   static readonly HDR_MODE: string = 'settings_hdr_mode';  // 'HDR10' or 'HLG'
   static readonly ENABLE_HDR_HIGH_BRIGHTNESS: string = 'settings_enable_hdr_high_brightness';
+  static readonly AUTO_REPORT_HDR_BRIGHTNESS: string = 'settings_auto_report_hdr_brightness';
   static readonly HDR_BRIGHTNESS_OVERRIDE: string = 'settings_hdr_brightness_override';
   static readonly HDR_PEAK_BRIGHTNESS_NITS: string = 'settings_hdr_peak_brightness_nits';
   static readonly VIDEO_FORMAT: string = 'settings_video_format';
@@ -93,6 +94,7 @@ export class SettingsKeys {
   static readonly MULTI_CONTROLLER: string = 'settings_multi_controller';
   static readonly FLIP_FACE_BUTTONS: string = 'settings_flip_face_buttons';
   static readonly DEADZONE: string = 'settings_deadzone';
+  static readonly DUALSENSE_GCK_MAPPING: string = 'settings_dualsense_gck_mapping';
   static readonly GAMEPAD_MOTION_SENSORS: string = 'settings_gamepad_motion_sensors';
   static readonly GAMEPAD_MOTION_FALLBACK: string = 'settings_gamepad_motion_fallback';
   static readonly GAMEPAD_TOUCHPAD_MOUSE: string = 'settings_gamepad_touchpad_mouse';
@@ -153,6 +155,7 @@ export class SettingsKeys {
   static readonly ENABLE_VRR: string = 'settings_enable_vrr';  // VRR 可变刷新率模式
   static readonly ENABLE_VSYNC: string = 'settings_enable_vsync';
   // Keep the PR #58 key value so existing experimental settings migrate without data loss.
+  static readonly TIMESTAMP_IMMEDIATE_FRAMES: string = 'settings_timestamp_immediate_frames';
   static readonly ENABLE_HOST_PACED_PRESENTATION: string = 'settings_enable_two_step_precise_sync';
   static readonly ADAPTIVE_BITRATE: string = 'settings_adaptive_bitrate';  // 智能码率调节
   static readonly ABR_MODE: string = 'settings_abr_mode';  // ABR 模式: balanced | quality | lowLatency
@@ -713,6 +716,7 @@ export class SettingsService {
       hdr: enableHdr,
       hdrMode: hdrModeStr === 'HLG' ? HdrMode.HLG : HdrMode.HDR10,
       hdrHighBrightness: hdrHighBrightness,
+      autoReportHdrBrightness: developerMode && await this.getBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false),
       hdrBrightnessOverride: hdrBrightnessOverride,
       hdrPeakBrightnessNits: hdrPeakBrightnessNits,
       stretchVideo: stretchVideo,
@@ -766,6 +770,7 @@ export class SettingsService {
       enableSyncDecode: enableSyncDecode,
       enableVrr: enableVrr,
       enableVsync: enableVsync,
+      timestampImmediateFrames: developerMode && await this.getBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false),
       enableHostPacedPresentation: enableHostPacedPresentation,
       enablePostProcess: enablePostProcess,
       sdrToHdrMode: sdrToHdrMode,

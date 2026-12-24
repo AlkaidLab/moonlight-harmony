@@ -53,6 +53,7 @@ export class StreamWindowManager {
   private windowSizeDebounceTimer: number = -1;
   /** 主窗口 ID，供 Native WindowManager API 使用 */
   private mainWindowId: number = -1;
+  private streamWindow: window.Window | null = null;
   /** 主窗口焦点变化回调 */
   private onWindowFocusChanged: ((focused: boolean) => void) | null = null;
   private windowEventHandler: ((event: window.WindowEventType) => void) | null = null;
@@ -60,6 +61,10 @@ export class StreamWindowManager {
   /** 查询当前是否全屏 */
   get isFullscreen(): boolean {
     return this._isFullscreen;
+  }
+
+  get displayId(): number | undefined {
+    return this.streamWindow?.getWindowProperties().displayId;
   }
 
   get windowId(): number {
@@ -124,6 +129,7 @@ export class StreamWindowManager {
   async configureWindow(): Promise<void> {
     try {
       const win = await window.getLastWindow(this.context);
+      this.streamWindow = win;
       this.mainWindowId = win.getWindowProperties().id;
       this.registerWindowEventListener(win);
       win.setWindowKeepScreenOn(true).catch(() => {
@@ -166,6 +172,7 @@ export class StreamWindowManager {
 
       this._isFullscreen = false;
       this.mainWindowId = -1;
+      this.streamWindow = null;
       Logger.info('StreamWindowManager', 'StreamWindowManager: 已恢复窗口设置');
     } catch (err) {
       Logger.error('StreamWindowManager', '恢复窗口设置失败:', err);
@@ -456,11 +463,11 @@ export class StreamWindowManager {
       const win = await window.getLastWindow(this.context);
       if (enableHdr && hdrHighBrightness) {
         // HDR 高亮度模式：将屏幕亮度调至最大 (1.0)
-        win.setWindowBrightness(1.0);
+        await win.setWindowBrightness(1.0);
         Logger.info('StreamWindowManager', 'StreamWindowManager: HDR 高亮度模式已启用 (brightness=1.0)');
       } else {
         // 使用系统默认亮度 (-1)
-        win.setWindowBrightness(-1);
+        await win.setWindowBrightness(-1);
         Logger.info('StreamWindowManager', 'StreamWindowManager: 使用系统默认屏幕亮度');
       }
     } catch (err) {

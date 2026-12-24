@@ -761,7 +761,7 @@ export class StreamInputHandler {
 
     if (isGamepadKey) {
       // 手柄按键 → 转发给 GamepadManager
-      const deviceId = event.deviceId ?? 0;
+      const deviceId = event.deviceId ?? -1;
       // 学习该 deviceId 为手柄设备（用于后续 DPad 方向键过滤）
       if (deviceId > 0) {
         this.knownGamepadDeviceIds.add(deviceId);
@@ -1055,7 +1055,7 @@ export class StreamInputHandler {
         if (deviceId > 0) {
           this.knownGamepadDeviceIds.add(deviceId);
         }
-        this.gamepadManager?.handleKeyEvent(0, keyCode, isPressed);
+        this.gamepadManager?.handleKeyEvent(deviceId, keyCode, isPressed);
         return;
       }
 

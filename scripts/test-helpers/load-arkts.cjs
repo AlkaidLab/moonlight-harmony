@@ -13,7 +13,8 @@ const { stripTypeScriptTypes } = require('node:module');
 function enumsToObjects(source) {
   return source.replace(/^([ \t]*)(?:export\s+)?enum\s+(\w+)\s*\{([\s\S]*?)\}/gm,
     (match, indent, name, body) => {
-      const members = body.split(',').map(entry => entry.trim()).filter(Boolean);
+      // Ignore trailing comments before splitting enum members (e.g. audio channel masks).
+      const members = body.replace(/(^|\s)\/\/.*$/gm, '$1').split(',').map(entry => entry.trim()).filter(Boolean);
       const properties = members.map(entry => {
         const parts = entry.split('=');
         if (parts.length < 2) {
@@ -60,11 +61,13 @@ function stripTypes(source) {
 function loadArkTsModule(relativePath, bindings, exportNames) {
   const filename = path.resolve(__dirname, '../..', relativePath);
   const source = enumsToObjects(fs.readFileSync(filename, 'utf8')
+    // Load plain data builders before the ArkUI component DSL.
+    .split(/^@Component(?:V2)?\s*$/m)[0]
     .replace(/^import\s[\s\S]*?;\s*$/gm, '')
     // OHOS 编译期注解无运行时语义，装饰器也无法被类型擦除
     .replace(/^\s*@SuppressWarnings\(.*\)\s*$/gm, '')
     .replace(/^\s*@Observed\s*$/gm, '')
-    .replace(/^export\s+(?=(?:class|interface|const|function|type|enum)\s)/gm, ''));
+    .replace(/^export\s+(?=(?:class|interface|const|(?:async\s+)?function|type|enum)\s)/gm, ''));
   const context = vm.createContext({
     Error, console, setTimeout, clearTimeout, setInterval, clearInterval,
     ...bindings

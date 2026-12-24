@@ -60,6 +60,44 @@ export interface GamepadInputListener {
 
 // ==================== 常量定义 ====================
 
+/**
+ * 轴类型常量
+ */
+export class AxisType {
+  static readonly LEFT_THUMBSTICK = 0;
+  static readonly RIGHT_THUMBSTICK = 1;
+  static readonly DPAD = 2;
+  static readonly LEFT_TRIGGER = 3;
+  static readonly RIGHT_TRIGGER = 4;
+}
+
+/**
+ * 按键码常量。
+ * 2301-2312/2314/2315 来自 GCK；2313 是 InputKit 兼容键，
+ * 部分手柄会用它上报 Guide/Home/Mode。
+ */
+export class ButtonCode {
+  static readonly BUTTON_A = 2301;
+  static readonly BUTTON_B = 2302;
+  static readonly BUTTON_C = 2303;
+  static readonly BUTTON_X = 2304;
+  static readonly BUTTON_Y = 2305;
+  static readonly BUTTON_Z = 2306; // InputKit
+  static readonly LEFT_SHOULDER = 2307;
+  static readonly RIGHT_SHOULDER = 2308;
+  static readonly LEFT_TRIGGER = 2309;
+  static readonly RIGHT_TRIGGER = 2310;
+  static readonly BUTTON_HOME = 2311;  // GCK ButtonHome，实测常对应 Select/Back
+  static readonly BUTTON_MENU = 2312;  // GCK ButtonMenu，Start/Menu
+  static readonly LEFT_THUMBSTICK = 2314;
+  static readonly RIGHT_THUMBSTICK = 2315;
+  static readonly TOUCHPAD = 2399; // 本地触摸板点击
+  static readonly DPAD_UP = 2012;
+  static readonly DPAD_DOWN = 2013;
+  static readonly DPAD_LEFT = 2014;
+  static readonly DPAD_RIGHT = 2015;
+}
+
 /** 设备总线类型（Linux input.h BUS_* 定义） */
 export class DeviceBusType {
   static readonly BUS_USB = 0x03;
@@ -245,6 +283,7 @@ export const gcButtonMap = new Map<number, number>([
   [2311, MoonlightButton.BACK],   // GCK ButtonHome，实测常对应 Select/Back
   [2312, MoonlightButton.START],  // GCK ButtonMenu，Start/Menu
   [2313, MoonlightButton.SPECIAL],// Guide/Mode/Home 兼容键，可用户自定义
+  [ButtonCode.TOUCHPAD, 0x100000], // DualSense 触摸板按下 (TOUCHPAD_FLAG)
   // D-Pad
   [2012, MoonlightButton.UP],     // DPAD_UP
   [2013, MoonlightButton.DOWN],   // DPAD_DOWN

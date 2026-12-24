@@ -9,6 +9,7 @@
  */
 
 import { APP_NAME } from '../common/AppBrand';
+import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
@@ -185,6 +186,7 @@ struct SettingsPageV2 {
   @State enableHdr: boolean = false;
   @State hdrMode: string = 'HDR10';  // 'HDR10' or 'HLG'
   @State enableHdrHighBrightness: boolean = false;
+  @State autoReportHdrBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
   @State videoFormat: string = '自动';
@@ -221,6 +223,7 @@ struct SettingsPageV2 {
   @State multiController: boolean = true;
   @State flipFaceButtons: boolean = false;
   @State deadzone: number = 7;
+  @State dualSenseGckMapping: boolean = true;
   @State gamepadMotionSensors: boolean = true;
   @State gamepadMotionFallback: boolean = false;
   @State gamepadTouchpadMouse: boolean = false;
@@ -269,6 +272,7 @@ struct SettingsPageV2 {
   @State enableSyncDecode: boolean = false;  // 同步解码模式，默认禁用
   @State enableVrr: boolean = false;  // VRR 可变刷新率，默认禁用
   @State enableVsync: boolean = false;
+  @State timestampImmediateFrames: boolean = false;
   @State enableHostPacedPresentation: boolean = true;
   @State enablePostProcess: boolean = false;  // 后处理滤镜（暗区抖动补偿）
   @State upscaleMode: number = 0;             // 超分辨率模式
@@ -310,6 +314,7 @@ struct SettingsPageV2 {
   @State backgroundImageType: string = 'default';
   @State backgroundImageUrl: string = '';
   @State resumeStream: boolean = false;
+  @State private showBrightnessDiagnostics: boolean = false;
   @State developerMode: boolean = false;  // 开发者模式
   @State developerUnlockBusy: boolean = false;
   private devKeyActivated: boolean = false;  // 激活码已验证过
@@ -580,6 +585,7 @@ struct SettingsPageV2 {
       this.enableHdr = await this.loadBoolean(SettingsKeys.ENABLE_HDR, false);
       this.hdrMode = await PreferencesUtil.get<string>(SettingsKeys.HDR_MODE, 'HDR10');
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
+      this.autoReportHdrBrightness = await this.loadBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
       this.videoFormat = await PreferencesUtil.get<string>(SettingsKeys.VIDEO_FORMAT, '自动');
@@ -614,6 +620,7 @@ struct SettingsPageV2 {
       this.multiController = await this.loadBoolean(SettingsKeys.MULTI_CONTROLLER, true);
       this.flipFaceButtons = await this.loadBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
       this.deadzone = await PreferencesUtil.get<number>(SettingsKeys.DEADZONE, 7);
+      this.dualSenseGckMapping = await this.loadBoolean(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
       this.gamepadMotionSensors = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_SENSORS, true);
       this.gamepadMotionFallback = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_FALLBACK, false);
       this.gamepadTouchpadMouse = await this.loadBoolean(SettingsKeys.GAMEPAD_TOUCHPAD_MOUSE, false);
@@ -667,6 +674,7 @@ struct SettingsPageV2 {
       this.enableSyncDecode = await this.loadBoolean(SettingsKeys.ENABLE_SYNC_DECODE, false);  // 默认禁用
       this.enableVrr = await this.loadBoolean(SettingsKeys.ENABLE_VRR, false);  // VRR 默认禁用
       this.enableVsync = await this.loadBoolean(SettingsKeys.ENABLE_VSYNC, false);
+      this.timestampImmediateFrames = await this.loadBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false);
       this.enableHostPacedPresentation = await this.loadBoolean(
         SettingsKeys.ENABLE_HOST_PACED_PRESENTATION, true);
       this.enablePostProcess = await this.loadBoolean(SettingsKeys.ENABLE_POST_PROCESS, false);
@@ -1456,7 +1464,9 @@ struct SettingsPageV2 {
                 title: 'HDR 峰值亮度校准',
                 subtitle: this.hdrBrightnessOverride
                   ? '向主机上报 ' + this.hdrPeakBrightnessNits.toString() + ' nits，重新连接后生效'
-                  : '自动测量本机亮度；过曝或偏暗时可手动指定上报值',
+                  : (this.developerMode && this.autoReportHdrBrightness
+                    ? '当前自动上报，开启校准后优先使用手动值'
+                    : '当前由主机决定亮度，开启后可手动指定峰值'),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
@@ -1791,6 +1801,16 @@ struct SettingsPageV2 {
                 onSliderChange: (value: number) => {
                   this.deadzone = value;
                   this.saveSetting(SettingsKeys.DEADZONE, value);
+                }
+              },
+              {
+                title: '蓝牙 DualSense 键位修正',
+                subtitle: '修正标准版 PS5 手柄的按键和轴。若系统已正确映射，请关闭并重新连接手柄',
+                type: 'toggle',
+                value: this.dualSenseGckMapping,
+                action: () => {
+                  this.dualSenseGckMapping = !this.dualSenseGckMapping;
+                  this.saveSetting(SettingsKeys.DUALSENSE_GCK_MAPPING, this.dualSenseGckMapping);
                 }
               },
               {
@@ -2601,6 +2621,37 @@ struct SettingsPageV2 {
                 action: () => {
                   this.toggleDeveloperMode();
                 }
+              },
+              {
+                title: '立即送显使用时间戳',
+                subtitle: '默认关闭。开启后为立即送显的帧附加当前时间戳，允许系统丢弃重叠帧。重新连接后生效',
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.timestampImmediateFrames,
+                action: () => {
+                  this.timestampImmediateFrames = !this.timestampImmediateFrames;
+                  this.saveSetting(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, this.timestampImmediateFrames);
+                }
+              },
+              {
+                title: '自动上报 HDR 亮度',
+                subtitle: this.hdrBrightnessOverride
+                  ? '手动校准优先，关闭校准后此设置生效'
+                  : 'HDR 串流时向主机发送实测亮度，重新连接后生效',
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.autoReportHdrBrightness,
+                action: () => {
+                  this.autoReportHdrBrightness = !this.autoReportHdrBrightness;
+                  this.saveSetting(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, this.autoReportHdrBrightness);
+                }
+              },
+              {
+                title: '亮度诊断',
+                subtitle: '查看屏幕亮度、HDR 余量和最近串流记录',
+                type: 'action',
+                visible: this.developerMode,
+                action: () => { this.showBrightnessDiagnostics = true; }
               }
             ]
           })
@@ -2844,7 +2895,17 @@ struct SettingsPageV2 {
     } as SheetOptions)
     }
     .hideTitleBar(true)
+    .bindSheet($$this.showBrightnessDiagnostics, this.BrightnessSheet(), {
+      title: { title: '亮度诊断' },
+      height: SheetSize.LARGE,
+      backgroundColor: AppColors.Background
+    } as SheetOptions)
     .onShown(() => this.onPageShow())
+  }
+
+  @Builder
+  BrightnessSheet() {
+    BrightnessDiagnostics()
   }
 
   @Builder

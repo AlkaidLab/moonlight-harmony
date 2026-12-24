@@ -138,6 +138,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "setVsyncEnabled", nullptr, MoonBridge_SetVsyncEnabled, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "isVsyncEnabled", nullptr, MoonBridge_IsVsyncEnabled, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setHostPacedPresentationEnabled", nullptr, MoonBridge_SetHostPacedPresentationEnabled, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "setTimestampImmediateFrames", nullptr, MoonBridge_SetTimestampImmediateFrames, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setVrrEnabled", nullptr, MoonBridge_SetVrrEnabled, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setPostProcessEnabled", nullptr, MoonBridge_SetPostProcessEnabled, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "setUpscaleMode", nullptr, MoonBridge_SetUpscaleMode, nullptr, nullptr, nullptr, napi_default, nullptr },

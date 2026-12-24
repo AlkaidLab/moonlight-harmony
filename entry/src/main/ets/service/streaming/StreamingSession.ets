@@ -100,7 +100,7 @@ export interface StreamStats {
   hostMaxLuminance: number;    // 宿主上报的虚拟屏峰值亮度 (nits, 0=未知)
   hostMaxFullFrame: number;    // 宿主上报的满帧亮度 (nits, 0=未知)
   hdrMode: number;             // 0=SDR, 1=HDR10/PQ, 2=HLG
-  hdrBrightnessSource: string; // measured/manual-override/static
+  hdrBrightnessSource: string; // not-reported/measured/manual-override/static
   hdrBrightnessOverride: boolean;
   measuredSdrNits: number;
   measuredPeakNits: number;
@@ -132,7 +132,14 @@ export interface StreamStats {
   presentationFuture: number;
   presentationNonMonotonicDrops: number;
   presentationRenderFallbacks: number;
+  immediateFrames: number;
+  immediateAtTimeCalls: number;
+  immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
+  presentationLeadLateOver2Ms: number;
+  presentationLeadLateUpTo2Ms: number;
+  presentationLeadUnder500Us: number;
+  presentationLead500UsTo1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
   presentationLead4To8Ms: number;
@@ -211,6 +218,7 @@ interface NativeModule {
   isDecoderSyncMode(): boolean;
   setVsyncEnabled(enabled: boolean): void;
   isVsyncEnabled(): boolean;
+  setTimestampImmediateFrames(enabled: boolean): void;
   setHostPacedPresentationEnabled(enabled: boolean): void;
   setVrrEnabled(enabled: boolean): void;
   setPostProcessEnabled(enabled: boolean): void;
@@ -233,7 +241,7 @@ interface NativeModule {
     controllerNumber: number, activeGamepadMask: number, buttonFlags: number,
     leftTrigger: number, rightTrigger: number, leftStickX: number, leftStickY: number,
     rightStickX: number, rightStickY: number
-  ): void;
+  ): number;
   sendControllerArrivalEvent(
     controllerNumber: number, activeGamepadMask: number, type: number,
     supportedButtonFlags: number, capabilities: number
@@ -323,7 +331,14 @@ export interface VideoStats {
   presentationFuture: number;
   presentationNonMonotonicDrops: number;
   presentationRenderFallbacks: number;
+  immediateFrames: number;
+  immediateAtTimeCalls: number;
+  immediateFallbacks: number;
   presentationLeadUnder1Ms: number;
+  presentationLeadLateOver2Ms: number;
+  presentationLeadLateUpTo2Ms: number;
+  presentationLeadUnder500Us: number;
+  presentationLead500UsTo1Ms: number;
   presentationLead1To2Ms: number;
   presentationLead2To4Ms: number;
   presentationLead4To8Ms: number;
@@ -378,6 +393,11 @@ const SDR_WHITE_MIN_DELTA_RATIO = 0.05;
 // StreamingSession
 // =============================================================================
 
+interface ControllerReplacement {
+  controllerType?: number; // 未指定时仅重新声明屏幕手柄
+  timer?: number;
+}
+
 /**
  * 串流会话管理
  *
@@ -407,29 +427,29 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     return nativeModuleRef.getDecoderCapabilities();
   }
 
-  /**
-   * 解析上报给 Sunshine 的 HDR 亮度范围。
-   * 优先级:手动滑条覆盖(仅峰值/满帧)> 窗口采样实测 > 静态 profile。
-   * sdrNits 与滑条正交:只要实测有效就上报。
-   * @returns [minBrightness, maxBrightness, maxAverageBrightness] (nits)
-   */
-  private async resolveBrightnessRange(effectiveHdr: boolean): Promise<number[]> {
+  private shouldReportBrightnessAutomatically(): boolean {
+    return this.config?.hdr === true && this.config.autoReportHdrBrightness && !this.config.hdrBrightnessOverride;
+  }
+
+  // null 表示省略整个亮度参数组，保留主机校准。
+  private async resolveBrightnessRange(effectiveHdr: boolean): Promise<number[] | null> {
+    this.lastMeasuredSdrNits = 0;
+    this.lastMeasuredPeakNits = 0;
+    this.lastMeasuredFullFrameNits = 0;
+    this.brightnessSource = 'not-reported';
+    if (!effectiveHdr || !this.config) return null;
     const staticProfile = [
       DEFAULT_HDR_MIN_BRIGHTNESS_NITS,
       DEFAULT_HDR_MAX_BRIGHTNESS_NITS,
       DEFAULT_HDR_MAX_FULL_FRAME_BRIGHTNESS_NITS
     ];
 
-    if (!effectiveHdr) {
-      Logger.info('StreamingSession', '[Brightness] 非 HDR 会话,使用静态 profile: ' +
-        `min=${staticProfile[0]}, max=${staticProfile[1]}, avg=${staticProfile[2]} nits`);
-      return staticProfile;
+    if (this.config.hdrBrightnessOverride) {
+      this.brightnessSource = 'manual-override';
+      return StreamingSession.applyBrightnessOverride(staticProfile, this.config.hdrPeakBrightnessNits);
     }
+    if (!this.shouldReportBrightnessAutomatically()) return null;
 
-    // HDR 会话统一等待采样(在 start() 已提前发起,与网络请求重叠;此处兜底 2s)
-    this.lastMeasuredSdrNits = 0;
-    this.lastMeasuredPeakNits = 0;
-    this.lastMeasuredFullFrameNits = 0;
     this.brightnessSource = 'static';
     let measured: MeasuredBrightnessProfile | null = null;
     if (this.brightnessSamplePromise) {
@@ -445,16 +465,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       }
     } else {
       Logger.warn('StreamingSession', '[Brightness] 无采样结果');
-    }
-
-    if (this.config?.hdrBrightnessOverride) {
-      this.brightnessSource = 'manual-override';
-      const overridden = StreamingSession.applyBrightnessOverride(staticProfile, this.config.hdrPeakBrightnessNits);
-      Logger.info('StreamingSession', '[Brightness] HDR 手动覆盖: min=' + overridden[0].toString() +
-        ', max=' + overridden[1].toString() +
-        ', avg=' + overridden[2].toString() +
-        ', sdr=' + this.lastMeasuredSdrNits.toString() + ' nits');
-      return overridden;
     }
 
     if (measured) {
@@ -548,6 +558,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private virtualControllerArrived: boolean = false;
   private physicalControllerArrived = new Set<number>();
+  private announcedGckClick = new Set<number>();
+  // 仅换手期间阻止普通输入和虚拟 arrival 抢先恢复旧配置。
+  private replacingControllers = new Map<number, ControllerReplacement>();
   private activeGamepadMask: number = 0;
   /** 在连接建立前锁定触控板能力，确保首次 arrival 就带正确元数据。 */
   private ds5TouchpadEnabled: boolean = false;
@@ -597,7 +610,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     presentationPrepared: 0, presentationScheduled: 0,
     presentationExpired: 0, presentationMissing: 0, presentationFuture: 0,
     presentationNonMonotonicDrops: 0, presentationRenderFallbacks: 0,
+    immediateFrames: 0,
+    immediateAtTimeCalls: 0,
+    immediateFallbacks: 0,
     presentationLeadUnder1Ms: 0, presentationLead1To2Ms: 0,
+    presentationLeadLateOver2Ms: 0,
+    presentationLeadLateUpTo2Ms: 0,
+    presentationLeadUnder500Us: 0,
+    presentationLead500UsTo1Ms: 0,
     presentationLead2To4Ms: 0, presentationLead4To8Ms: 0,
     presentationLeadAtLeast8Ms: 0, presentationPendingHighWater: 0
   };
@@ -743,8 +763,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.brightnessUpdateGeneration++;
     this.lastHostHdrMetadata = null;
     // 亮度采样提前发起,与后续网络请求重叠执行,不增加启动延迟
-    this.brightnessSamplePromise = sampleDisplayBrightness(0).catch(() => null);
-    this.registerBrightnessProbe();
+    this.brightnessSamplePromise = null;
+    if (this.shouldReportBrightnessAutomatically()) {
+      this.brightnessSamplePromise = sampleDisplayBrightness(0).catch(() => null);
+      this.registerBrightnessProbe();
+    }
 
     Logger.info('StreamingSession', `开始串流: computer=${computerId}, app=${appId}`);
     Logger.info('StreamingSession', `HDR: hdr=${config.hdr}, hdrMode=${config.hdrMode}, colorRange=${config.colorRange}`);
@@ -1131,8 +1154,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   setDs5TouchpadEnabled(enabled: boolean): void {
     const changed = this.ds5TouchpadEnabled !== enabled;
     this.ds5TouchpadEnabled = enabled;
-    if (changed && this.isRunning) {
-      this.reannouncePrimaryController();
+    if (changed && this.isRunning && (this.activeGamepadMask & 1) !== 0) {
+      this.rebuildSlot(0, this.physicalControllerTypes.get(0));
     }
   }
 
@@ -1168,7 +1191,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     if (!this.isRunning || !this.ds5TouchpadEnabled) return -2;
     if (!this.isControllerTouchpadSupported()) return LI_ERR_UNSUPPORTED;
 
+    if (this.replacingControllers.has(0)) return -2;
     this.ensureVirtualControllerArrival(0);
+    if ((this.activeGamepadMask & 1) === 0) return -2;
     return this.nativeModule.sendControllerTouchEvent(
       0, eventType, pointerId, x, y, pressure
     );
@@ -1265,13 +1290,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     controllerIndex: number,
     controllerType: number = CONTROLLER_TYPE_XBOX
   ): void {
-    if (!this.isRunning || !this.physicalControllerArrived.has(controllerIndex)) return;
-    if (controllerIndex === 0 && this.virtualControllerArrived) {
-      this.reannouncePrimaryController(controllerType);
-      return;
+    if (this.isRunning && this.physicalControllerArrived.has(controllerIndex)) {
+      this.rebuildSlot(controllerIndex, controllerType);
     }
-    this.physicalControllerArrived.delete(controllerIndex);
-    this.ensurePhysicalControllerArrival(controllerIndex, controllerType);
   }
 
   // ---------------------------------------------------------------------------
@@ -1353,7 +1374,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       this.stats.presentationFuture = vs.presentationFuture || 0;
       this.stats.presentationNonMonotonicDrops = vs.presentationNonMonotonicDrops || 0;
       this.stats.presentationRenderFallbacks = vs.presentationRenderFallbacks || 0;
+      this.stats.immediateFrames = vs.immediateFrames || 0;
+      this.stats.immediateAtTimeCalls = vs.immediateAtTimeCalls || 0;
+      this.stats.immediateFallbacks = vs.immediateFallbacks || 0;
       this.stats.presentationLeadUnder1Ms = vs.presentationLeadUnder1Ms || 0;
+      this.stats.presentationLeadLateOver2Ms = vs.presentationLeadLateOver2Ms || 0;
+      this.stats.presentationLeadLateUpTo2Ms = vs.presentationLeadLateUpTo2Ms || 0;
+      this.stats.presentationLeadUnder500Us = vs.presentationLeadUnder500Us || 0;
+      this.stats.presentationLead500UsTo1Ms = vs.presentationLead500UsTo1Ms || 0;
       this.stats.presentationLead1To2Ms = vs.presentationLead1To2Ms || 0;
       this.stats.presentationLead2To4Ms = vs.presentationLead2To4Ms || 0;
       this.stats.presentationLead4To8Ms = vs.presentationLead4To8Ms || 0;
@@ -1426,7 +1454,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       presentationFuture: this.stats.presentationFuture,
       presentationNonMonotonicDrops: this.stats.presentationNonMonotonicDrops,
       presentationRenderFallbacks: this.stats.presentationRenderFallbacks,
+      immediateFrames: this.stats.immediateFrames,
+      immediateAtTimeCalls: this.stats.immediateAtTimeCalls,
+      immediateFallbacks: this.stats.immediateFallbacks,
       presentationLeadUnder1Ms: this.stats.presentationLeadUnder1Ms,
+      presentationLeadLateOver2Ms: this.stats.presentationLeadLateOver2Ms,
+      presentationLeadLateUpTo2Ms: this.stats.presentationLeadLateUpTo2Ms,
+      presentationLeadUnder500Us: this.stats.presentationLeadUnder500Us,
+      presentationLead500UsTo1Ms: this.stats.presentationLead500UsTo1Ms,
       presentationLead1To2Ms: this.stats.presentationLead1To2Ms,
       presentationLead2To4Ms: this.stats.presentationLead2To4Ms,
       presentationLead4To8Ms: this.stats.presentationLead4To8Ms,
@@ -1600,6 +1635,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.info('StreamingSession', `视频设置: format=0x${videoFormat.toString(16)}, ${width}x${height}@${redrawRate}, ` +
           `codec=${actualCodec}, HDR=${actualHdr}`);
 
+        // 战报只记录实际进入过的 HDR 模式，降回 SDR 时保留。
+        if (actualHdr && this.config) this.stats.hdrMode = this.config.hdrMode;
         if (this.config && this.config.hdr !== actualHdr) {
           Logger.info('StreamingSession', `HDR 状态更新: ${this.config.hdr} -> ${actualHdr}`);
           this.config.hdr = actualHdr;
@@ -1649,6 +1686,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         this.readHostFeatureFlags();
         if (this.lastMeasuredSdrNits > 0) {
           this.sendDynamicSdrWhite(this.lastMeasuredSdrNits);
+          this.scheduleBrightnessResample(SDR_WHITE_DEBOUNCE_MS);
         } else {
           this.scheduleBrightnessResample(0);
         }
@@ -1709,6 +1747,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.info('StreamingSession', `HDR 模式变化通知: ${enabled}` +
           (metadata ? `, hostMaxLum=${metadata.maxDisplayLuminance}, hostFullFrame=${metadata.maxFullFrameLuminance}` : ''));
         this.lastHostHdrMetadata = metadata;
+        if (enabled && this.config) this.stats.hdrMode = this.config.hdrMode;
         if (this.config && this.config.hdr !== enabled) {
           this.config.hdr = enabled;
         }
@@ -1828,15 +1867,15 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const brightnessRange = await this.resolveBrightnessRange(effectiveHdr);
     if (this.userInitiatedStop) return;
 
-    this.stats.hdrMode = effectiveHdr ? this.config.hdrMode : 0;
-    this.stats.hdrBrightnessSource = effectiveHdr ? this.brightnessSource : 'static';
+    this.stats.hdrMode = 0;
+    this.stats.hdrBrightnessSource = this.brightnessSource;
     this.stats.hdrBrightnessOverride = effectiveHdr && this.config.hdrBrightnessOverride;
     this.stats.measuredSdrNits = this.lastMeasuredSdrNits;
     this.stats.measuredPeakNits = this.lastMeasuredPeakNits;
     this.stats.measuredFullFrameNits = this.lastMeasuredFullFrameNits;
     this.stats.sentSdrWhiteNits = this.lastMeasuredSdrNits;
-    this.stats.sentPeakNits = effectiveHdr ? brightnessRange[1] : 0;
-    this.stats.sentFullFrameNits = effectiveHdr ? brightnessRange[2] : 0;
+    this.stats.sentPeakNits = brightnessRange ? brightnessRange[1] : 0;
+    this.stats.sentFullFrameNits = brightnessRange ? brightnessRange[2] : 0;
 
     const launchConfig: LaunchConfig = {
       appId: this.appId,
@@ -1852,9 +1891,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       enableHdr: effectiveHdr,
       hdrMode: effectiveHdr ? this.config.hdrMode : HdrMode.SDR,
       displayGuid: this.displayGuid,
-      minBrightness: brightnessRange[0],
-      maxBrightness: brightnessRange[1],
-      maxAverageBrightness: brightnessRange[2],
+      minBrightness: brightnessRange?.[0],
+      maxBrightness: brightnessRange?.[1],
+      maxAverageBrightness: brightnessRange?.[2],
       sdrBrightness: this.lastMeasuredSdrNits > 0 ? this.lastMeasuredSdrNits : undefined,
       screenCombinationMode: this.config.screenCombinationMode,
     };
@@ -1934,6 +1973,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     this.nativeModule.setDecoderBufferCount(this.config.decoderBufferCount);
     this.nativeModule.setDecoderSyncMode(this.config.enableSyncDecode);
     this.nativeModule.setVsyncEnabled(this.config.enableVsync);
+    this.nativeModule.setTimestampImmediateFrames(this.config.timestampImmediateFrames ?? false);
     this.nativeModule.setHostPacedPresentationEnabled(
       this.config.enableHostPacedPresentation ?? true);
     this.nativeModule.setVrrEnabled(this.config.enableVrr);
@@ -2084,9 +2124,13 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private ensureVirtualControllerArrival(controllerIndex: number): void {
     // A screen touchpad augments the primary physical controller. Reuse its
     // slot instead of sending a duplicate arrival packet for controller 0.
-    if (this.virtualControllerArrived || this.physicalControllerArrived.has(controllerIndex)) return;
+    if (this.replacingControllers.has(controllerIndex) || this.virtualControllerArrived ||
+      this.physicalControllerArrived.has(controllerIndex)) return;
+    this.announceVirtual(controllerIndex);
+  }
 
-    this.activeGamepadMask |= (1 << controllerIndex);
+  private announceVirtual(controllerIndex: number): void {
+    const nextMask = this.activeGamepadMask | (1 << controllerIndex);
     const touchpadEnabled = this.ds5TouchpadEnabled;
     const supportedButtons = touchpadEnabled
       ? STANDARD_BUTTON_FLAGS | TOUCHPAD_FLAG
@@ -2095,11 +2139,12 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE |
       (touchpadEnabled ? LI_CCAP_TOUCHPAD : 0);
     const ret = this.nativeModule.sendControllerArrivalEvent(
-      controllerIndex, this.activeGamepadMask,
+      controllerIndex, nextMask,
       controllerType, supportedButtons, capabilities
     );
 
-    if (ret >= 0) {
+    if (ret === 0) {
+      this.activeGamepadMask = nextMask;
       this.virtualControllerArrived = true;
       Logger.info('StreamingSession', `[VirtualCtrl] arrival sent, index=${controllerIndex}, mask=0x${this.activeGamepadMask.toString(16)}`);
     } else {
@@ -2108,23 +2153,95 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private ensurePhysicalControllerArrival(controllerIndex: number, controllerType: number = CONTROLLER_TYPE_XBOX): void {
-    if (this.physicalControllerArrived.has(controllerIndex)) return;
-
-    // A virtual controller may have claimed slot 0 before the physical device
-    // produced its first input. Treat the first physical state as the same
-    // logical controller and keep the already-advertised capability profile.
-    if (this.virtualControllerArrived && controllerIndex === 0) {
-      this.physicalControllerArrived.add(controllerIndex);
-      this.physicalControllerTypes.set(controllerIndex, controllerType);
-      Logger.info('StreamingSession', `[Gamepad] reusing virtual arrival for physical slot ${controllerIndex}`);
+    const pending = this.replacingControllers.get(controllerIndex);
+    if (pending) {
+      pending.controllerType = controllerType;
       return;
     }
+    const hasClick = GamepadManager.getInstance().hasDualSenseClick(controllerIndex);
+    if (this.physicalControllerArrived.has(controllerIndex)) {
+      if (this.announcedGckClick.has(controllerIndex) === hasClick) {
+        if (!this.physicalControllerTypes.has(controllerIndex)) this.physicalControllerTypes.set(controllerIndex, controllerType);
+        return;
+      }
+    } else if (this.virtualControllerArrived && controllerIndex === 0) {
+      if (!hasClick || this.ds5TouchpadEnabled) {
+        this.physicalControllerArrived.add(controllerIndex);
+        this.physicalControllerTypes.set(controllerIndex, controllerType);
+        if (hasClick) this.announcedGckClick.add(controllerIndex);
+        return;
+      }
+    } else {
+      this.announcePhysical(controllerIndex, controllerType, hasClick);
+      return;
+    }
+    this.rebuildSlot(controllerIndex, controllerType);
+  }
 
+  /** 物理连接更替时作废本次重试和输入快照，保留已发送的槽位声明。 */
+  onPhysicalSlotChanged(slot: number, connected: boolean): void {
+    const timer = this.replacingControllers.get(slot)?.timer;
+    if (timer !== undefined) clearTimeout(timer);
+    this.replacingControllers.delete(slot);
+    this.controllerStates.delete(slot);
+    this.physicalControllerTypes.delete(slot);
+    if (!connected && this.isRunning && this.physicalControllerArrived.has(slot)) {
+      const neutral: ControllerState = { buttonFlags: 0, leftTrigger: 0, rightTrigger: 0,
+        leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0 };
+      this.sendControllerStateSnapshot(slot, slot === 0 ? this.controllerState : neutral);
+    }
+  }
+
+  // Sunshine 忽略重复声明。屏幕触摸板、USB 能力更新和手柄换手共用移除与注册流程。
+  private rebuildSlot(slot: number, controllerType?: number): void {
+    const current = this.replacingControllers.get(slot);
+    if (current) {
+      if (controllerType !== undefined) current.controllerType = controllerType;
+      return;
+    }
+    const pending: ControllerReplacement = { controllerType };
+    this.replacingControllers.set(slot, pending);
+    this.tryRebuild(slot, pending, 0);
+  }
+
+  private tryRebuild(slot: number, pending: ControllerReplacement, attempt: number): void {
+    // 已断开或同槽位已易主，旧回调不可触碰新连接。
+    if (!this.isRunning || this.replacingControllers.get(slot) !== pending) return;
+    if (this.removeSlot(slot)) {
+      if (pending.controllerType === undefined) this.announceVirtual(slot);
+      else this.announcePhysical(slot, pending.controllerType, GamepadManager.getInstance().hasDualSenseClick(slot));
+      if ((this.activeGamepadMask & (1 << slot)) !== 0) {
+        this.replacingControllers.delete(slot);
+        if (attempt > 0) this.sendControllerStateSnapshot(slot, this.getControllerState(slot));
+        return;
+      }
+    }
+    if (attempt < 3) {
+      pending.timer = setTimeout(() => this.tryRebuild(slot, pending, attempt + 1), 50 * (1 << attempt));
+    } else {
+      this.replacingControllers.delete(slot);
+      this.controllerStates.delete(slot);
+    }
+  }
+
+  private removeSlot(slot: number): boolean {
+    const remaining = this.activeGamepadMask & ~(1 << slot);
+    if (remaining === this.activeGamepadMask) return true;
+    if (this.nativeModule.sendMultiControllerInput(slot, remaining, 0, 0, 0, 0, 0, 0, 0) !== 0) return false;
+    this.activeGamepadMask = remaining;
+    if (slot === 0) this.virtualControllerArrived = false;
+    this.physicalControllerArrived.delete(slot);
+    this.announcedGckClick.delete(slot);
+    return true;
+  }
+
+  private announcePhysical(controllerIndex: number, controllerType: number, hasClick: boolean): void {
     let capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE;
     capabilities |= GamepadManager.getInstance().getSensorCapabilities(controllerIndex);
     // 物理触摸板/电池能力（USB DS5）；位值与 ControllerCapabilities 对齐
     const physicalCaps = GamepadManager.getInstance().getPhysicalControllerCapabilities(controllerIndex);
     const hasPhysicalTouchpad = (physicalCaps & LI_CCAP_TOUCHPAD) !== 0;
+    // GCK 只上报触摸板按键，不能据此声明触点坐标能力。
     if (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       capabilities |= LI_CCAP_TOUCHPAD;
     }
@@ -2133,7 +2250,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     }
 
     let reportedType = controllerType;
-    if (this.ds5TouchpadEnabled && controllerIndex === 0) {
+    if (hasClick || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       // A screen-provided touchpad is a PS-family capability. The host's
       // explicit DS5 mode still decides whether the slot is backed by DS5.
       reportedType = CONTROLLER_TYPE_PS;
@@ -2142,17 +2259,20 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       reportedType = CONTROLLER_TYPE_UNKNOWN;
     }
 
-    this.activeGamepadMask |= (1 << controllerIndex);
+    const nextMask = this.activeGamepadMask | (1 << controllerIndex);
     const ret = this.nativeModule.sendControllerArrivalEvent(
-      controllerIndex, this.activeGamepadMask,
+      controllerIndex, nextMask,
       reportedType,
-      (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0))
+      (hasClick || hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0))
         ? STANDARD_BUTTON_FLAGS | TOUCHPAD_FLAG
         : STANDARD_BUTTON_FLAGS,
       capabilities
     );
 
-    if (ret >= 0) {
+    if (ret === 0) {
+      this.activeGamepadMask = nextMask;
+      if (hasClick) this.announcedGckClick.add(controllerIndex);
+      else this.announcedGckClick.delete(controllerIndex);
       this.physicalControllerArrived.add(controllerIndex);
       this.physicalControllerTypes.set(controllerIndex, controllerType);
       Logger.info('StreamingSession', `[Gamepad] arrival: index=${controllerIndex}, type=${reportedType}(orig=${controllerType}), ` +
@@ -2162,6 +2282,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private resetControllerState(): void {
     this.virtualControllerArrived = false;
+    this.replacingControllers.forEach((pending: ControllerReplacement) => {
+      if (pending.timer !== undefined) clearTimeout(pending.timer);
+    });
+    this.replacingControllers.clear();
+    this.announcedGckClick.clear();
     this.physicalControllerArrived.clear();
     this.physicalControllerTypes.clear();
     this.activeGamepadMask = 0;
@@ -2200,6 +2325,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private sendControllerStateSnapshot(controllerIndex: number, state: ControllerState): void {
+    if (this.replacingControllers.has(controllerIndex) || (this.activeGamepadMask & (1 << controllerIndex)) === 0) return;
     if (controllerIndex === 0) state = mergeControllerInput(state, this.customControllerState);
     const buttonFlags = controllerIndex === 0 && this.ds5TouchpadEnabled && this.ds5TouchpadButtonPressed
       ? state.buttonFlags | TOUCHPAD_FLAG
@@ -2209,33 +2335,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       buttonFlags, state.leftTrigger, state.rightTrigger,
       state.leftStickX, state.leftStickY, state.rightStickX, state.rightStickY
     );
-  }
-
-  /**
-   * Rebuild slot 0 when the user changes the touchpad mode during a session.
-   * Sunshine ignores duplicate arrival packets, so a real removal packet is
-   * required before advertising the new capability profile.
-   */
-  private reannouncePrimaryController(physicalTypeOverride?: number): void {
-    if (!this.isRunning) return;
-
-    const hadPhysical = this.physicalControllerArrived.has(0);
-    const hadSlot = hadPhysical || this.virtualControllerArrived || (this.activeGamepadMask & 1) !== 0;
-    if (!hadSlot) return;
-
-    const remainingMask = this.activeGamepadMask & ~1;
-    this.nativeModule.sendMultiControllerInput(0, remainingMask, 0, 0, 0, 0, 0, 0, 0);
-    this.activeGamepadMask = remainingMask;
-    this.virtualControllerArrived = false;
-    this.physicalControllerArrived.delete(0);
-
-    if (hadPhysical) {
-      const originalType = physicalTypeOverride ??
-        this.physicalControllerTypes.get(0) ?? CONTROLLER_TYPE_XBOX;
-      this.ensurePhysicalControllerArrival(0, originalType);
-    } else {
-      this.ensureVirtualControllerArrival(0);
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2341,7 +2440,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private isDynamicSdrWhiteSupported(): boolean {
-    return this.isRunning && this.config?.hdr === true && this.config.hdrMode === HdrMode.HLG &&
+    return this.isRunning && this.shouldReportBrightnessAutomatically() && this.config?.hdrMode === HdrMode.HLG &&
       (this.hostFeatureFlags & LI_FF_DYNAMIC_SDR_WHITE) !== 0;
   }
 
@@ -2357,6 +2456,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const result = this.nativeModule.sendClientSdrWhiteNits(nits);
     if (result === 0) {
       this.lastSentSdrWhiteNits = nits;
+      this.stats.sentSdrWhiteNits = nits;
       this.lastMeasuredSdrNits = nits;
       Logger.info('StreamingSession', `[Brightness] 动态 SDR white 已更新: ${nits} nits`);
     } else {
