@@ -27,9 +27,14 @@ function fixture(autoEnabled, extraBindings = {}) {
     startServer: () => ({ code: 0 }), stopServer() {}, stopTunnel() {}, removeDevice() {},
     addDevice(bus, address) { added.push([bus, address]); return { code: 0, busId: '1-2' }; }
   };
+  const deviceInfo = { sdkApiVersion: 26 };
+  const { UsbIsoTransferService } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbIsoTransferService.ets', {
+      usbManager, deviceInfo, Logger: { info() {}, warn() {} }
+    }, ['UsbIsoTransferService']);
   const { UsbForwardingService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbForwardingService.ets', {
-      usbManager, nativeLib: { UsbIp: usbIp },
+      usbManager, UsbIsoTransferService, nativeLib: { UsbIp: usbIp },
       SettingsService: { getInstance: () => ({
         getInputSettings: async () => ({ usbForwardingEnabled: autoEnabled })
       }) },
@@ -44,7 +49,7 @@ function fixture(autoEnabled, extraBindings = {}) {
   const begin = () => service.beginStreamForwarding({}, 'host', {
     getUsbForwardingCapability: async () => ({ available: false })
   }, {});
-  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp };
+  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp, deviceInfo };
 }
 
 // Full-path fixture: capability/certificates succeed, startTunnel captured.
@@ -67,6 +72,125 @@ function tunnelFixture(autoEnabled) {
     { filesDir: '/data' });
   return { ...f, beginTunnel, emit: (state, message) => onState(state, message) };
 }
+
+function audioFixture() {
+  const f = tunnelFixture(true);
+  const events = [];
+  const pending = [];
+  const replies = [];
+  const base = { id: 1, clazz: 1, subClass: 2, alternateSetting: 0, endpoints: [] };
+  Object.assign(f.pad, { vendorId: 0x054c, productId: 0x0ce6 });
+  f.pad.configs[0].interfaces.push(base, { ...base, alternateSetting: 1 });
+  let handler;
+  Object.assign(f.usbManager, {
+    UsbTransferFlags: { USB_TRANSFER_SHORT_NOT_OK: 0 },
+    UsbEndpointTransferType: { TRANSFER_TYPE_ISOCHRONOUS: 1 },
+    claimInterface(pipe, iface) { events.push('claim ' + iface.id); return 0; },
+    setInterface(pipe, iface) { events.push('alt ' + iface.alternateSetting); return 0; },
+    usbSubmitTransfer(t) { events.push('submit'); pending.push(t); },
+    usbCancelTransfer(t) { events.push('cancel ' + t.endpoint); },
+    releaseInterface(pipe, iface) { events.push('release ' + iface.id); return 0; },
+    closePipe() { events.push('close'); }
+  });
+  f.usbIp.addDevice = () => ({ code: 0, busId: '1-3', hasIsochronous: 1, isoOutInterface: 1 });
+  f.usbIp.bindIso = (id, iface, cb) => {
+    events.push('bind ' + id + ' ' + iface);
+    handler = cb;
+    return true;
+  };
+  const dispatch = (op, seq = 1, setting = 1) => handler({
+    op, seq, setting, endpoint: 1, packets: 2, data: new Uint8Array(384).fill(seq)
+  }, (status, packets) => replies.push([seq, status, ...(packets ?? [])]));
+  return { ...f, pending, events, replies, dispatch };
+}
+
+test('DualSense claims one audio interface and returns per-packet results', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('select');
+  f.dispatch('submit', 2);
+  const t = f.pending[0];
+  assert.deepEqual([t.endpoint, t.type, t.length, t.isoPacketCount, t.buffer[383]], [1, 1, 384, 2, 2]);
+  t.callback(null, { status: 0, actualLength: 0, isoPacketDescs: [
+    { status: 0, actualLength: 192 }, { status: 1, actualLength: 0 }
+  ] });
+  assert.deepEqual(f.replies, [[1, 0], [2, 0, 192, -5]]);
+  f.service.endStreamForwarding();
+  assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1', 'alt 1', 'submit', 'alt 0', 'release 1', 'close']);
+});
+
+test('cancel, sequence reuse and teardown ignore late ISO callbacks', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('select');
+  f.dispatch('submit', 5);
+  f.dispatch('cancel', 4);
+  assert.equal(f.events.at(-1), 'submit');
+  f.dispatch('cancel', 5);
+  f.dispatch('submit', 5);
+  f.pending[0].callback(new Error('late'));
+  f.service.endStreamForwarding();
+  f.pending[1].callback(new Error('disconnected'));
+  assert.deepEqual(f.replies, [[1, 0]]);
+  assert.deepEqual(f.events.slice(-7), ['submit', 'cancel 1', 'submit', 'cancel 1', 'alt 0', 'release 1', 'close']);
+});
+
+test('older devices and non-DualSense audio skip the ISO bridge', async () => {
+  for (const api of [17, 26]) {
+    const f = audioFixture();
+    f.deviceInfo.sdkApiVersion = api;
+    if (api === 26) f.pad.productId = 1;
+    await f.beginTunnel();
+    assert.deepEqual(f.events, []);
+    f.service.endStreamForwarding();
+    assert.deepEqual(f.events, ['close']);
+  }
+});
+
+test('unsupported submit falls back without tearing down the tunnel', async () => {
+  const f = audioFixture();
+  f.usbManager.usbSubmitTransfer = () => { throw new Error('801'); };
+  await f.beginTunnel();
+  f.emit('ready', '');
+  f.dispatch('select');
+  f.dispatch('submit', 2);
+  assert.deepEqual(f.replies, [[1, 0], [2, -5]]);
+  assert.equal(f.service.getStatus().phase, 'ready');
+  f.service.endStreamForwarding();
+});
+
+test('missing ISO results disable audio only', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.emit('ready', '');
+  f.dispatch('select');
+  f.dispatch('submit', 2);
+  f.pending[0].callback(null, { status: 0, isoPacketDescs: [] });
+  f.dispatch('submit', 3);
+  assert.deepEqual(f.replies, [[1, 0], [2, -5], [3, -5]]);
+  assert.equal(f.pending.length, 1);
+  assert.equal(f.service.getStatus().phase, 'ready');
+  assert.ok(!f.events.includes('close'));
+  f.service.endStreamForwarding();
+});
+
+test('failed mixed claim releases audio once before the DDK retry', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('release');
+  assert.deepEqual(f.replies, [[1, 0]]);
+  f.service.endStreamForwarding();
+  assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1', 'release 1', 'close']);
+});
+
+test('failed bridge binding releases the claim before ordinary DDK import', async () => {
+  const f = audioFixture();
+  f.usbIp.bindIso = () => false;
+  await f.beginTunnel();
+  assert.deepEqual(f.events, ['claim 1', 'release 1']);
+  f.service.endStreamForwarding();
+  assert.deepEqual(f.events, ['claim 1', 'release 1', 'close']);
+});
 
 test('automatic forwarding skips storage and keeps the first available gamepad', async () => {
   const f = fixture(true);

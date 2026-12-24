@@ -3,6 +3,7 @@
 #include "usbip_server.h"
 #include <arpa/inet.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <array>
 #include <chrono>
@@ -40,6 +41,8 @@ void recvBytes(int fd, uint8_t *p, size_t n) {
 // Claim status injected into mockDdk()'s ClaimInterface (capture-less
 // lambdas are the only ones that convert to the DDK function-pointer type).
 std::atomic<int32_t> g_claimStatus{0};
+std::atomic<unsigned> g_pipeCalls{0};
+std::atomic<unsigned> g_audioClaims{0};
 
 std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
     g_claimStatus.store(claimStatus);
@@ -52,16 +55,20 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
         // A second interface ensures endpoint ownership, not just its direction,
         // is checked. IN 4 belongs to interface 3, OUT 3 to interface 0.
         static UsbDdkEndpointDescriptor endpoints[] = {{{0x03, 3, 64, 1}}, {{0x84, 3, 64, 1}},
-                                                       {{0x85, 2, 512, 0}}, {{0x06, 2, 512, 0}}};
+                                                       {{0x85, 2, 512, 0}}, {{0x06, 2, 512, 0}},
+                                                       {{0x01, 9, 192, 1}}, {{0x82, 5, 96, 1}}};
         static UsbDdkInterfaceDescriptor alts[] = {{{0, 0, 3, 0, 0, 1}, &endpoints[0]},
                                                    {{3, 0, 3, 0, 0, 1}, &endpoints[1]},
-                                                   {{4, 0, 8, 6, 0x50, 2}, &endpoints[2]}};
-        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}, {1, &alts[2]}};
-        static UsbDdkConfigDescriptor config = {{3}, ifaces};
+                                                   {{4, 0, 8, 6, 0x50, 2}, &endpoints[2]},
+                                                   {{1, 0, 1, 2, 0, 0}, nullptr},
+                                                   {{1, 1, 1, 2, 0, 2}, &endpoints[4]}};
+        static UsbDdkInterface ifaces[] = {{1, &alts[0]}, {1, &alts[1]}, {1, &alts[2]}, {2, &alts[3]}};
+        static UsbDdkConfigDescriptor config = {{4}, ifaces};
         *out = &config; return 0;
     };
     ddk->FreeConfigDescriptor = [](UsbDdkConfigDescriptor *) {};
     ddk->ClaimInterface = [](uint64_t, uint8_t iface, uint64_t *h) -> int32_t {
+        if (iface == 1) ++g_audioClaims;
         const int32_t status = g_claimStatus.load();
         if (status != 0) return status;
         *h = 100 + iface; return 0;
@@ -85,6 +92,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
                len == 2 && data[0] == 5 && data[1] == 0xaa ? 0 : -1;
     };
     ddk->SendPipeRequest = [](const UsbRequestPipe *p, UsbDeviceMemMap *m) -> int32_t {
+        ++g_pipeCalls;
         // HarmonyOS can transfer the whole mapping regardless of bufferLength.
         if (p->endpoint == 0x85 && p->interfaceHandle == 104) {
             m->transferedLength = m->size;
@@ -173,11 +181,16 @@ int importWithListener(const std::shared_ptr<usbip::DdkApi> &ddk, uint64_t sessi
 struct Fixture {
     usbip::Server server{mockDdk()};
     int fd = -1;
-    Fixture() {
+    explicit Fixture(usbip::IsoDispatch bridge = {}, int32_t claimStatus = 0) {
+        g_claimStatus.store(claimStatus);
         std::string error;
         const int port = server.Start(&error);
         require(port > 0, "server start failed");
         require(server.AddDevice(2, 2, "DualSense", &error), "device registration failed");
+        if (bridge) {
+            require(!server.BindIso("1-2", 3, bridge), "HID claimed as audio");
+            require(server.BindIso("1-2", 1, bridge), "bind ISO failed");
+        }
         fd = socket(AF_INET, SOCK_STREAM, 0);
         require(fd >= 0, "socket failed");
         timeval timeout{2, 0};
@@ -198,13 +211,46 @@ struct Fixture {
         require(read32(reply.data() + 4) == 0, "import failed");
     }
     ~Fixture() { if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); } server.Stop(); }
+    void selectAudio(uint8_t alt) {
+        submit(0, 0, 0, {1,11,alt,0,1,0,0,0});
+    }
+    void sendAudio(uint32_t seq, bool unequal = false) {
+        sendSubmit(seq, 0, 1, 384, {}, 2);
+        std::array<uint8_t, 384 + 32> data{};
+        std::memset(data.data(), seq & 255, 384);
+        be32(data.data() + 388, unequal ? 191 : 192);
+        be32(data.data() + 400, unequal ? 191 : 192);
+        be32(data.data() + 404, unequal ? 193 : 192);
+        sendBytes(fd, data.data(), data.size());
+    }
+    void audioReply(uint32_t seq, int32_t status = 0, int32_t second = 192) {
+        std::array<uint8_t, 80> data{};
+        recvBytes(fd, data.data(), data.size());
+        const auto field = [&](int off) { return static_cast<int32_t>(read32(data.data() + off)); };
+        require(field(0) == 3 && read32(data.data() + 4) == seq && field(20) == status &&
+                field(24) == (status ? 0 : 192 + std::max(0, second)) && field(32) == 2 &&
+                field(36) == (status ? 2 : (second < 0 ? 1 : 0)), "bad ISO completion");
+        require(field(56) == (status ? 0 : 192) && field(60) == status &&
+                field(72) == (status ? 0 : std::max(0, second)) &&
+                field(76) == (status ? status : std::min(0, second)), "bad per-packet result");
+    }
+    void unlink(uint32_t seq) {
+        std::array<uint8_t, 48> data{};
+        be32(data.data(), 2);
+        be32(data.data() + 4, 1000 + seq);
+        be32(data.data() + 20, seq);
+        sendBytes(fd, data.data(), data.size());
+        recvBytes(fd, data.data(), data.size());
+        require(read32(data.data()) == 4 && read32(data.data() + 4) == 1000 + seq &&
+                static_cast<int32_t>(read32(data.data() + 20)) == -104, "bad ISO unlink reply");
+    }
     void sendSubmit(uint32_t seqnum, uint32_t direction, uint32_t ep, uint32_t length,
-                    std::array<uint8_t, 8> setup = {}) {
+                    std::array<uint8_t, 8> setup = {}, uint32_t packets = 0xffffffff) {
         std::array<uint8_t, 48> pdu{};
         be32(pdu.data(), 1); be32(pdu.data() + 4, seqnum);
         be32(pdu.data() + 8, 0x00020002); be32(pdu.data() + 12, direction);
         be32(pdu.data() + 16, ep); be32(pdu.data() + 24, length);
-        be32(pdu.data() + 32, 0xffffffff);
+        be32(pdu.data() + 32, packets);
         std::memcpy(pdu.data() + 40, setup.data(), setup.size());
         sendBytes(fd, pdu.data(), pdu.size());
     }
@@ -229,6 +275,44 @@ struct Fixture {
         return data;
     }
 };
+
+void checkIso(Fixture &f, bool in, uint32_t count, uint32_t packetSize) {
+    const unsigned before = g_pipeCalls.load();
+    const uint32_t length = count * packetSize;
+    f.sendSubmit(41, in ? 1 : 0, in ? 2 : 1, length, {}, count);
+    if (!in && length) {
+        const std::vector<uint8_t> body(length, 0xaa);
+        sendBytes(f.fd, body.data(), body.size());
+    }
+    std::vector<uint8_t> descriptors(count * 16, 0);
+    for (uint32_t i = 0; i < count; ++i) {
+        be32(descriptors.data() + 16 * i, i * packetSize);
+        be32(descriptors.data() + 16 * i + 4, packetSize);
+    }
+    sendBytes(f.fd, descriptors.data(), descriptors.size());
+    // Pipelined HID header immediately follows the final descriptor.
+    f.sendSubmit(42, 1, 4, 64);
+    std::array<uint8_t, 48> reply{};
+    recvBytes(f.fd, reply.data(), reply.size());
+    require(read32(reply.data()) == 3 && read32(reply.data() + 4) == 41 &&
+            static_cast<int32_t>(read32(reply.data() + 20)) == -5 && read32(reply.data() + 24) == 0 &&
+            read32(reply.data() + 32) == count && read32(reply.data() + 36) == count,
+            "incorrect ISO rejection header");
+    recvBytes(f.fd, descriptors.data(), descriptors.size());
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto *p = descriptors.data() + 16 * i;
+        require(read32(p) == i * packetSize && read32(p + 4) == packetSize &&
+                read32(p + 8) == 0 && static_cast<int32_t>(read32(p + 12)) == -5,
+                "incorrect ISO packet status");
+    }
+    recvBytes(f.fd, reply.data(), reply.size());
+    require(read32(reply.data()) == 3 && read32(reply.data() + 4) == 42 &&
+            read32(reply.data() + 20) == 0 && read32(reply.data() + 24) == 2, "HID reply lost");
+    uint8_t report[2];
+    recvBytes(f.fd, report, sizeof(report));
+    require(report[0] == 1 && report[1] == 0x7f && g_pipeCalls.load() == before + 1,
+            "unexpected DDK call or HID payload");
+}
 } // namespace
 int main() {
     int failures = 0;
@@ -246,6 +330,181 @@ int main() {
             std::cout << "FAIL " << name << ": " << e.what() << '\n';
         }
     };
+    test("DualSense continuous ISO OUT, alternate settings and HID interleaving", [] {
+        const auto claims = g_audioClaims.load();
+        std::atomic<unsigned> transfers{0};
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) {
+                r->Complete(0);
+            } else if (r->op == usbip::IsoRequest::Submit) {
+                ++transfers;
+                if (r->endpoint != 1 || r->packets != 2 || r->data != std::vector<uint8_t>(384, r->seq & 255))
+                    return false;
+                r->Complete(0, {192, r->seq == 9 ? -5 : 192});
+            }
+            return true;
+        });
+        require(g_audioClaims.load() == claims, "DDK double claimed audio");
+        f.sendAudio(1);
+        f.audioReply(1, -5);
+        f.selectAudio(1);
+        for (uint32_t seq = 2; seq < 66; seq += 8) {
+            for (uint32_t i = seq; i < seq + 8; ++i) f.sendAudio(i);
+            for (uint32_t i = seq; i < seq + 8; ++i) f.audioReply(i, 0, i == 9 ? -5 : 192);
+            require(f.submit(1, 4, 64).size() == 2, "HID interrupted");
+        }
+        f.sendAudio(70, true);
+        f.audioReply(70, -5);
+        checkIso(f, true, 2, 96);
+        f.selectAudio(0);
+        f.sendAudio(71);
+        f.audioReply(71, -5);
+        require(transfers == 64, "unsupported packet reached bridge");
+    });
+    test("mixed claim failure retries the same import without ISO", [] {
+        std::atomic<unsigned> releases{0};
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op != usbip::IsoRequest::Release) return false;
+            ++releases;
+            g_claimStatus.store(0);
+            r->Complete(0);
+            return true;
+        }, 27400002);
+        require(releases == 1, "wrong rollback count");
+        checkIso(f, false, 3, 192);
+    });
+    test("async completion advances the queue without more socket input", [] {
+        std::promise<std::shared_ptr<usbip::IsoRequest>> first, second;
+        auto a = first.get_future();
+        auto b = second.get_future();
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Submit) (r->seq == 1 ? first : second).set_value(r);
+            return true;
+        });
+        f.selectAudio(1);
+        f.sendAudio(1);
+        f.sendAudio(2);
+        require(a.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "first not submitted");
+        require(b.wait_for(std::chrono::milliseconds(10)) == std::future_status::timeout, "double submit");
+        a.get()->Complete(0, {192, 192});
+        f.audioReply(1);
+        require(b.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "queue stalled");
+        b.get()->Complete(0, {192, 96});
+        f.audioReply(2, 0, 96);
+    });
+    test("queued and active UNLINK, stale callback and disconnect", [] {
+        std::atomic<unsigned> cancels{0};
+        std::promise<std::shared_ptr<usbip::IsoRequest>> started;
+        auto first = started.get_future();
+        {
+            Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+                if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+                else if (r->op == usbip::IsoRequest::Cancel) ++cancels;
+                else if (r->seq == 1) started.set_value(r);
+                else if (r->seq == 3) r->Complete(0, {192, 192});
+                return true;
+            });
+            f.selectAudio(1);
+            f.sendAudio(1);
+            f.sendAudio(2);
+            f.unlink(2);
+            require(cancels == 0, "queued cancel touched hardware");
+            f.unlink(1);
+            require(cancels == 1, "active transfer not canceled");
+            require(first.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "submit missing");
+            first.get()->Complete(0, {192, 192});
+            f.sendAudio(3);
+            f.audioReply(3);
+            f.sendAudio(4);
+            require(f.submit(1, 4, 64).size() == 2, "pending ISO blocked HID");
+        }
+        require(cancels == 2, "disconnect leaked transfer");
+    });
+    test("queue saturation rejects excess URBs and alternate reset drains the rest", [] {
+        std::atomic<unsigned> cancels{0};
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Cancel) ++cancels;
+            return true;
+        });
+        f.selectAudio(1);
+        for (uint32_t i = 1; i <= 17; ++i) f.sendAudio(i);
+        f.audioReply(17, -5);
+        f.sendSubmit(18, 0, 0, 0, {1,11,0,0,1,0,0,0});
+        for (uint32_t i = 1; i <= 16; ++i) f.audioReply(i, -104);
+        std::array<uint8_t, 48> reply{};
+        recvBytes(f.fd, reply.data(), reply.size());
+        require(read32(reply.data() + 4) == 18 && read32(reply.data() + 20) == 0 && cancels == 1,
+                "alternate switch did not drain pending ISO");
+        require(f.submit(1, 4, 64).size() == 2, "HID interrupted by queue overflow");
+    });
+    test("ISO callback timeout disables output but preserves HID", [] {
+        std::atomic<unsigned> submitted{0};
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Submit) ++submitted;
+            return true;
+        });
+        f.selectAudio(1);
+        f.sendAudio(1);
+        f.audioReply(1, -5);
+        f.sendAudio(2);
+        f.audioReply(2, -5);
+        require(submitted == 1 && f.submit(1, 4, 64).size() == 2, "timeout fallback failed");
+    });
+    test("ISO on alternate setting detected without exporting duplicate interfaces", [](Fixture &f) {
+        const auto devices = f.server.devices();
+        require(devices.size() == 1 && devices[0].hasIsochronous && devices[0].interfaces.size() == 4 &&
+                devices[0].interfaces.back().endpoints.empty(), "incorrect audio interface enumeration");
+    });
+    test("ISO OUT leaves pipelined HID aligned", [](Fixture &f) {
+        for (uint32_t n : {1, 3, 8, 1024}) checkIso(f, false, n, 192);
+    });
+    test("ISO IN and empty ISO OUT still consume descriptors", [](Fixture &f) {
+        checkIso(f, true, 8, 96);
+        checkIso(f, false, 3, 0);
+    });
+    test("invalid ISO counts close before reading a body", [] {
+        for (uint32_t count : {1025u, 0xfffffffeu}) {
+            Fixture f;
+            f.sendSubmit(41, 0, 1, 192, {}, count);
+            uint8_t byte;
+            require(recv(f.fd, &byte, 1, 0) == 0, "invalid count did not close promptly");
+        }
+    });
+    test("truncated ISO descriptors close without a partial reply", [](Fixture &f) {
+        f.sendSubmit(41, 1, 2, 288, {}, 3);
+        std::array<uint8_t, 47> truncated{};
+        sendBytes(f.fd, truncated.data(), truncated.size());
+        shutdown(f.fd, SHUT_WR);
+        uint8_t byte;
+        require(recv(f.fd, &byte, 1, 0) == 0, "truncated ISO request accepted");
+    });
+    test("unknown endpoints never reach DDK and OUT is drained", [](Fixture &f) {
+        const unsigned before = g_pipeCalls.load();
+        std::vector<uint8_t> body(65537, 0xcc);
+        f.sendSubmit(11, 0, 7, body.size(), {}, 0);
+        sendBytes(f.fd, body.data(), body.size());
+        f.sendSubmit(12, 1, 3, 64); // EP03 exists only in the OUT direction.
+        for (uint32_t seq : {11, 12}) {
+            std::array<uint8_t, 48> reply{};
+            recvBytes(f.fd, reply.data(), reply.size());
+            require(read32(reply.data() + 4) == seq && static_cast<int32_t>(read32(reply.data() + 20)) == -5 &&
+                    read32(reply.data() + 24) == 0, "missing unknown endpoint rejection");
+        }
+        require(g_pipeCalls.load() == before, "unknown endpoint routed to DDK");
+        require(f.submit(1, 4, 64).size() == 2, "HID lost after unknown endpoint");
+    });
+    test("oversized control OUT drains before HID", [](Fixture &f) {
+        std::vector<uint8_t> body(4097, 0xaa);
+        f.sendSubmit(9, 0, 0, body.size(), {0x21,9,5,2,3,0,1,16});
+        sendBytes(f.fd, body.data(), body.size());
+        std::array<uint8_t, 48> reply{};
+        recvBytes(f.fd, reply.data(), reply.size());
+        require(static_cast<int32_t>(read32(reply.data() + 20)) == -75, "expected control overflow");
+        require(f.submit(1, 4, 64).size() == 2, "HID lost after control overflow");
+    });
     test("GET_DESCRIPTOR 18-byte little-endian setup", [](Fixture &f) {
         const auto data = f.submit(1, 0, 18, {0x80,6,0,1,0,0,18,0});
         require(data.size() == 18 && data[0] == 18 && data[1] == 1 && data[8] == 0x4c,

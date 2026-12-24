@@ -1,0 +1,202 @@
+import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+
+export interface IsoCommand {
+  op: string;
+  seq: number;
+  setting: number;
+  endpoint: number;
+  packets: number;
+  data: Uint8Array;
+}
+
+export type IsoCompletion = (status: number, results?: Int32Array) => void;
+export type IsoHandler = (command: IsoCommand, complete: IsoCompletion) => void;
+
+export interface IsoBridge {
+  bindIso(busId: string, iface: number, handler: IsoHandler): boolean;
+}
+
+// One audio streaming interface per forwarding session. DDK continues to own
+// the other interfaces. The native queue issues only one submit at a time.
+export class UsbIsoTransferService {
+  private pipe: usbManager.USBDevicePipe;
+  private base: usbManager.USBInterface;
+  private settings: usbManager.USBInterface[];
+  private selected: number = 0;
+  private active: usbManager.UsbDataTransferParams | null = null;
+  private sequence: number = 0;
+  private closed: boolean = false;
+  private disabled: boolean = false;
+  private loggedResult: boolean = false;
+
+  private constructor(pipe: usbManager.USBDevicePipe, base: usbManager.USBInterface,
+    settings: usbManager.USBInterface[]) {
+    this.pipe = pipe;
+    this.base = base;
+    this.settings = settings;
+  }
+
+  static open(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe, busId: string,
+    iface: number, bridge: IsoBridge): UsbIsoTransferService | null {
+    if (deviceInfo.sdkApiVersion < 18) {
+      return null;
+    }
+    if (device.vendorId !== 0x054c || device.productId !== 0x0ce6 || iface < 0 ||
+      !bridge.bindIso || device.configs.length !== 1) {
+      return null;
+    }
+    const settings = device.configs[0].interfaces.filter((item: usbManager.USBInterface) =>
+      item.id === iface && item.clazz === 1 && item.subClass === 2);
+    const base = settings.find((item: usbManager.USBInterface) => item.alternateSetting === 0);
+    if (!base) {
+      return null;
+    }
+    const service = new UsbIsoTransferService(pipe, base, settings);
+    let claimed = false;
+    try {
+      claimed = usbManager.claimInterface(pipe, base, true) === 0;
+      if (claimed && bridge.bindIso(busId, iface, (cmd: IsoCommand, done: IsoCompletion) => {
+        service.handle(cmd, done);
+      })) {
+        Logger.info('UsbIso', `DualSense ISO OUT 已接管接口 ${iface}`);
+        return service;
+      }
+    } catch (err) {
+      Logger.warn('UsbIso', `ISO OUT 初始化失败: ${err}`);
+    }
+    if (claimed) {
+      service.close();
+    }
+    return null;
+  }
+
+  private handle(cmd: IsoCommand, done: IsoCompletion): void {
+    if (cmd.op === 'release') {
+      done(this.close() ? 0 : -5);
+      return;
+    }
+    if (this.closed || this.disabled) {
+      done(-5);
+      return;
+    }
+    try {
+      if (cmd.op === 'cancel') {
+        if (this.active && this.sequence === cmd.seq) {
+          this.cancel();
+        }
+        return;
+      }
+      if (this.active) {
+        done(-5);
+        return;
+      }
+      if (cmd.op === 'select') {
+        const alt = this.settings.find((item: usbManager.USBInterface) => item.alternateSetting === cmd.setting);
+        // Some usbManager enumerations expose only alt 0. Native already
+        // validated this alternate against the complete DDK descriptor.
+        const setting: usbManager.USBInterface = alt ?? {
+          id: this.base.id, clazz: this.base.clazz, subClass: this.base.subClass, protocol: this.base.protocol,
+          name: this.base.name, alternateSetting: cmd.setting, endpoints: []
+        };
+        const ok = usbManager.setInterface(this.pipe, setting) === 0;
+        if (ok) {
+          this.selected = cmd.setting;
+        }
+        Logger.info('UsbIso', `SET_INTERFACE iface=${this.base.id} alt=${cmd.setting} ok=${ok}`);
+        done(ok ? 0 : -5);
+        return;
+      }
+      if (cmd.op !== 'submit' || cmd.endpoint < 1 || cmd.endpoint > 15 || cmd.packets < 1 ||
+        cmd.data.length === 0 || cmd.data.length % cmd.packets !== 0) {
+        done(-5);
+        return;
+      }
+      const transfer: usbManager.UsbDataTransferParams = {
+        devPipe: this.pipe,
+        flags: usbManager.UsbTransferFlags.USB_TRANSFER_SHORT_NOT_OK,
+        endpoint: cmd.endpoint,
+        type: usbManager.UsbEndpointTransferType.TRANSFER_TYPE_ISOCHRONOUS,
+        timeout: 250,
+        length: cmd.data.length,
+        isoPacketCount: cmd.packets,
+        buffer: cmd.data,
+        userData: new Uint8Array(1),
+        callback: (err, result) => {
+          if (this.closed || this.active !== transfer) {
+            return;
+          }
+          this.active = null;
+          if (err || !result || result.status !== 0 || result.isoPacketDescs?.length !== cmd.packets) {
+            this.disable('系统未返回有效的 ISO 分包结果');
+            done(-5);
+            return;
+          }
+          const values = new Int32Array(cmd.packets);
+          const stride = cmd.data.length / cmd.packets;
+          let actual = 0;
+          for (let index = 0; index < cmd.packets; ++index) {
+            const packet = result.isoPacketDescs[index];
+            if (!packet || packet.status !== 0 || !Number.isInteger(packet.actualLength) ||
+              packet.actualLength < 0 || packet.actualLength > stride) {
+              values[index] = -5;
+            } else {
+              values[index] = packet.actualLength;
+              actual += packet.actualLength;
+            }
+          }
+          if (!this.loggedResult) {
+            Logger.info('UsbIso', `ISO OUT ep=${cmd.endpoint} packets=${cmd.packets} actual=${actual}/${cmd.data.length}`);
+            this.loggedResult = true;
+          }
+          done(0, values);
+        }
+      };
+      this.active = transfer;
+      this.sequence = cmd.seq;
+      usbManager.usbSubmitTransfer(transfer);
+    } catch (err) {
+      this.active = null;
+      this.disable(`ISO ${cmd.op} 失败: ${err}`);
+      done(-5);
+    }
+  }
+
+  private disable(reason: string): void {
+    this.disabled = true;
+    Logger.warn('UsbIso', `${reason}，本次会话回退到拒绝等时传输`);
+  }
+
+  private cancel(): void {
+    const transfer = this.active;
+    this.active = null;
+    if (transfer) {
+      try {
+        usbManager.usbCancelTransfer(transfer);
+      } catch (err) {
+        this.disable(`取消 ISO OUT 失败: ${err}`);
+      }
+    }
+  }
+
+  close(): boolean {
+    if (this.closed) {
+      return true;
+    }
+    this.closed = true;
+    this.cancel();
+    if (this.selected !== 0) {
+      try {
+        usbManager.setInterface(this.pipe, this.base);
+      } catch (err) {
+        Logger.warn('UsbIso', `恢复默认配置失败: ${err}`);
+      }
+    }
+    try {
+      return usbManager.releaseInterface(this.pipe, this.base) === 0;
+    } catch (err) {
+      Logger.warn('UsbIso', `释放音频接口失败: ${err}`);
+      return false;
+    }
+  }
+}

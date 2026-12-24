@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cerrno>
 #include <cstring>
 #include <deque>
@@ -89,8 +90,9 @@ constexpr int kEpOffset = 16;
 constexpr int kFlagsOrUnlinkTargetOffset = 20;
 constexpr int kLenOrActualOffset = 24;
 constexpr int kStartFrameOffset = 28;
-constexpr int kNumPacketsOrErrorOffset = 32;
-constexpr int kIntervalOffset = 36;
+constexpr int kNumPacketsOffset = 32;
+constexpr int32_t kMaxIsoPackets = 1024; // Linux USBIP_MAX_ISO_PACKETS
+constexpr size_t kIsoDescriptorSize = 16;
 constexpr int kErrorCountOffset = 36;
 constexpr int kSetupOffset = 40;         // setup[8]
 
@@ -157,6 +159,153 @@ bool readAll(int fd, uint8_t *buf, size_t len) {
         off += static_cast<size_t>(n);
     }
     return true;
+}
+
+bool discardBytes(int fd, size_t remaining) {
+    uint8_t scratch[4096];
+    while (remaining > 0) {
+        const size_t chunk = std::min(remaining, sizeof(scratch));
+        if (!readAll(fd, scratch, chunk)) return false;
+        remaining -= chunk;
+    }
+    return true;
+}
+
+// Keep the wire descriptors with the URB until completion. No DDK pipe
+// request can represent the individual packet lengths or completion status.
+struct IsoUrb {
+    std::shared_ptr<IsoRequest> request = std::make_shared<IsoRequest>();
+    std::vector<uint8_t> reply;
+    std::chrono::steady_clock::time_point deadline;
+    bool submitted = false;
+
+    bool Read(int fd, const uint8_t *pdu, uint32_t packets, size_t outBytes, uint32_t maxPacket) {
+        request->seq = readU32(pdu + kSeqnumOffset);
+        request->endpoint = static_cast<uint8_t>(readU32(pdu + kEpOffset));
+        request->packets = packets;
+        const size_t stride = outBytes / packets;
+        if (stride && stride <= maxPacket && outBytes % packets == 0) {
+            request->data.resize(outBytes);
+            if (!readAll(fd, request->data.data(), outBytes)) return false;
+        } else if (!discardBytes(fd, outBytes)) {
+            return false;
+        }
+        const size_t bytes = packets * kIsoDescriptorSize;
+        reply.resize(kPduHeaderSize + bytes);
+        auto *desc = reply.data() + kPduHeaderSize;
+        if (!readAll(fd, desc, bytes)) return false;
+        storeU32(reply.data(), kCmdOffset, kRetSubmit);
+        storeU32(reply.data(), kSeqnumOffset, request->seq);
+        storeU32(reply.data(), kStartFrameOffset, readU32(pdu + kStartFrameOffset));
+        storeU32(reply.data(), kNumPacketsOffset, packets);
+        // usbManager splits the entire buffer evenly. Never silently change
+        // pacing by combining unequal, padded, overlapping or missing packets.
+        for (size_t i = 0; i < packets; ++i, desc += kIsoDescriptorSize) {
+            if (readU32(desc) != stride * i || readU32(desc + 4) != stride) {
+                request->data.clear();
+                break;
+            }
+        }
+        return true;
+    }
+
+    bool Reply(int fd, int32_t status) {
+        const auto count = request->packets;
+        if (status == 0 && request->results.size() != count) status = kUsbErrIo;
+        uint32_t actual = 0;
+        uint32_t errors = 0;
+        auto *desc = reply.data() + kPduHeaderSize;
+        for (size_t i = 0; i < count; ++i, desc += kIsoDescriptorSize) {
+            int32_t value = status == 0 ? request->results[i] : status;
+            if (value > 0 && static_cast<uint32_t>(value) > readU32(desc + 4)) value = kUsbErrOverflow;
+            if (value < 0) ++errors;
+            else actual += value;
+            storeI32(desc, 8, value < 0 ? 0 : value);
+            storeI32(desc, 12, value < 0 ? value : 0);
+        }
+        storeI32(reply.data(), kFlagsOrUnlinkTargetOffset, status);
+        storeU32(reply.data(), kLenOrActualOffset, actual);
+        storeU32(reply.data(), kErrorCountOffset, errors);
+        return writeVec(fd, reply);
+    }
+};
+
+// usbCancelTransfer addresses an endpoint, not a seqnum. Serialize hardware
+// submissions so cancellation cannot discard a different host request.
+struct IsoQueue {
+    int fd;
+    IsoDispatch dispatch;
+    std::deque<IsoUrb> pending;
+    bool disabled = false;
+    static constexpr size_t kCapacity = 16;
+
+    IsoQueue(int socket, IsoDispatch post) : fd(socket), dispatch(std::move(post)) {}
+    ~IsoQueue() { CancelHead(); }
+
+    void CancelHead() {
+        if (pending.empty() || !pending.front().submitted) return;
+        auto cancel = std::make_shared<IsoRequest>();
+        cancel->op = IsoRequest::Cancel;
+        cancel->seq = pending.front().request->seq;
+        cancel->endpoint = pending.front().request->endpoint;
+        if (!dispatch(cancel)) disabled = true;
+    }
+
+    bool Drain() {
+        CancelHead();
+        while (!pending.empty()) {
+            if (!pending.front().Reply(fd, kUsbErrConnreset)) return false;
+            pending.pop_front();
+        }
+        return true;
+    }
+
+    bool Unlink(uint32_t target) {
+        for (auto it = pending.begin(); it != pending.end(); ++it) {
+            if (it->request->seq != target) continue;
+            if (it == pending.begin()) CancelHead();
+            pending.erase(it);
+            return true;
+        }
+        return false;
+    }
+
+    bool Pump() {
+        using namespace std::chrono;
+        while (!pending.empty()) {
+            auto &urb = pending.front();
+            auto &req = urb.request;
+            if (!urb.submitted && !disabled) {
+                urb.deadline = steady_clock::now() + milliseconds(500);
+                urb.submitted = dispatch(req);
+                if (!urb.submitted) disabled = true;
+            }
+            if (!disabled && !req->done.load()) {
+                if (steady_clock::now() < urb.deadline) break;
+                CancelHead();
+                disabled = true;
+            }
+            if (!disabled && req->status != 0) disabled = true;
+            if (disabled && urb.submitted) {
+                LOGW("[%{public}s] ISO OUT disabled seq=%{public}u, keeping HID active", LOG_TAG, req->seq);
+            }
+            if (!urb.Reply(fd, disabled ? kUsbErrIo : req->status)) return false;
+            pending.pop_front();
+        }
+        return true;
+    }
+};
+
+// SET_INTERFACE and claim rollback are ordering barriers. StopServer may
+// run on the JS thread, so never wait for JS once shutdown has started.
+bool waitForIso(const IsoDispatch &dispatch, const std::shared_ptr<IsoRequest> &req,
+                const std::atomic<bool> &running) {
+    if (!dispatch(req)) return false;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    while (!req->done.load() && running.load() && std::chrono::steady_clock::now() < until) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return req->done.load();
 }
 
 // True when the socket has data within timeoutMs (0 = non-blocking probe).
@@ -424,6 +573,10 @@ bool Server::AddDevice(uint32_t busNum, uint32_t devAddress, const std::string &
 
 void Server::RemoveDevice(const std::string &busId) {
     std::lock_guard<std::mutex> lock(devicesMutex_);
+    if (isoBusId_ == busId) {
+        isoBusId_.clear();
+        isoDispatch_ = nullptr;
+    }
     for (auto it = devices_.begin(); it != devices_.end();) {
         if (it->busId == busId) {
             LOGI("[%{public}s] unregistered %{public}s", LOG_TAG, busId.c_str());
@@ -432,6 +585,19 @@ void Server::RemoveDevice(const std::string &busId) {
             ++it;
         }
     }
+}
+
+bool Server::BindIso(const std::string &busId, int iface, IsoDispatch dispatch) {
+    std::lock_guard<std::mutex> lock(devicesMutex_);
+    if (isoDispatch_ || !dispatch || iface < 0) return false;
+    for (const auto &dev : devices_) {
+        if (dev.busId == busId && dev.isoOutInterface == iface) {
+            isoBusId_ = busId;
+            isoDispatch_ = std::move(dispatch);
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Server::ReadDescriptors(DeviceInfo *info, std::string *error) {
@@ -465,27 +631,26 @@ bool Server::ReadDescriptors(DeviceInfo *info, std::string *error) {
         if (ddkIface.numAltsetting == 0 || ddkIface.altsetting == nullptr) {
             continue;
         }
-        const UsbDdkInterfaceDescriptor &ddkAlt = ddkIface.altsetting[0];
-        DeviceInterface iface{};
-        iface.number = ddkAlt.interfaceDescriptor.bInterfaceNumber;
-        iface.altSetting = ddkAlt.interfaceDescriptor.bAlternateSetting;
-        iface.klass = ddkAlt.interfaceDescriptor.bInterfaceClass;
-        iface.subclass = ddkAlt.interfaceDescriptor.bInterfaceSubClass;
-        iface.protocol = ddkAlt.interfaceDescriptor.bInterfaceProtocol;
-        for (uint32_t jj = 0; jj < ddkAlt.interfaceDescriptor.bNumEndpoints; ++jj) {
-            const UsbDdkEndpointDescriptor &ddkEp = ddkAlt.endPoint[jj];
-            DeviceEndpoint ep;
-            ep.address = ddkEp.endpointDescriptor.bEndpointAddress;
-            ep.attributes = ddkEp.endpointDescriptor.bmAttributes;
-            ep.maxPacketSize = ddkEp.endpointDescriptor.wMaxPacketSize;
-            ep.interval = ddkEp.endpointDescriptor.bInterval;
-            iface.endpoints.push_back(ep);
-            // attributes & 0x03 == 0x01 means isochronous.
-            if ((ep.attributes & 0x03) == 0x01) {
+        for (uint32_t a = 0; a < ddkIface.numAltsetting; ++a) {
+            const auto &alt = ddkIface.altsetting[a];
+            const auto &desc = alt.interfaceDescriptor;
+            DeviceInterface iface{};
+            iface.number = desc.bInterfaceNumber;
+            iface.altSetting = desc.bAlternateSetting;
+            iface.klass = desc.bInterfaceClass;
+            iface.subclass = desc.bInterfaceSubClass;
+            iface.protocol = desc.bInterfaceProtocol;
+            for (uint32_t j = 0; j < desc.bNumEndpoints; ++j) {
+                const auto &ep = alt.endPoint[j].endpointDescriptor;
+                iface.endpoints.push_back({ep.bEndpointAddress, ep.bmAttributes, ep.wMaxPacketSize, ep.bInterval});
+                if ((ep.bmAttributes & 3) != 1) continue;
                 info->hasIsochronous = true;
+                if (iface.klass == 1 && iface.subclass == 2 && !(ep.bEndpointAddress & 0x80) &&
+                    info->isoOutInterface < 0) info->isoOutInterface = iface.number;
             }
+            if (iface.altSetting == 0) info->interfaces.push_back(iface);
+            info->settings.push_back(std::move(iface));
         }
-        info->interfaces.push_back(iface);
     }
     ddk_->FreeConfigDescriptor(config);
     return true;
@@ -598,9 +763,14 @@ void Server::HandleConnection(int fd, uint64_t session) {
 bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t session) {
     using namespace wire;
 
-    // Claim every interface; the host owns the whole device while attached.
-    std::vector<uint64_t> handles;
+    IsoDispatch iso;
+    {
+        std::lock_guard<std::mutex> lock(devicesMutex_);
+        if (device.busId == isoBusId_) iso = isoDispatch_;
+    }
+    std::map<uint8_t, uint64_t> handles;
     for (const auto &iface : device.interfaces) {
+        if (iso && iface.number == device.isoOutInterface) continue; // already claimed by usbManager
         uint64_t handle = 0;
         int32_t rc = ddk_->ClaimInterface(device.deviceId, iface.number, &handle);
         for (int attempt = 1; rc != 0 && attempt <= 3; ++attempt) {
@@ -612,8 +782,23 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t sessio
         if (rc != 0) {
             LOGE("[%{public}s] ClaimInterface(%{public}u) failed: %{public}d", LOG_TAG,
                  iface.number, rc);
-            for (uint64_t h : handles) {
-                if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
+            for (const auto &entryHandle : handles) {
+                if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(entryHandle.second);
+            }
+            if (iso && running_.load()) {
+                // Some firmware may reject mixed ownership. Clear the binding
+                // before retrying so the all-DDK import can run only once.
+                {
+                    std::lock_guard<std::mutex> lock(devicesMutex_);
+                    isoDispatch_ = nullptr;
+                    isoBusId_.clear();
+                }
+                auto release = std::make_shared<IsoRequest>();
+                release->op = IsoRequest::Release;
+                if (waitForIso(iso, release, running_) && release->status == 0 && running_.load()) {
+                    LOGW("[%{public}s] retrying import with DDK only", LOG_TAG);
+                    return ServeImport(clientFd, device, session);
+                }
             }
             std::vector<uint8_t> reply;
             appendU16(reply, kVersion);
@@ -624,7 +809,7 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t sessio
                                              ") 失败: " + std::to_string(rc));
             return false;
         }
-        handles.push_back(handle);
+        handles.emplace(iface.number, handle);
     }
     if (handles.empty()) {
         // Descriptor-less device: nothing the host can drive.
@@ -644,8 +829,8 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t sessio
     const std::vector<uint8_t> entry = buildDeviceEntry(device);
     reply.insert(reply.end(), entry.begin(), entry.end());
     if (!writeVec(clientFd, reply)) {
-        for (uint64_t h : handles) {
-            if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
+        for (const auto &entryHandle : handles) {
+            if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(entryHandle.second);
         }
         NotifyImport(session, false, "导入应答发送失败");
         return false;
@@ -657,17 +842,17 @@ bool Server::ServeImport(int clientFd, const DeviceInfo &device, uint64_t sessio
     // driving the device.
     NotifyImport(session, true, "");
 
-    PumpUrbLoop(clientFd, device, handles);
+    PumpUrbLoop(clientFd, device, handles, iso);
 
-    for (uint64_t h : handles) {
-        if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(h);
+    for (const auto &entryHandle : handles) {
+        if (ddk_->ReleaseInterface) ddk_->ReleaseInterface(entryHandle.second);
     }
     LOGI("[%{public}s] %{public}s released", LOG_TAG, device.busId.c_str());
     return true;
 }
 
 void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                         const std::vector<uint64_t> &handles) {
+                         const std::map<uint8_t, uint64_t> &handles, const IsoDispatch &iso) {
     using namespace wire;
 
     // An interrupt/bulk IN URB can wait on the device indefinitely while the
@@ -683,6 +868,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     // such reads in flight while bounding the total advertised queue length.
     constexpr int32_t kMaxInTransfer = 32 * 1024 * 1024;
     constexpr size_t kMaxPendingInBytes = 2 * kMaxInTransfer;
+    constexpr int32_t kMaxDiscardBytes = 32 * 1024 * 1024;
     constexpr size_t kChunkSize = 64 * 1024;
 
     // SendPipeRequest can transfer the entire mapped size even when bufferLength
@@ -706,21 +892,30 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
     // Endpoint address / interface number -> owning interface handle (pipe
     // and class-control requests address a claimed interface, not the device).
     std::map<uint8_t, uint64_t> epHandles;
-    std::map<uint8_t, uint64_t> ifaceHandles;
-    for (size_t i = 0; i < device.interfaces.size() && i < handles.size(); ++i) {
-        ifaceHandles[device.interfaces[i].number] = handles[i];
-        for (const auto &ep : device.interfaces[i].endpoints) {
-            epHandles[ep.address] = handles[i];
+    IsoQueue audio(clientFd, iso);
+    std::map<uint8_t, const DeviceInterface *> active;
+    std::map<uint8_t, uint32_t> isoOut;
+    for (const auto &iface : device.interfaces) active[iface.number] = &iface;
+    const auto rebuildRoutes = [&]() {
+        epHandles.clear();
+        isoOut.clear();
+        for (const auto &[number, iface] : active) {
+            const auto owner = handles.find(number);
+            for (const auto &ep : iface->endpoints) {
+                const auto type = ep.attributes & 3;
+                if (owner != handles.end() && (type == 2 || type == 3)) {
+                    epHandles[ep.address] = owner->second;
+                }
+                if (iso && number == device.isoOutInterface && type == 1 && !(ep.address & 0x80)) {
+                    isoOut[ep.address] = (ep.maxPacketSize & 0x7ffu) * (1 + ((ep.maxPacketSize >> 11) & 3));
+                }
+            }
         }
-    }
-    const uint64_t firstHandle = handles.front();
-    const auto handleForEp = [&](uint8_t ep) -> uint64_t {
-        const auto it = epHandles.find(ep);
-        return it != epHandles.end() ? it->second : firstHandle;
     };
+    rebuildRoutes();
     const auto handleForIface = [&](uint8_t iface) -> uint64_t {
-        const auto it = ifaceHandles.find(iface);
-        return it != ifaceHandles.end() ? it->second : firstHandle;
+        const auto it = handles.find(iface);
+        return it != handles.end() ? it->second : handles.begin()->second;
     };
 
     const auto sendRetSubmit = [&](uint32_t seqnum, int32_t status, int32_t actual,
@@ -737,7 +932,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         storeI32(ret.data(), kFlagsOrUnlinkTargetOffset, status);
         storeI32(ret.data(), kLenOrActualOffset, actual);
         storeI32(ret.data(), kStartFrameOffset, 0);
-        storeI32(ret.data(), kNumPacketsOrErrorOffset, -1); // not isochronous
+        storeI32(ret.data(), kNumPacketsOffset, -1); // not isochronous
         storeI32(ret.data(), kErrorCountOffset, 0);
         if (separatePayload) {
             return writeVec(clientFd, ret) && writeAll(clientFd, data, payloadSize);
@@ -774,7 +969,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         while (running_.load()) {
             UsbRequestPipe pipe{};
             pipe.interfaceHandle = p.handle;
-            pipe.timeout = kInSliceMs;
+            pipe.timeout = audio.pending.empty() ? kInSliceMs : 2;
             pipe.endpoint = static_cast<uint8_t>(p.endpoint & 0xFF);
             const size_t remaining = static_cast<size_t>(p.length) - p.received.size();
             const size_t chunk = std::min(remaining, kChunkSize);
@@ -798,6 +993,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                                      p.received.data()) ? Drive::Completed : Drive::Closed;
             }
             if (rc == kDdkTimeout) {
+                if (!audio.Pump()) return Drive::Closed;
                 // Slice expired: answer an UNLINK of this URB, otherwise
                 // yield to whatever else the host queued.
                 if (waitReadable(clientFd, 0)) {
@@ -851,6 +1047,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         return Drive::Closed;
     };
 
+    bool loggedIso = false;
+    bool loggedUnknownEndpoint = false;
+    uint32_t lastSeq = 0;
+    int32_t lastLength = 0;
+    int32_t lastPackets = 0;
     // Handles one 48-byte PDU already read off the socket.
     // Returns false when the connection must close.
     const auto processPdu = [&](const uint8_t pdu[kPduHeaderSize]) -> bool {
@@ -861,8 +1062,39 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
 
         if (cmd == kCmdSubmit) {
             const int32_t transferLength = readI32(pdu + kLenOrActualOffset);
-            (void)readU32(pdu + kFlagsOrUnlinkTargetOffset); // transfer_flags
-            (void)readI32(pdu + kIntervalOffset);            // interval
+            const int32_t packets = readI32(pdu + kNumPacketsOffset);
+            lastSeq = seqnum;
+            lastLength = transferLength;
+            lastPackets = packets;
+            // Non-ISO peers use either -1 or 0. Never guess the next header
+            // boundary after an invalid count, direction or transfer size.
+            if (direction > 1 || endpoint > 15 || transferLength < 0 ||
+                packets < -1 || packets > kMaxIsoPackets) {
+                LOGW("[%{public}s] malformed submit seq=%{public}u dir=%{public}u ep=%{public}u "
+                     "len=%{public}d packets=%{public}d", LOG_TAG, seqnum, direction, endpoint,
+                     transferLength, packets);
+                return false;
+            }
+            const size_t outBytes = direction == 0 ? static_cast<size_t>(transferLength) : 0;
+            if (packets > 0) {
+                if (endpoint == 0 || transferLength > kMaxDiscardBytes) return false;
+                const auto route = isoOut.find(static_cast<uint8_t>(endpoint));
+                const bool eligible = direction == 0 && route != isoOut.end() && !audio.disabled &&
+                                      audio.pending.size() < IsoQueue::kCapacity;
+                IsoUrb urb;
+                if (!urb.Read(clientFd, pdu, packets, outBytes, eligible ? route->second : 0)) return false;
+                if (urb.request->data.empty()) {
+                    if (!loggedIso) {
+                        LOGW("[%{public}s] unsupported ISO seq=%{public}u dir=%{public}u ep=%{public}u "
+                             "len=%{public}d packets=%{public}d", LOG_TAG, seqnum, direction, endpoint,
+                             transferLength, packets);
+                        loggedIso = true;
+                    }
+                    return urb.Reply(clientFd, kUsbErrIo);
+                }
+                audio.pending.push_back(std::move(urb));
+                return audio.Pump();
+            }
 
             if (endpoint == 0) {
                 // Control transfer: setup[8] lives in the PDU itself.
@@ -873,11 +1105,39 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                 setup.wIndex = readUsbU16(pdu + kSetupOffset + 4);
                 setup.wLength = readUsbU16(pdu + kSetupOffset + 6);
 
+                // SET_INTERFACE changes endpoint ownership only after the backend acknowledges it.
+                if (setup.bmRequestType == 0x01 && setup.bRequest == 11) {
+                    if (transferLength != 0 || setup.wLength != 0 || direction != 0) return false;
+                    const auto alt = std::find_if(device.settings.begin(), device.settings.end(),
+                        [&](const DeviceInterface &entry) {
+                            return entry.number == setup.wIndex && entry.altSetting == setup.wValue;
+                        });
+                    if (alt == device.settings.end()) return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                    if (iso && alt->number == device.isoOutInterface) {
+                        if (!audio.Drain()) return false;
+                        auto change = std::make_shared<IsoRequest>();
+                        change->op = IsoRequest::Select;
+                        change->seq = seqnum;
+                        change->setting = alt->altSetting;
+                        if (!audio.disabled && !waitForIso(iso, change, running_)) audio.disabled = true;
+                        if (audio.disabled || change->status != 0) return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                    } else {
+                        const auto owner = handles.find(alt->number);
+                        if (owner == handles.end() || !ddk_->SelectInterfaceSetting ||
+                            ddk_->SelectInterfaceSetting(owner->second, alt->altSetting) != 0) {
+                            return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                        }
+                    }
+                    active[alt->number] = &*alt;
+                    rebuildRoutes();
+                    return sendRetSubmit(seqnum, 0, 0);
+                }
                 // Class requests carry the target interface in wIndex.
                 const uint64_t handle =
                     handleForIface(static_cast<uint8_t>(setup.wIndex & 0xFF));
 
                 const bool isIn = (setup.bmRequestType & 0x80) != 0;
+                if (transferLength > 0 && isIn != (direction == 1)) return false;
                 uint8_t data[kMaxControlData] = {};
                 int32_t rc = 0;
                 int32_t actual = 0;
@@ -898,8 +1158,9 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                     else if (rc != 0) rc = kUsbErrIo;
                     return sendRetSubmit(seqnum, rc, actual, data);
                 }
-                int32_t len = transferLength > 0 ? transferLength : 0;
+                const int32_t len = transferLength;
                 if (static_cast<size_t>(len) > kMaxControlData) {
+                    if (len > kMaxDiscardBytes || !discardBytes(clientFd, outBytes)) return false;
                     return sendRetSubmit(seqnum, kUsbErrOverflow, 0);
                 }
                 if (len > 0 && !readAll(clientFd, data, static_cast<size_t>(len))) {
@@ -922,9 +1183,17 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             // USB/IP ep is a number; DDK and descriptor lookup need a USB
             // endpoint address, including bit 7 for an IN transfer.
             const uint8_t epAddr = static_cast<uint8_t>((endpoint & 0x0F) | (isIn ? 0x80 : 0));
-            const uint64_t handle = handleForEp(epAddr);
-
-            if (transferLength < 0) return false;
+            const auto owner = epHandles.find(epAddr);
+            if (owner == epHandles.end()) {
+                if (!loggedUnknownEndpoint) {
+                    LOGW("[%{public}s] unsupported endpoint seq=%{public}u addr=0x%{public}02x "
+                         "len=%{public}d", LOG_TAG, seqnum, epAddr, transferLength);
+                    loggedUnknownEndpoint = true;
+                }
+                if (outBytes > kMaxDiscardBytes || !discardBytes(clientFd, outBytes)) return false;
+                return sendRetSubmit(seqnum, kUsbErrIo, 0);
+            }
+            const uint64_t handle = owner->second;
             if (transferLength == 0) return sendRetSubmit(seqnum, 0, 0);
             if (isIn) {
                 if (transferLength > kMaxInTransfer) return sendRetSubmit(seqnum, kUsbErrOverflow, 0);
@@ -977,6 +1246,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         if (cmd == kCmdUnlink) {
             // Payload field at [20] names the URB to unlink.
             const uint32_t target = readU32(pdu + kFlagsOrUnlinkTargetOffset);
+            if (audio.Unlink(target)) return sendRetUnlink(seqnum, kUsbErrConnreset);
             for (auto it = pendingIn.begin(); it != pendingIn.end(); ++it) {
                 if (it->seqnum == target) {
                     // Still pending (no RET_SUBMIT sent): report it as
@@ -989,11 +1259,14 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             return sendRetUnlink(seqnum, kUsbErrNoent);
         }
 
-        LOGW("[%{public}s] unknown PDU cmd %{public}u, closing", LOG_TAG, cmd);
+        LOGW("[%{public}s] unknown PDU cmd %{public}u, closing seq=%{public}u dir=%{public}u "
+             "ep=%{public}u last submit seq=%{public}u len=%{public}d packets=%{public}d",
+             LOG_TAG, cmd, seqnum, direction, endpoint, lastSeq, lastLength, lastPackets);
         return false;
     };
 
     while (running_.load()) {
+        if (!audio.Pump()) return;
         // Drive queued IN URBs; Suspended means a PDU is waiting and takes
         // priority below before the head URB resumes.
         if (!pendingIn.empty()) {
@@ -1010,7 +1283,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             continue;
         }
 
-        if (!waitReadable(clientFd, kIdlePollMs)) continue;
+        if (!waitReadable(clientFd, audio.pending.empty() ? kIdlePollMs : 1)) continue;
         uint8_t pdu[kPduHeaderSize];
         if (!readAll(clientFd, pdu, sizeof(pdu))) return;
         if (!processPdu(pdu)) return;

@@ -9,15 +9,27 @@ g++ -std=c++17 -pthread \
   nativelib/src/main/cpp/usbip_server.cpp -ldl \
   -o /tmp/moonlight-usbip-server-test
 /tmp/moonlight-usbip-server-test
+node --test scripts/test-usb-forwarding.cjs
 ```
 
 The test connects to the real server through an authorized loopback socket,
-imports a mock USB device, sends USB/IP URBs, and verifies replies. Only the
-HarmonyOS DDK and logging dependencies are replaced; production transport and
-request handling run unchanged. The test-only headers are not an SDK ABI check.
+imports a mock USB device, sends USB/IP URBs, and verifies replies. The native
+suite substitutes DDK, logging and the ISO dispatcher. The Node suite loads
+the ArkTS services with mock usbManager and native bindings. Neither exercises
+the actual NAPI boundary or measures USB scheduling latency.
 
 Coverage:
 
+- DualSense-style audio streaming on alternate setting 1, 64 pipelined OUT
+  transfers interleaved with HID, partial completions and per-packet errors.
+- Delayed completions, queue saturation, UNLINK of queued and active requests,
+  alternate reset, timeout, late callbacks, mixed claim rollback and teardown.
+- ISO OUT with 1, 3, 8 and 1024 packets, ISO IN and zero-length ISO OUT.
+  Each rejection preserves packet offsets and lengths, reports zero actual
+  bytes and per-packet errors, and leaves the next pipelined HID read intact.
+- Invalid packet counts and truncated descriptor arrays close the connection.
+- Unknown IN and OUT endpoints bypass DDK. Rejected OUT bodies, including
+  oversized control requests, are consumed before the next HID request.
 - GET_DESCRIPTOR with the original little-endian USB setup packet, returning
   an 18-byte device descriptor.
 - HID SET_REPORT with nonzero wValue and wIndex, checking interface routing
@@ -29,12 +41,34 @@ Coverage:
   connection, and reports a refusal with the failing interface and DDK code
   (the reason the client shows instead of a silent fallback).
 
-Before the fix, the first three cases fail with USB/IP statuses -75, -5, -5.
-After the fix all four pass. This validates protocol handling, not real DDK
-access, Windows enumeration, or controller haptics; those require device tests.
+## Issue #214 device checks
+
+1. Use API 18 or later, wireless HDC and a wired DualSense (054c:0ce6).
+   Start USB/IP forwarding with local USB takeover disabled. Capture
+   `hdc shell hilog -x` with the UsbIpServer and UsbIso tags and the host
+   attach/detach timestamps. Verify a single audio streaming interface was
+   claimed by usbManager and the other interfaces were imported by DDK.
+2. Trigger native DualSense haptics in a supported game. Look for
+   `SET_INTERFACE` with the expected nonzero alternate and `ok=true`, then
+   `ISO OUT` with nonzero actual bytes. Check physical feedback and button
+   input together for at least one minute. An import alone proves neither.
+3. Stop and restart haptics, then end forwarding during playback. Verify the
+   host detaches only on teardown, local input returns and reimport works.
+4. On fallback (`unsupported ISO`, `ISO OUT disabled` or a DDK-only retry),
+   verify buttons and sticks still work and no `unknown PDU cmd 0` follows.
+
+The bridge accepts contiguous equal-size OUT packets on the active audio
+alternate. ISO IN, unequal or padded packets and over-capacity requests
+receive per-packet errors. The queue holds 16 URBs including one in flight.
+usbManager cancels by endpoint, so only the head is submitted. The device
+timeout is 250 ms and the native callback deadline is 500 ms. Host start
+frames are echoed without frame scheduling. Measure gaps and underruns on
+hardware before considering audio timing verified.
 
 Protocol references:
 
+- https://github.com/torvalds/linux/blob/master/drivers/usb/usbip/usbip_common.h
+  (ISO descriptor layout and maximum packet count).
 - https://docs.kernel.org/usb/usbip_protocol.html (setup is raw USB data;
   endpoint number and direction are separate fields).
 - https://github.com/torvalds/linux/blob/master/include/uapi/linux/usb/ch9.h

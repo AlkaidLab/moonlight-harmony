@@ -30,6 +30,7 @@ import { common } from '@kit.AbilityKit';
 import { ComputerInfo } from '../../model/ComputerInfo';
 import { SettingsService } from '../SettingsService';
 import { UsbDriverService } from './UsbDriverService';
+import { IsoBridge, UsbIsoTransferService } from './UsbIsoTransferService';
 import { NvHttp } from '../streaming/NvHttp';
 import { ToastQueue } from '../../utils/ToastQueue';
 import { CryptoUtil } from '../../utils/CryptoUtil';
@@ -76,6 +77,7 @@ interface NativeUsbIpAddDeviceResult {
   productId?: number;
   interfaces?: number;
   hasIsochronous?: number;
+  isoOutInterface?: number;
   error?: string;
 }
 
@@ -99,7 +101,7 @@ interface NativeTunnelStateResult {
   message: string;
 }
 
-interface NativeUsbIp {
+interface NativeUsbIp extends IsoBridge {
   startServer(): NativeUsbIpStartServerResult;
   stopServer(): NativeUsbIpResult;
   addDevice(busNum: number, devAddress: number, name: string): NativeUsbIpAddDeviceResult;
@@ -130,6 +132,7 @@ export class UsbForwardingService {
   private activeBusId: string = '';
   private activeDeviceKey: string = '';
   private heldPipe: usbManager.USBDevicePipe | null = null;
+  private iso: UsbIsoTransferService | null = null;
   private lastMessage: string = '';
   /** 状态机与展示信息 */
   private phase: string = 'idle';
@@ -299,7 +302,11 @@ export class UsbForwardingService {
       }
       this.activeBusId = added.busId ?? '';
       if ((added.hasIsochronous ?? 0) !== 0) {
-        Logger.warn('UsbForwardingService', `${TAG} 设备含同步端点（如音频），主机侧该部分功能不可用`);
+        this.iso = UsbIsoTransferService.open(target, this.heldPipe, this.activeBusId,
+          added.isoOutInterface ?? -1, usbIp);
+        if (!this.iso) {
+          Logger.warn('UsbForwardingService', `${TAG} 等时传输不可用，保留普通 USB 转发`);
+        }
       }
       this.active = true;
 
@@ -459,6 +466,8 @@ export class UsbForwardingService {
     this.activeBusId = '';
     this.active = false;
 
+    this.iso?.close();
+    this.iso = null;
     if (this.heldPipe !== null) {
       try {
         usbManager.closePipe(this.heldPipe);
