@@ -13,8 +13,26 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { UI } from '../common/UI';
 import { ToastQueue } from './ToastQueue';
 
+export interface SocialLink {
+  webUrl: string;
+  appUri?: string;
+}
+
+const BILIBILI_UID = '3747591091129910';
+
+// 备选 Scheme 需要同时在 entry 的 querySchemes 中声明。
+export const BILIBILI: SocialLink = {
+  webUrl: `https://space.bilibili.com/${BILIBILI_UID}`,
+  appUri: `bilibili://space/${BILIBILI_UID}`
+};
+export const XIAOHONGSHU: SocialLink = { webUrl: 'https://xhslink.com/o/8m101g7DEBE' };
+export const DOUYIN: SocialLink = { webUrl: 'https://v.douyin.com/75GB72sBSDk/' };
+export const HEYBOX: SocialLink = { webUrl: 'https://www.xiaoheihe.cn/app/user/profile/108712344' };
+
 /** 先尝试已验证的应用链接，再按需尝试主页 Scheme，最后允许浏览器打开 HTTPS。 */
-export async function openSocialLink(webUrl: string, appUri?: string): Promise<void> {
+export async function openSocialLink(link: SocialLink): Promise<void> {
+  const webUrl = link.webUrl;
+  const appUri = link.appUri;
   const context = UI.get().getHostContext() as common.UIAbilityContext;
   try {
     await context.openLink(webUrl, { appLinkingOnly: true });

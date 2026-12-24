@@ -21,18 +21,11 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
-import { openSocialLink } from '../../utils/SocialLink';
-import { DialogCloseButton } from './DialogCloseButton';
+import { BILIBILI, DOUYIN, HEYBOX, XIAOHONGSHU, openSocialLink } from '../../utils/SocialLink';
+import { DIALOG_CLOSE_BUTTON_SIZE, DialogCloseButton } from './DialogCloseButton';
 
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
-const BILIBILI_UID = '3747591091129910';
-const BILIBILI_URL = 'https://space.bilibili.com/' + BILIBILI_UID;
-const DOUYIN_URL = 'https://v.douyin.com/75GB72sBSDk/';
-const XIAOHONGSHU_URL = 'https://xhslink.com/o/8m101g7DEBE';
-const HEYBOX_URL = 'https://www.xiaoheihe.cn/app/user/profile/108712344';
-// 仅为已知主页路径配置备选 Scheme，并在 module.json5 的 querySchemes 中声明。
-const BILIBILI_APP_URI = 'bilibili://space/' + BILIBILI_UID;
 
 /**
  * PIN 码对话框
@@ -109,8 +102,18 @@ export struct PinDialogView {
   }
 }
 
-// 限制平板等宽屏设备上的弹窗宽度（vp）。
+const ABOUT_DIALOG_WIDTH = '90%';
 const ABOUT_DIALOG_MAX_WIDTH = 420;
+const ABOUT_DIALOG_MAX_HEIGHT = '70%';
+const ABOUT_HEADER_TOP = 20;
+const ABOUT_HEADER_BOTTOM = AppSpacing.Medium;
+const ABOUT_HEADER_HEIGHT = ABOUT_HEADER_TOP + DIALOG_CLOSE_BUTTON_SIZE + ABOUT_HEADER_BOTTOM;
+const ABOUT_CONTENT_MAX_HEIGHT = `calc(${ABOUT_DIALOG_MAX_HEIGHT} - ${ABOUT_HEADER_HEIGHT}vp)`;
+
+const TILE_SIZE = AppSizes.ButtonMedium;
+const TILE_RADIUS = 13;
+const TILE_GLYPH_SIZE = 26;
+const BILIBILI_COLOR = '#FB7299';
 
 @CustomDialog
 export struct AboutDialogView {
@@ -133,15 +136,15 @@ export struct AboutDialogView {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, top: 20, bottom: 12 })
+      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, top: ABOUT_HEADER_TOP, bottom: ABOUT_HEADER_BOTTOM })
 
       // 内容（可滚动，矮窗口 / 分屏下也能访问全部入口）
       Scroll() {
         Column() {
           Image($r('app.media.app_icon'))
-            .width(80)
-            .height(80)
-            .borderRadius(16)
+            .width(AppSizes.AvatarXLarge)
+            .height(AppSizes.AvatarXLarge)
+            .borderRadius(AppSizes.RadiusXLarge)
             .objectFit(ImageFit.Cover)
             .margin({ bottom: AppSpacing.Medium })
 
@@ -172,14 +175,14 @@ export struct AboutDialogView {
           this.SectionHeader('关注我们')
 
           Row() {
-            this.GlyphTile($r('app.media.ic_social_bilibili'), '#FB7299', '哔哩哔哩',
-              () => { openSocialLink(BILIBILI_URL, BILIBILI_APP_URI); })
+            this.IconTile($r('app.media.ic_social_bilibili'), '哔哩哔哩',
+              () => { openSocialLink(BILIBILI); }, BILIBILI_COLOR)
             this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
-              () => { openSocialLink(XIAOHONGSHU_URL); })
+              () => { openSocialLink(XIAOHONGSHU); })
             this.IconTile($r('app.media.ic_social_douyin'), '抖音',
-              () => { openSocialLink(DOUYIN_URL); })
+              () => { openSocialLink(DOUYIN); })
             this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
-              () => { openSocialLink(HEYBOX_URL); })
+              () => { openSocialLink(HEYBOX); })
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)
@@ -190,7 +193,7 @@ export struct AboutDialogView {
           // 社区入口
           this.SectionHeader('联系我们')
 
-          Row({ space: 48 }) {
+          Row({ space: AppSpacing.XXXLarge }) {
             this.IconTile($r('app.media.ic_social_github'), 'GitHub',
               () => { AboutDialogView.openUrl(GITHUB_URL); })
             this.IconTile($r('app.media.ic_social_qq'), 'QQ群',
@@ -202,12 +205,11 @@ export struct AboutDialogView {
         .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
-      // 仅限制正文上限，给标题栏预留 72vp（上边距 20 + 关闭按钮 40 + 下边距 12）。
-      .constraintSize({ maxHeight: 'calc(70% - 72vp)' })
+      .constraintSize({ maxHeight: ABOUT_CONTENT_MAX_HEIGHT })
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
     }
-    .width('90%')
+    .width(ABOUT_DIALOG_WIDTH)
     .constraintSize({ maxWidth: ABOUT_DIALOG_MAX_WIDTH })
     .backgroundColor(AppColors.Background)
     .borderRadius(32)
@@ -238,35 +240,26 @@ export struct AboutDialogView {
   }
 
   @Builder
-  IconTile(icon: Resource, label: string, action: () => void) {
+  IconTile(icon: Resource, label: string, action: () => void, glyphBackground?: string) {
     Column() {
-      Image(icon)
-        .width(44)
-        .height(44)
-        .borderRadius(13)
-        .objectFit(ImageFit.Cover)
-        .border({ width: 1, color: AppColors.CardBorder })
-
-      Text(label)
-        .fontSize(AppSizes.FontCaption)
-        .fontColor(AppColors.TextSecondary)
-        .margin({ top: 6 })
-    }
-    .onClick(() => action())
-  }
-
-  @Builder
-  GlyphTile(icon: Resource, bgColor: string, label: string, action: () => void) {
-    Column() {
-      Stack() {
+      if (glyphBackground) {
+        Stack() {
+          Image(icon)
+            .width(TILE_GLYPH_SIZE)
+            .height(TILE_GLYPH_SIZE)
+        }
+        .width(TILE_SIZE)
+        .height(TILE_SIZE)
+        .borderRadius(TILE_RADIUS)
+        .backgroundColor(glyphBackground)
+      } else {
         Image(icon)
-          .width(26)
-          .height(26)
+          .width(TILE_SIZE)
+          .height(TILE_SIZE)
+          .borderRadius(TILE_RADIUS)
+          .objectFit(ImageFit.Cover)
+          .border({ width: 1, color: AppColors.CardBorder })
       }
-      .width(44)
-      .height(44)
-      .borderRadius(13)
-      .backgroundColor(bgColor)
 
       Text(label)
         .fontSize(AppSizes.FontCaption)

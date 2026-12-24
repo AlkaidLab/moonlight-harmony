@@ -2,8 +2,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 
-const webUrl = 'https://example.com/profile';
-const appUri = 'bilibili://space/123';
+const source = 'entry/src/main/ets/utils/SocialLink.ets';
+const profiles = ['BILIBILI', 'XIAOHONGSHU', 'DOUYIN', 'HEYBOX'];
+const links = loadArkTsModule(source, {}, profiles);
+const { appUri } = links.BILIBILI;
+
+test('social profiles use HTTPS and only query declared schemes', () => {
+  const manifest = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../entry/src/main/module.json5'), 'utf8');
+  const { querySchemes } = JSON.parse(manifest).module;
+  for (const link of Object.values(links)) {
+    assert.equal(new URL(link.webUrl).protocol, 'https:');
+    if (link.appUri) assert.ok(querySchemes.includes(new URL(link.appUri).protocol.slice(0, -1)));
+  }
+  assert.equal(new URL(appUri).pathname, new URL(links.BILIBILI.webUrl).pathname);
+});
 
 const cases = [
   ['verified link succeeds', ['app']],
@@ -27,7 +40,7 @@ for (const [scenario, expected] of cases) {
           if (scenario === 'no browser') throw Error('no browser');
         }
       };
-      const { openSocialLink } = loadArkTsModule('entry/src/main/ets/utils/SocialLink.ets', {
+      const { openSocialLink } = loadArkTsModule(source, {
         UI: { get: () => ({ getHostContext: () => context }) },
         deviceInfo: { sdkApiVersion },
         bundleManager: {
@@ -40,7 +53,9 @@ for (const [scenario, expected] of cases) {
         ToastQueue: { show: ({ message }) => calls.push(['toast', message]) }
       }, ['openSocialLink']);
 
-      await openSocialLink(webUrl, scenario === 'no scheme configured' ? undefined : appUri);
+      const link = scenario === 'no scheme configured' ? links.DOUYIN : links.BILIBILI;
+      const { webUrl } = link;
+      await openSocialLink(link);
       const fallback = { appLinkingOnly: false };
       if (sdkApiVersion >= 21) fallback.hideFailureTipDialog = true;
       const steps = {
