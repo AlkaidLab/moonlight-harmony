@@ -799,7 +799,8 @@ struct SettingsPageV2 {
   }
 
   private async toggleDualSenseMic(): Promise<void> {
-    if (!this.usbDualSenseMic) {
+    const enabled = !this.usbDualSenseMic;
+    if (enabled) {
       try {
         const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
         const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
@@ -813,18 +814,21 @@ struct SettingsPageV2 {
         return;
       }
     }
-    this.usbDualSenseMic = !this.usbDualSenseMic;
-    await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, this.usbDualSenseMic);
+    if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
+      this.usbDualSenseMic = enabled;
+    }
   }
 
-  private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
+  private async saveSetting(key: string, value: string | boolean | number): Promise<boolean> {
     try {
       await PreferencesUtil.put(key, value);
-      SettingsBackupService.scheduleAutoSave();
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
       this.showToast('保存设置失败');
+      return false;
     }
+    SettingsBackupService.scheduleAutoSave();
+    return true;
   }
 
   /**

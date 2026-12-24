@@ -67,7 +67,11 @@ IN completions omit slot padding and failed packets. Incomplete capture buffers,
 unequal or padded requests and excess requests receive per-packet errors.
 Each direction has a queue of 16 URBs including one in flight.
 usbManager cancels by endpoint, so only the head is submitted. The device
-timeout is 250 ms and the native callback deadline is 500 ms. Host start
+timeout is 250 ms and the native callback deadline is 500 ms. After UNLINK,
+the bridge holds the next submit or interface change until the old callback
+arrives or the SDK reports 14400011 (already terminal). A missing callback
+after 200 ms disables only that direction. During teardown, a still-busy
+interface is left for pipe closure instead of switching its alternate. Host start
 frames are echoed without frame scheduling. Measure gaps and underruns on
 hardware before considering audio timing verified.
 

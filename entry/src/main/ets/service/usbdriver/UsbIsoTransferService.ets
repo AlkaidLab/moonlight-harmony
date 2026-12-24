@@ -1,4 +1,4 @@
-import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo, usbManager } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 
 export interface IsoCommand {
@@ -24,6 +24,10 @@ export class UsbIsoTransferService {
   private settings: usbManager.USBInterface[];
   private selected: number = 0;
   private active: usbManager.UsbDataTransferParams | null = null;
+  private cancelling: boolean = false;
+  private cancelTimer: number = -1;
+  private deferred: IsoCommand | null = null;
+  private deferredDone: IsoCompletion | null = null;
   private sequence: number = 0;
   private closed: boolean = false;
   private disabled: boolean = false;
@@ -81,6 +85,22 @@ export class UsbIsoTransferService {
   }
 
   private handle(cmd: IsoCommand, done: IsoCompletion): void {
+    // USB/IP can retire a cancelled URB before the device callback arrives.
+    // Native dispatches only one head per direction. Hold that head here.
+    if (this.cancelling && !this.closed && !this.disabled) {
+      if (cmd.op === 'cancel') {
+        if (this.deferred?.op === 'submit' && this.deferred.seq === cmd.seq) {
+          this.deferred = null;
+          this.deferredDone = null;
+        }
+      } else if (this.deferred) {
+        done(-5);
+      } else {
+        this.deferred = cmd;
+        this.deferredDone = done;
+      }
+      return;
+    }
     if (cmd.op === 'release') {
       done(this.close() ? 0 : -5);
       return;
@@ -134,10 +154,17 @@ export class UsbIsoTransferService {
         buffer: cmd.data,
         userData: new Uint8Array(1),
         callback: (err, result) => {
-          if (this.closed || this.active !== transfer) {
+          if (this.active !== transfer) {
             return;
           }
           this.active = null;
+          if (this.cancelling) {
+            this.finishCancel();
+            return;
+          }
+          if (this.closed || this.disabled) {
+            return;
+          }
           if (err || !result || result.status !== 0 || result.isoPacketDescs?.length !== cmd.packets) {
             this.disable('系统未返回有效的 ISO 分包结果');
             done(-5);
@@ -192,24 +219,59 @@ export class UsbIsoTransferService {
     Logger.warn('UsbIso', `${reason}，本次会话回退到拒绝等时传输`);
   }
 
+  private finishCancel(): void {
+    clearTimeout(this.cancelTimer);
+    this.cancelling = false;
+    const cmd = this.deferred;
+    const done = this.deferredDone;
+    this.deferred = null;
+    this.deferredDone = null;
+    if (cmd && done) {
+      if (this.closed || this.disabled) {
+        done(-5);
+      } else {
+        this.handle(cmd, done);
+      }
+    }
+  }
+
   private cancel(): void {
     const transfer = this.active;
-    this.active = null;
-    if (transfer) {
-      try {
-        usbManager.usbCancelTransfer(transfer);
-      } catch (err) {
+    if (!transfer || this.cancelling || this.disabled) {
+      return;
+    }
+    this.cancelling = true;
+    // Leave room for the next 250 ms transfer inside the native 500 ms
+    // deadline. Timeout is not terminal, so retain active and fail closed.
+    this.cancelTimer = setTimeout(() => {
+      this.disable('等待 ISO 取消回调超时');
+      this.finishCancel();
+    }, 200);
+    try {
+      usbManager.usbCancelTransfer(transfer);
+    } catch (err) {
+      if ((err as BusinessError).code === 14400011) {
+        // Already terminal. A delayed callback is guarded by object identity.
+        this.active = null;
+      } else {
         this.disable(`取消 ISO 失败: ${err}`);
       }
+      this.finishCancel();
     }
   }
 
   close(): boolean {
     if (this.closed) {
-      return true;
+      return this.active === null;
     }
     this.closed = true;
     this.cancel();
+    if (this.active) {
+      // The owner closes the shared pipe on teardown. Never switch or
+      // release a live interface, including on native claim rollback.
+      this.finishCancel();
+      return false;
+    }
     if (this.selected !== 0) {
       try {
         usbManager.setInterface(this.pipe, this.base);

@@ -119,6 +119,33 @@ test('DualSense claims one audio interface and returns per-packet results', asyn
   assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1', 'alt 1', 'submit', 'alt 0', 'release 1', 'close']);
 });
 
+test('microphone toggle retains its saved state on write failure and allows retry', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').resolve(
+    __dirname, '../entry/src/main/ets/pages/SettingsPageV2.ets'), 'utf8');
+  const methods = source.match(/^  private async (?:toggleDualSenseMic|saveSetting)\([\s\S]*?^  }/gm);
+  const js = require('node:module').stripTypeScriptTypes('class Page {\n' + methods.join('\n') + '\n}');
+  const writes = [];
+  let backups = 0;
+  const page = require('node:vm').runInNewContext(js + '\nnew Page()', {
+    SettingsKeys: { USB_DUALSENSE_MIC: 'mic' },
+    PreferencesUtil: { async put(key, value) {
+      writes.push([key, value]);
+      if (writes.length === 1) throw Error('write failed');
+    } },
+    SettingsBackupService: { scheduleAutoSave() { backups++; } },
+    Logger: { error() {} }
+  });
+  page.showToast = () => {};
+  page.usbDualSenseMic = true;
+  await page.toggleDualSenseMic();
+  assert.equal(page.usbDualSenseMic, true);
+  assert.equal(backups, 0);
+  await page.toggleDualSenseMic();
+  assert.equal(page.usbDualSenseMic, false);
+  assert.deepEqual(writes, [['mic', false], ['mic', false]]);
+  assert.equal(backups, 1);
+});
+
 test('cancel, sequence reuse and teardown ignore late ISO callbacks', async () => {
   const f = audioFixture();
   await f.beginTunnel();
@@ -128,11 +155,63 @@ test('cancel, sequence reuse and teardown ignore late ISO callbacks', async () =
   assert.equal(f.events.at(-1), 'submit');
   f.dispatch('cancel', 5);
   f.dispatch('submit', 5);
+  assert.equal(f.pending.length, 1);
   f.pending[0].callback(new Error('late'));
+  assert.equal(f.pending.length, 2);
   f.service.endStreamForwarding();
   f.pending[1].callback(new Error('disconnected'));
   assert.deepEqual(f.replies, [[1, 0]]);
-  assert.deepEqual(f.events.slice(-7), ['submit', 'cancel 1', 'submit', 'cancel 1', 'alt 0', 'release 1', 'close']);
+  assert.deepEqual(f.events.slice(-6), ['alt 1', 'submit', 'cancel 1', 'submit', 'cancel 1', 'close']);
+});
+
+test('UNLINK drops a deferred head and SET_INTERFACE waits for terminal callback', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('submit', 2);
+  f.dispatch('cancel', 2);
+  f.dispatch('submit', 3);
+  f.dispatch('cancel', 3);
+  f.dispatch('select', 4);
+  assert.equal(f.events.at(-1), 'cancel 1');
+  f.pending[0].callback(new Error('cancelled'));
+  assert.equal(f.pending.length, 1);
+  assert.equal(f.events.at(-1), 'alt 1');
+  assert.deepEqual(f.replies, [[4, 0]]);
+  f.service.endStreamForwarding();
+});
+
+test('only already-terminal cancel errors allow immediate reuse', async () => {
+  for (const code of [14400011, 14400010]) {
+    const f = audioFixture();
+    await f.beginTunnel();
+    f.usbManager.usbCancelTransfer = () => { throw { code }; };
+    f.dispatch('submit', 2);
+    f.dispatch('cancel', 2);
+    f.dispatch('submit', 2);
+    f.pending[0].callback(new Error('late'));
+    if (code === 14400011) {
+      f.pending[1].callback(null, { status: 0, isoPacketDescs: Array(2).fill({status: 0, actualLength: 192}) });
+      assert.deepEqual(f.replies, [[2, 0, 192, 192]]);
+    } else {
+      assert.equal(f.pending.length, 1);
+      assert.deepEqual(f.replies, [[2, -5]]);
+    }
+    f.service.endStreamForwarding();
+  }
+});
+
+test('missing cancel callback fails deferred work and late completion cannot restart it', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('submit', 2);
+  f.dispatch('cancel', 2);
+  f.dispatch('select', 3);
+  await new Promise(resolve => setTimeout(resolve, 320));
+  f.pending[0].callback(new Error('late'));
+  f.dispatch('submit', 4);
+  assert.equal(f.events.at(-1), 'cancel 1');
+  assert.deepEqual(f.replies, [[3, -5], [4, -5]]);
+  f.service.endStreamForwarding();
 });
 
 test('microphone returns only validated IN buffers and rechecks permission on completion', () => {
@@ -154,6 +233,21 @@ test('microphone returns only validated IN buffers and rechecks permission on co
   granted = false;
   f.pending[1].callback(null, result);
   assert.deepEqual(calls, [[0,4,4,7,7,7,7,7,7,7,7], [-5]]);
+  mic.close();
+});
+
+test('IN packet lengths cannot authorize bytes outside the confirmed buffer', () => {
+  const f = audioFixture();
+  let handler;
+  const bridge = { bindIso(id, iface, cb) { handler = cb; return true; } };
+  const mic = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, () => true);
+  const calls = [];
+  handler({ op: 'submit', endpoint: 0x82, packets: 2, seq: 1, data: new Uint8Array(8) },
+    (...reply) => calls.push(reply));
+  f.pending[0].callback(null, { status: 0, actualLength: 4, isoPacketDescs: [
+    { status: 0, actualLength: 2 }, { status: 0, actualLength: 2 }
+  ] });
+  assert.deepEqual(calls, [[-5]]);
   mic.close();
 });
 
