@@ -25,13 +25,15 @@
  *   - URB submit / unlink with RET_SUBMIT / RET_UNLINK
  *   - One device per connection (USB/IP model)
  *
- * Not supported: isochronous endpoints (DDK does not expose them).
+ * Optional usbManager bridges own the playback and capture interfaces.
+ * Unsupported ISO requests receive per-packet errors without losing HID.
  */
 
 #ifndef USBIP_SERVER_H
 #define USBIP_SERVER_H
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -108,8 +110,43 @@ struct DeviceInfo {
     uint8_t numConfigurations = 1;
     uint8_t speed = 3;        // USB_SPEED_HIGH
     std::vector<DeviceInterface> interfaces;
+    std::vector<DeviceInterface> settings; // all alternates, including zero
+    int isoOutInterface = -1;
+    int isoInInterface = -1;
     bool hasIsochronous = false;
 };
+
+// Posted without blocking the socket thread. Only the socket thread writes
+// replies. A late JS callback may complete its own request, never a new URB.
+struct IsoRequest {
+    enum Op { Select, Submit, Cancel, Release };
+    Op op = Submit;
+    std::chrono::steady_clock::time_point deadline;
+    bool CanSelect() const {
+        return op == Select && !done.load() && std::chrono::steady_clock::now() < deadline;
+    }
+    uint32_t seq = 0;
+    uint8_t endpoint = 0;
+    uint8_t setting = 0;
+    uint32_t packets = 0;
+    std::vector<uint8_t> data;
+    // One signed value per packet: actual byte count or negative USB errno.
+    std::vector<int32_t> results;
+    std::vector<uint8_t> captured;
+    int32_t status = -5;
+    std::atomic<bool> done{false};
+    void Complete(int32_t code, std::vector<int32_t> values = {}, std::vector<uint8_t> input = {}) {
+        std::lock_guard<std::mutex> lock(completionMutex);
+        if (done.load()) return;
+        results = std::move(values);
+        captured = std::move(input);
+        status = code;
+        done.store(true);
+    }
+private:
+    std::mutex completionMutex;
+};
+using IsoDispatch = std::function<bool(const std::shared_ptr<IsoRequest> &)>;
 
 // ============================================================
 // Server — one thread, one listening socket, one device per connection
@@ -134,6 +171,7 @@ public:
                    std::string *error);
     void RemoveDevice(const std::string &busId);
     std::vector<DeviceInfo> devices() const;
+    bool BindIso(const std::string &busId, int iface, IsoDispatch dispatch);
 
     // Restricts the next accepted connection to this loopback source port and
     // stamps it with `session`, which the import listener reports back with
@@ -158,7 +196,7 @@ private:
     bool ReadDescriptors(DeviceInfo *info, std::string *error);
     bool ServeImport(int clientFd, const DeviceInfo &device, uint64_t session);
     void PumpUrbLoop(int clientFd, const DeviceInfo &device,
-                     const std::vector<uint64_t> &handles);
+                     const std::map<uint8_t, uint64_t> &handles, const IsoDispatch &iso, const IsoDispatch &mic);
 
     std::shared_ptr<DdkApi> ddk_;
     int listenFd_ = -1;
@@ -181,6 +219,9 @@ private:
     ImportListener listener_;
     mutable std::mutex devicesMutex_;
     std::vector<DeviceInfo> devices_;
+    std::string isoBusId_;
+    IsoDispatch isoDispatch_;
+    IsoDispatch micDispatch_;
 };
 
 } // namespace usbip

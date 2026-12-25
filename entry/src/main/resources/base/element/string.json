@@ -114,7 +114,7 @@
     },
     {
       "name": "permission_intercept_input_reason",
-      "value": "用于拦截手柄按键事件，防止系统劫持Home键等按键"
+      "value": "开启串流按键直通后，在串流期间拦截手柄 Guide 键和键盘 Alt+Tab 等快捷键并转发至已配对的电脑，避免触发本机操作。"
     },
     {
       "name": "permission_network_info_reason",

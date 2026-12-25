@@ -13,7 +13,7 @@ import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
-import { common, Want, bundleManager } from '@kit.AbilityKit';
+import { common, Want, bundleManager, abilityAccessCtrl } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { getSupportedDisplayRates } from '../utils/DisplayFrameRate';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
@@ -41,7 +41,7 @@ import { DialogCloseButton } from '../components/dialogs/DialogCloseButton';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
-import { SettingsKeys, UiSettings } from '../service/SettingsService';
+import { SettingsKeys, SettingsService, UiSettings } from '../service/SettingsService';
 import { AppearanceSettingsWriter, OverlayAppearanceValues } from '../service/OverlayAppearanceSettings';
 import { loadChangelog, ChangelogEntry, ChangeItem, getChangeTypeConfig } from '../common/Changelog';
 import { InlineSegmentPicker } from '../components/InlineSegmentPicker';
@@ -108,6 +108,7 @@ interface PickerConfig {
  */
 interface SettingItem {
   title: string;
+  wrapDescription?: boolean;
   subtitle?: string;
   tooltip?: string;
   type: 'toggle' | 'select' | 'input' | 'action' | 'slider' | 'segment' | 'grid' | 'overlayPreview';
@@ -229,12 +230,14 @@ struct SettingsPageV2 {
   @State gamepadTouchpadMouse: boolean = false;
   @State enableStartKeyMenu: boolean = true;
   @State enableKeyInterceptor: boolean = false;
-  @State keyInterceptorAvailable: boolean = false;  // 按键注入 API 是否可用（API 13+ 才支持反劫持）
+  @State keyInterceptorAvailable: boolean = false;  // 按键注入 API 是否可用（API 13+ 才支持按键直通）
   @State gcButtonHomeMapping: string = 'guide';  // 2313键（Guide/Mode 兼容键）动作映射
   @State usbDriverEnabled: boolean = false;  // 默认关闭 USB 手柄驱动
   @State forceUsbDriverOnly: boolean = false;  // 强制纯 USB 驱动模式
   @State ddkHighSpeedPolling: boolean = false;  // USB 驱动高速轮询
   @State usbForwardingEnabled: boolean = false;  // USB/IP 反向隧道转发
+  @State usbDualSenseMic: boolean | undefined = undefined;
+  @State usbDualSenseMicSaving: boolean = false;
   
   // 输入 - 屏幕控制器
   @State enableOnscreenControls: boolean = false;
@@ -558,6 +561,8 @@ struct SettingsPageV2 {
   }
 
   private async loadSettings(): Promise<void> {
+    this.isLoading = true;
+    this.usbDualSenseMic = undefined;
     try {
       // 视频设置
       this.resolution = await PreferencesUtil.get<string>(SettingsKeys.RESOLUTION, '1080p');
@@ -625,8 +630,8 @@ struct SettingsPageV2 {
       this.gamepadMotionFallback = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_FALLBACK, false);
       this.gamepadTouchpadMouse = await this.loadBoolean(SettingsKeys.GAMEPAD_TOUCHPAD_MOUSE, false);
       this.enableStartKeyMenu = await this.loadBoolean(SettingsKeys.ENABLE_START_KEY_MENU, true);
-      this.enableKeyInterceptor = await this.loadBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, true);
-      // 检查按键注入 API 是否可用（API 13+），不可用则强制禁用反劫持
+      this.enableKeyInterceptor = await this.loadBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, false);
+      // 检查按键注入 API 是否可用（API 13+），不可用则强制禁用按键直通
       this.keyInterceptorAvailable = InputInterceptorService.getInstance().isInjectApiAvailable();
       if (!this.keyInterceptorAvailable && this.enableKeyInterceptor) {
         this.enableKeyInterceptor = false;
@@ -637,6 +642,7 @@ struct SettingsPageV2 {
       this.forceUsbDriverOnly = await this.loadBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
       this.ddkHighSpeedPolling = await this.loadBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false);
       this.usbForwardingEnabled = await this.loadBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false);
+      this.usbDualSenseMic = await SettingsService.readDualSenseMic();
       
       // 输入 - 屏幕控制器
       this.enableOnscreenControls = await this.loadBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
@@ -796,14 +802,46 @@ struct SettingsPageV2 {
     return normalizedValue;
   }
 
-  private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
+  private async toggleDualSenseMic(): Promise<void> {
+    if (this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving) return;
+    this.usbDualSenseMicSaving = true;
+    try {
+      const enabled = !this.usbDualSenseMic;
+      if (enabled) {
+        try {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
+            context, ['ohos.permission.MICROPHONE']);
+          if (grant.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+            ToastQueue.show({ message: '未获得麦克风权限，手柄麦克风直通保持关闭', duration: 2500 });
+            return;
+          }
+        } catch {
+          ToastQueue.show({ message: '无法申请麦克风权限', duration: 2500 });
+          return;
+        }
+      }
+      if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
+        this.usbDualSenseMic = enabled;
+      } else {
+        // put() may have changed the live cache before flush() failed.
+        this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+      }
+    } finally {
+      this.usbDualSenseMicSaving = false;
+    }
+  }
+
+  private async saveSetting(key: string, value: string | boolean | number): Promise<boolean> {
     try {
       await PreferencesUtil.put(key, value);
-      SettingsBackupService.scheduleAutoSave();
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
       this.showToast('保存设置失败');
+      return false;
     }
+    SettingsBackupService.scheduleAutoSave();
+    return true;
   }
 
   /**
@@ -1913,8 +1951,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '按键反劫持',
-                subtitle: '在系统之前接管按键，使 Alt+Tab 等系统快捷键能转发到主机；同时拦截蓝牙手柄 Guide/Mode 键退出 App。关闭后这类按键会被系统吞掉',
+                title: '串流按键直通',
+                subtitle: '串流时将蓝牙手柄 Guide/Mode 键和键盘 Alt+Tab 等快捷键转发到电脑，避免触发本机操作。关闭后由本机处理。',
                 type: 'toggle',
                 value: this.enableKeyInterceptor,
                 visible: this.keyInterceptorAvailable,
@@ -1992,7 +2030,8 @@ struct SettingsPageV2 {
               },
               {
                 title: 'USB 直通主机（实验）',
-                subtitle: '开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动',
+                wrapDescription: true,
+                subtitle: '开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动。双端支持时自动优化 DualSense，触觉可能提前并改变静默间隔，断线可能丢失已确认的触觉',
                 type: 'toggle',
                 value: this.usbForwardingEnabled,
                 action: () => {
@@ -2003,6 +2042,15 @@ struct SettingsPageV2 {
                     duration: 2500
                   });
                 }
+              },
+              {
+                title: 'DualSense 麦克风直通（实验）',
+                subtitle: this.isLoading ? '正在读取设置…' : this.usbDualSenseMic === undefined ?
+                  '无法读取麦克风状态，请重新打开设置页重试。' : '开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。',
+                type: this.isLoading || this.usbDualSenseMic === undefined ? 'action' : 'toggle',
+                value: this.usbDualSenseMic,
+                disabled: this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving,
+                action: () => { this.toggleDualSenseMic(); }
               },
               {
                 title: '手柄测试',
@@ -2758,19 +2806,28 @@ struct SettingsPageV2 {
               } as SettingItem,
               {
                 title: '导入设置',
-                subtitle: '从备份文件恢复全部设置（需重启应用）',
+                subtitle: '从备份恢复设置，手柄麦克风直通需重新开启（需重启应用）',
                 type: 'action',
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 action: async () => {
-                  if (await SettingsBackupService.importFromFile()) {
-                    // 其余设置项重启后才生效；USB 网段这里顺手重读，否则副标题和输入框里还是导入前的列表，
-                    // 再保存一次就把导入的网段盖掉
-                    await this.loadUsbSubnetsText();
+                  if (this.isLoading || this.usbDualSenseMicSaving) return;
+                  this.usbDualSenseMicSaving = true;
+                  try {
+                    if (await SettingsBackupService.importFromFile()) {
+                      // 避免再次编辑时用导入前的网段覆盖新列表。
+                      await this.loadUsbSubnetsText();
+                    }
+                  } finally {
+                    // 导入也可能在清空旧值后失败，始终以当前偏好为准。
+                    this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+                    this.usbDualSenseMicSaving = false;
                   }
                 }
               } as SettingItem,
               {
                 title: '还原默认设置',
                 subtitle: '清除所有自定义设置，恢复出厂默认值',
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 type: 'action',
                 action: () => {
                   this.confirmResetSettings();
@@ -3369,8 +3426,11 @@ struct SettingsPageV2 {
         }
       }
       .width('100%')
-      .height(item.type === 'slider' ? 70 : 60)
-      .padding({ left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium })
+      .constraintSize({ minHeight: item.type === 'slider' ? 70 : 60 })
+      .padding({
+        left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium,
+        top: item.wrapDescription ? AppSpacing.Small : 0, bottom: item.wrapDescription ? AppSpacing.Small : 0
+      })
       .backgroundColor(item.isRemoteChild ? AppColors.SurfaceDark : Color.Transparent)
       .focusable(!item.disabled)
       .focusOnTouch(true)
@@ -3767,6 +3827,7 @@ struct SettingsPageV2 {
    * 确认还原默认设置
    */
   private confirmResetSettings(): void {
+    if (this.isLoading || this.usbDualSenseMicSaving) return;
     try {
       this.getUIContext().getPromptAction().showDialog({
         title: '还原默认设置',
@@ -3777,6 +3838,11 @@ struct SettingsPageV2 {
         ]
       }).then(async (result) => {
         if (result.index === 0) {
+          if (this.isLoading || this.usbDualSenseMicSaving) {
+            this.showToast('设置处理中，请稍后重试');
+            return;
+          }
+          this.isLoading = true;
           const appearanceWasReady = this.appearanceSettingsReady;
           try {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -3788,9 +3854,11 @@ struct SettingsPageV2 {
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> =>
               ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
                 (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
-            this.loadSettings();
+            await this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {
+            this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+            this.isLoading = false;
             this.appearanceSettingsReady = appearanceWasReady;
             this.showToast('还原失败，请重试');
           }
