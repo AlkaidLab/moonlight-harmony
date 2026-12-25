@@ -34,15 +34,11 @@
     },
     {
       "name": "main_get_started",
-      "value": "开始连接"
+      "value": "连接电脑"
     },
     {
       "name": "main_get_started_desc",
-      "value": "自动发现局域网内运行 Foundation Sunshine 的电脑"
-    },
-    {
-      "name": "main_get_started_manual",
-      "value": "或手动输入 IP 地址添加"
+      "value": "在同一局域网的电脑上启动 Sunshine，等待自动发现，或输入 IP 地址手动添加。"
     },
     {
       "name": "main_refresh",
@@ -605,10 +601,6 @@
       "value": "支持 NVIDIA GeForce Experience 和 Sunshine"
     },
     {
-      "name": "main_copy_qq",
-      "value": "复制QQ群号"
-    },
-    {
       "name": "main_close",
       "value": "关闭"
     },
@@ -638,11 +630,7 @@
     },
     {
       "name": "main_online_count",
-      "value": "%1$s 在线"
-    },
-    {
-      "name": "main_device_count",
-      "value": "%1$s 台设备"
+      "value": "%1$s / %2$s 台在线"
     },
     {
       "name": "main_save_failed",
@@ -1187,6 +1175,394 @@
     {
       "name": "main_cert_save_failed",
       "value": "保存客户端证书失败"
+    },
+    {
+      "name": "main_app_subtitle",
+      "value": "基地串流客户端"
+    },
+    {
+      "name": "main_about_title",
+      "value": "关于我们"
+    },
+    {
+      "name": "main_about_accessibility",
+      "value": "关于%1$s，%2$s"
+    },
+    {
+      "name": "main_about_follow_us",
+      "value": "关注我们"
+    },
+    {
+      "name": "main_about_contact_us",
+      "value": "联系我们"
+    },
+    {
+      "name": "main_social_bilibili",
+      "value": "哔哩哔哩"
+    },
+    {
+      "name": "main_social_xiaohongshu",
+      "value": "小红书"
+    },
+    {
+      "name": "main_social_douyin",
+      "value": "抖音"
+    },
+    {
+      "name": "main_social_heybox",
+      "value": "小黑盒"
+    },
+    {
+      "name": "main_social_qq_group",
+      "value": "QQ群"
+    },
+    {
+      "name": "main_scan_import",
+      "value": "扫码导入"
+    },
+    {
+      "name": "main_webui",
+      "value": "主机设置"
+    },
+    {
+      "name": "main_select_display",
+      "value": "选择串流屏幕"
+    },
+    {
+      "name": "main_display_default_desc",
+      "value": "由服务端选择显示器"
+    },
+    {
+      "name": "main_display_physical",
+      "value": "物理显示器"
+    },
+    {
+      "name": "main_display_virtual_desc",
+      "value": "需要服务端支持虚拟显示器"
+    },
+    {
+      "name": "main_checking",
+      "value": "检测中…"
+    },
+    {
+      "name": "main_p2p_ready",
+      "value": "可直连"
+    },
+    {
+      "name": "main_p2p_checking",
+      "value": "P2P 探测中…"
+    },
+    {
+      "name": "main_p2p_failed",
+      "value": "P2P 暂不可达"
+    },
+    {
+      "name": "main_direct_connect",
+      "value": "异地直连"
+    },
+    {
+      "name": "main_direct_connect_desc",
+      "value": "通过 EasyTier P2P 直连这台主机"
+    },
+    {
+      "name": "main_direct_disconnect",
+      "value": "断开异地直连"
+    },
+    {
+      "name": "main_direct_disconnect_desc",
+      "value": "停止 EasyTier P2P 隧道，回到局域网连接"
+    },
+    {
+      "name": "main_direct_in_game",
+      "value": "异地直连 · 正在运行游戏"
+    },
+    {
+      "name": "main_direct_enroll_unavailable",
+      "value": "暂时无法开通异地直连"
+    },
+    {
+      "name": "main_direct_enroll_check_host",
+      "value": "请确认主机已运行支持异地直连的 Sunshine"
+    },
+    {
+      "name": "main_direct_connecting",
+      "value": "正在建立异地直连…"
+    },
+    {
+      "name": "main_direct_ready",
+      "value": "异地直连已就绪"
+    },
+    {
+      "name": "main_direct_connect_failed_title",
+      "value": "暂时连不上这台主机"
+    },
+    {
+      "name": "main_direct_disconnected",
+      "value": "已断开异地直连"
+    },
+    {
+      "name": "main_direct_stop_failed",
+      "value": "停止直连失败，请重试"
+    },
+    {
+      "name": "main_direct_enrolled",
+      "value": "异地直连已开通，以后在外网点主机即可直连"
+    },
+    {
+      "name": "main_direct_enroll_failed",
+      "value": "异地直连开通失败"
+    },
+    {
+      "name": "main_direct_enroll_failed_reason",
+      "value": "异地直连开通失败: %1$s"
+    },
+    {
+      "name": "main_direct_approval_title",
+      "value": "允许此设备异地直连"
+    },
+    {
+      "name": "main_direct_approval_msg",
+      "value": "请在 Sunshine 确认一次，核对码 %1$s。开通前请保持同一局域网。"
+    },
+    {
+      "name": "main_direct_approval_confirm",
+      "value": "我已完成授权"
+    },
+    {
+      "name": "main_direct_approval_later",
+      "value": "稍后"
+    },
+    {
+      "name": "main_direct_approval_toast",
+      "value": "请在 Sunshine 确认，核对码 %1$s"
+    },
+    {
+      "name": "main_direct_lan_fallback",
+      "value": "局域网不可达，正在尝试异地直连…"
+    },
+    {
+      "name": "main_et_route_verifying",
+      "value": "已建立直连路由，正在验证主机证书…"
+    },
+    {
+      "name": "main_et_punching",
+      "value": "已连上 EasyTier 网络，正在打洞…"
+    },
+    {
+      "name": "main_et_cert_verified",
+      "value": "主机证书验证通过"
+    },
+    {
+      "name": "main_et_preflight_ended",
+      "value": "预探测已结束"
+    },
+    {
+      "name": "main_et_preflight_timeout",
+      "value": "预探测超时"
+    },
+    {
+      "name": "main_et_canceled",
+      "value": "直连已取消"
+    },
+    {
+      "name": "main_et_disabled_in_settings",
+      "value": "异地直连已在设置中关闭"
+    },
+    {
+      "name": "main_et_no_runtime",
+      "value": "当前安装包不包含 EasyTier 运行库"
+    },
+    {
+      "name": "main_et_preflight_invalid",
+      "value": "预探测身份已失效"
+    },
+    {
+      "name": "main_et_not_enrolled",
+      "value": "尚未开通异地直连。请回到同一局域网，在主机在线时打开一次应用列表完成开通。"
+    },
+    {
+      "name": "main_et_start_failed",
+      "value": "EasyTier 启动失败"
+    },
+    {
+      "name": "main_et_start_failed_reason",
+      "value": "EasyTier 启动失败: %1$s"
+    },
+    {
+      "name": "main_et_config_invalid",
+      "value": "EasyTier 配置无效: %1$s"
+    },
+    {
+      "name": "main_et_route_timeout",
+      "value": "EasyTier 未在 65 秒内建立直连路由，请检查两端网络"
+    },
+    {
+      "name": "main_et_host_mismatch",
+      "value": "主机身份不匹配"
+    },
+    {
+      "name": "main_et_cert_failed",
+      "value": "主机证书验证失败: %1$s"
+    },
+    {
+      "name": "main_et_stop_failed_reason",
+      "value": "停止直连失败: %1$s"
+    },
+    {
+      "name": "main_et_native_unavailable",
+      "value": "EasyTier 原生库不可用"
+    },
+    {
+      "name": "main_et_not_paired",
+      "value": "主机尚未完成配对"
+    },
+    {
+      "name": "main_et_feature_off",
+      "value": "异地直连已关闭"
+    },
+    {
+      "name": "main_et_lan_required",
+      "value": "只有与主机处于同一局域网时才能开通异地直连"
+    },
+    {
+      "name": "main_et_invalid_https_port",
+      "value": "主机 HTTPS 端口无效"
+    },
+    {
+      "name": "main_et_missing_host_id",
+      "value": "缺少主机身份"
+    },
+    {
+      "name": "main_et_https_port_invalid",
+      "value": "HTTPS 端口无效"
+    },
+    {
+      "name": "main_et_device_id_failed",
+      "value": "设备身份创建失败"
+    },
+    {
+      "name": "main_et_device_id_failed_reason",
+      "value": "设备身份创建失败: %1$s"
+    },
+    {
+      "name": "main_et_challenge_type_error",
+      "value": "开通挑战响应类型错误"
+    },
+    {
+      "name": "main_et_sunshine_upgrade",
+      "value": "主机 Sunshine 版本不支持异地直连，请升级 Sunshine"
+    },
+    {
+      "name": "main_et_proof_failed",
+      "value": "开通证明计算失败"
+    },
+    {
+      "name": "main_et_config_type_error",
+      "value": "开通配置响应类型错误"
+    },
+    {
+      "name": "main_et_host_config_invalid",
+      "value": "主机下发的 EasyTier 配置无效"
+    },
+    {
+      "name": "main_et_host_key_changed",
+      "value": "主机 EasyTier 身份已变化，请重新配对"
+    },
+    {
+      "name": "main_et_save_failed",
+      "value": "保存开通记录失败: %1$s"
+    },
+    {
+      "name": "main_et_response_too_large",
+      "value": "开通响应过大"
+    },
+    {
+      "name": "main_et_invalid_approval_code",
+      "value": "主机要求确认，但确认码无效"
+    },
+    {
+      "name": "main_et_unsupported_or_denied",
+      "value": "主机不支持异地直连或已拒绝开通"
+    },
+    {
+      "name": "main_et_http_error",
+      "value": "开通请求失败: HTTP %1$s"
+    },
+    {
+      "name": "main_et_challenge_invalid",
+      "value": "开通挑战响应无效"
+    },
+    {
+      "name": "main_et_config_invalid_resp",
+      "value": "开通配置响应无效"
+    },
+    {
+      "name": "main_et_no_client_cert",
+      "value": "客户端配对证书不存在，请重新配对"
+    },
+    {
+      "name": "main_et_empty_cert",
+      "value": "证书内容为空"
+    },
+    {
+      "name": "main_et_sha256_failed",
+      "value": "SHA-256 计算失败"
+    },
+    {
+      "name": "main_et_record_corrupt",
+      "value": "异地直连开通记录格式错误"
+    },
+    {
+      "name": "main_et_keygen_failed",
+      "value": "生成 EasyTier 设备密钥失败"
+    },
+    {
+      "name": "main_et_identity_expired",
+      "value": "开通身份已失效，请重新开通"
+    },
+    {
+      "name": "main_et_no_huks",
+      "value": "当前设备不支持 HUKS，无法安全保存异地直连凭据"
+    },
+    {
+      "name": "main_et_random_failed",
+      "value": "生成随机数失败"
+    },
+    {
+      "name": "main_et_huks_no_tag",
+      "value": "HUKS 未返回 GCM 认证标签"
+    },
+    {
+      "name": "main_et_huks_bad_len",
+      "value": "HUKS 加密结果长度异常"
+    },
+    {
+      "name": "main_et_cred_corrupt",
+      "value": "异地直连凭据损坏"
+    },
+    {
+      "name": "main_et_cred_decrypt_failed",
+      "value": "异地直连凭据解密失败"
+    },
+    {
+      "name": "main_et_host_pubkey_invalid",
+      "value": "主机公钥无效"
+    },
+    {
+      "name": "main_et_config_verify_failed",
+      "value": "EasyTier 配置校验失败"
+    },
+    {
+      "name": "main_et_device_privkey_invalid",
+      "value": "设备私钥无效"
+    },
+    {
+      "name": "main_et_device_pubkey_invalid",
+      "value": "设备公钥无效"
+    },
+    {
+      "name": "main_et_trusted_hosts_path_empty",
+      "value": "信任主机文件路径为空"
     }
   ]
 }

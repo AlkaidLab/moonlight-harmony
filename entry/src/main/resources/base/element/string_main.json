@@ -34,15 +34,11 @@
     },
     {
       "name": "main_get_started",
-      "value": "Get started"
+      "value": "Connect to a PC"
     },
     {
       "name": "main_get_started_desc",
-      "value": "PCs running Foundation Sunshine on your local network are found automatically"
-    },
-    {
-      "name": "main_get_started_manual",
-      "value": "Or add one by entering its IP address"
+      "value": "Start Sunshine on a PC on the same local network for automatic discovery, or add it manually by IP address."
     },
     {
       "name": "main_refresh",
@@ -605,10 +601,6 @@
       "value": "Supports NVIDIA GeForce Experience and Sunshine"
     },
     {
-      "name": "main_copy_qq",
-      "value": "Copy QQ group number"
-    },
-    {
       "name": "main_close",
       "value": "Close"
     },
@@ -638,11 +630,7 @@
     },
     {
       "name": "main_online_count",
-      "value": "%1$s online"
-    },
-    {
-      "name": "main_device_count",
-      "value": "%1$s total"
+      "value": "%1$s / %2$s online"
     },
     {
       "name": "main_save_failed",
@@ -1187,6 +1175,394 @@
     {
       "name": "main_cert_save_failed",
       "value": "Couldn't save this device's pairing credentials"
+    },
+    {
+      "name": "main_app_subtitle",
+      "value": "Game streaming client"
+    },
+    {
+      "name": "main_about_title",
+      "value": "About"
+    },
+    {
+      "name": "main_about_accessibility",
+      "value": "About %1$s, %2$s"
+    },
+    {
+      "name": "main_about_follow_us",
+      "value": "Follow us"
+    },
+    {
+      "name": "main_about_contact_us",
+      "value": "Contact us"
+    },
+    {
+      "name": "main_social_bilibili",
+      "value": "Bilibili"
+    },
+    {
+      "name": "main_social_xiaohongshu",
+      "value": "Xiaohongshu"
+    },
+    {
+      "name": "main_social_douyin",
+      "value": "Douyin"
+    },
+    {
+      "name": "main_social_heybox",
+      "value": "Heybox"
+    },
+    {
+      "name": "main_social_qq_group",
+      "value": "QQ Group"
+    },
+    {
+      "name": "main_scan_import",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "main_webui",
+      "value": "Host settings"
+    },
+    {
+      "name": "main_select_display",
+      "value": "Choose streaming display"
+    },
+    {
+      "name": "main_display_default_desc",
+      "value": "Let the host choose the display"
+    },
+    {
+      "name": "main_display_physical",
+      "value": "Physical display"
+    },
+    {
+      "name": "main_display_virtual_desc",
+      "value": "Requires virtual display support on the host"
+    },
+    {
+      "name": "main_checking",
+      "value": "Checking…"
+    },
+    {
+      "name": "main_p2p_ready",
+      "value": "Direct ready"
+    },
+    {
+      "name": "main_p2p_checking",
+      "value": "Probing P2P…"
+    },
+    {
+      "name": "main_p2p_failed",
+      "value": "P2P unreachable"
+    },
+    {
+      "name": "main_direct_connect",
+      "value": "Remote direct"
+    },
+    {
+      "name": "main_direct_connect_desc",
+      "value": "Connect directly to this host over EasyTier P2P"
+    },
+    {
+      "name": "main_direct_disconnect",
+      "value": "Disconnect remote direct"
+    },
+    {
+      "name": "main_direct_disconnect_desc",
+      "value": "Stop the EasyTier P2P tunnel and return to LAN"
+    },
+    {
+      "name": "main_direct_in_game",
+      "value": "Remote direct · In game"
+    },
+    {
+      "name": "main_direct_enroll_unavailable",
+      "value": "Can't enable remote direct"
+    },
+    {
+      "name": "main_direct_enroll_check_host",
+      "value": "Make sure the host is running a Sunshine version that supports remote direct"
+    },
+    {
+      "name": "main_direct_connecting",
+      "value": "Connecting via remote direct…"
+    },
+    {
+      "name": "main_direct_ready",
+      "value": "Remote direct ready"
+    },
+    {
+      "name": "main_direct_connect_failed_title",
+      "value": "Couldn't reach this host"
+    },
+    {
+      "name": "main_direct_disconnected",
+      "value": "Remote direct disconnected"
+    },
+    {
+      "name": "main_direct_stop_failed",
+      "value": "Couldn't stop direct connection. Please try again."
+    },
+    {
+      "name": "main_direct_enrolled",
+      "value": "Remote direct enabled. Tap this host from outside your LAN to connect directly."
+    },
+    {
+      "name": "main_direct_enroll_failed",
+      "value": "Failed to enable remote direct"
+    },
+    {
+      "name": "main_direct_enroll_failed_reason",
+      "value": "Failed to enable remote direct: %1$s"
+    },
+    {
+      "name": "main_direct_approval_title",
+      "value": "Allow remote direct for this device"
+    },
+    {
+      "name": "main_direct_approval_msg",
+      "value": "Confirm once in Sunshine with verification code %1$s. Stay on the same LAN until setup finishes."
+    },
+    {
+      "name": "main_direct_approval_confirm",
+      "value": "I've approved it"
+    },
+    {
+      "name": "main_direct_approval_later",
+      "value": "Later"
+    },
+    {
+      "name": "main_direct_approval_toast",
+      "value": "Confirm in Sunshine with verification code %1$s"
+    },
+    {
+      "name": "main_direct_lan_fallback",
+      "value": "LAN unreachable, trying remote direct…"
+    },
+    {
+      "name": "main_et_route_verifying",
+      "value": "Direct route established, verifying host certificate…"
+    },
+    {
+      "name": "main_et_punching",
+      "value": "Connected to EasyTier network, punching NAT…"
+    },
+    {
+      "name": "main_et_cert_verified",
+      "value": "Host certificate verified"
+    },
+    {
+      "name": "main_et_preflight_ended",
+      "value": "Preflight ended"
+    },
+    {
+      "name": "main_et_preflight_timeout",
+      "value": "Preflight timed out"
+    },
+    {
+      "name": "main_et_canceled",
+      "value": "Direct connection canceled"
+    },
+    {
+      "name": "main_et_disabled_in_settings",
+      "value": "Remote direct is disabled in Settings"
+    },
+    {
+      "name": "main_et_no_runtime",
+      "value": "This build doesn't include the EasyTier runtime"
+    },
+    {
+      "name": "main_et_preflight_invalid",
+      "value": "Preflight identity is no longer valid"
+    },
+    {
+      "name": "main_et_not_enrolled",
+      "value": "Remote direct isn't enabled yet. Reconnect to the same LAN and open the app list while the host is online to set it up."
+    },
+    {
+      "name": "main_et_start_failed",
+      "value": "Failed to start EasyTier"
+    },
+    {
+      "name": "main_et_start_failed_reason",
+      "value": "Failed to start EasyTier: %1$s"
+    },
+    {
+      "name": "main_et_config_invalid",
+      "value": "Invalid EasyTier configuration: %1$s"
+    },
+    {
+      "name": "main_et_route_timeout",
+      "value": "EasyTier couldn't establish a direct route within 65 seconds. Check the network on both ends."
+    },
+    {
+      "name": "main_et_host_mismatch",
+      "value": "Host identity mismatch"
+    },
+    {
+      "name": "main_et_cert_failed",
+      "value": "Host certificate verification failed: %1$s"
+    },
+    {
+      "name": "main_et_stop_failed_reason",
+      "value": "Failed to stop direct connection: %1$s"
+    },
+    {
+      "name": "main_et_native_unavailable",
+      "value": "EasyTier native library is unavailable"
+    },
+    {
+      "name": "main_et_not_paired",
+      "value": "Host isn't paired yet"
+    },
+    {
+      "name": "main_et_feature_off",
+      "value": "Remote direct is turned off"
+    },
+    {
+      "name": "main_et_lan_required",
+      "value": "You must be on the same LAN as the host to enable remote direct"
+    },
+    {
+      "name": "main_et_invalid_https_port",
+      "value": "Invalid host HTTPS port"
+    },
+    {
+      "name": "main_et_missing_host_id",
+      "value": "Missing host identity"
+    },
+    {
+      "name": "main_et_https_port_invalid",
+      "value": "Invalid HTTPS port"
+    },
+    {
+      "name": "main_et_device_id_failed",
+      "value": "Failed to create device identity"
+    },
+    {
+      "name": "main_et_device_id_failed_reason",
+      "value": "Failed to create device identity: %1$s"
+    },
+    {
+      "name": "main_et_challenge_type_error",
+      "value": "Unexpected enrollment challenge response type"
+    },
+    {
+      "name": "main_et_sunshine_upgrade",
+      "value": "This Sunshine version doesn't support remote direct. Please update Sunshine."
+    },
+    {
+      "name": "main_et_proof_failed",
+      "value": "Failed to compute enrollment proof"
+    },
+    {
+      "name": "main_et_config_type_error",
+      "value": "Unexpected enrollment config response type"
+    },
+    {
+      "name": "main_et_host_config_invalid",
+      "value": "Invalid EasyTier configuration received from host"
+    },
+    {
+      "name": "main_et_host_key_changed",
+      "value": "Host EasyTier identity changed. Please pair again."
+    },
+    {
+      "name": "main_et_save_failed",
+      "value": "Failed to save enrollment record: %1$s"
+    },
+    {
+      "name": "main_et_response_too_large",
+      "value": "Enrollment response is too large"
+    },
+    {
+      "name": "main_et_invalid_approval_code",
+      "value": "Host requested confirmation, but the verification code is invalid"
+    },
+    {
+      "name": "main_et_unsupported_or_denied",
+      "value": "Host doesn't support remote direct or denied enrollment"
+    },
+    {
+      "name": "main_et_http_error",
+      "value": "Enrollment request failed: HTTP %1$s"
+    },
+    {
+      "name": "main_et_challenge_invalid",
+      "value": "Invalid enrollment challenge response"
+    },
+    {
+      "name": "main_et_config_invalid_resp",
+      "value": "Invalid enrollment config response"
+    },
+    {
+      "name": "main_et_no_client_cert",
+      "value": "Client pairing certificate is missing. Please pair again."
+    },
+    {
+      "name": "main_et_empty_cert",
+      "value": "Certificate is empty"
+    },
+    {
+      "name": "main_et_sha256_failed",
+      "value": "Failed to compute SHA-256"
+    },
+    {
+      "name": "main_et_record_corrupt",
+      "value": "Invalid remote direct enrollment record format"
+    },
+    {
+      "name": "main_et_keygen_failed",
+      "value": "Failed to generate EasyTier device key"
+    },
+    {
+      "name": "main_et_identity_expired",
+      "value": "Enrollment identity expired. Please set up again."
+    },
+    {
+      "name": "main_et_no_huks",
+      "value": "This device doesn't support HUKS to store remote direct credentials securely"
+    },
+    {
+      "name": "main_et_random_failed",
+      "value": "Failed to generate random bytes"
+    },
+    {
+      "name": "main_et_huks_no_tag",
+      "value": "HUKS didn't return a GCM authentication tag"
+    },
+    {
+      "name": "main_et_huks_bad_len",
+      "value": "Unexpected HUKS encrypted data length"
+    },
+    {
+      "name": "main_et_cred_corrupt",
+      "value": "Remote direct credentials are corrupted"
+    },
+    {
+      "name": "main_et_cred_decrypt_failed",
+      "value": "Failed to decrypt remote direct credentials"
+    },
+    {
+      "name": "main_et_host_pubkey_invalid",
+      "value": "Invalid host public key"
+    },
+    {
+      "name": "main_et_config_verify_failed",
+      "value": "EasyTier configuration validation failed"
+    },
+    {
+      "name": "main_et_device_privkey_invalid",
+      "value": "Invalid device private key"
+    },
+    {
+      "name": "main_et_device_pubkey_invalid",
+      "value": "Invalid device public key"
+    },
+    {
+      "name": "main_et_trusted_hosts_path_empty",
+      "value": "Trusted hosts file path is empty"
     }
   ]
 }

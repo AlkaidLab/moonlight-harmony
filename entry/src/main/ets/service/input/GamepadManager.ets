@@ -15,7 +15,6 @@ import {
 } from '../usbdriver/index';
 import {
   gameControllerService, 
-  AxisType, 
   GameControllerDeviceInfo 
 } from './GameControllerService';
 import { SettingsService, SettingsKeys } from '../SettingsService';
@@ -30,7 +29,7 @@ import { MouseEmulationService, MouseEmulationCallback } from './MouseEmulationS
 import { GamepadVibrationService } from './GamepadVibrationService';
 import { AudioHapticFrameFlag } from '../AudioHapticFrame';
 import {
-  GamepadState, GamepadInfo, GamepadInputListener, DeviceBusType,
+  AxisType, GamepadState, GamepadInfo, GamepadInputListener, DeviceBusType,
   MoonlightButton, GCButton2313Action, GCButton2313ActionCallback,
   MoonlightControllerType, VendorId, ProductId,
   AXIS_MAX, TRIGGER_MAX, SPECIAL_KEYCODE_MIN, SPECIAL_KEYCODE_MAX,
@@ -403,16 +402,11 @@ export class GamepadManager implements UsbDriverListener {
    * 设置 Game Controller Kit 回调
    */
   private setupGCCallbacks(): void {
-    gameControllerService.setDeviceCallback((deviceId, isConnected, info) => {
-      this.handleGCDeviceChange(deviceId, isConnected, info);
-    });
-    
-    gameControllerService.setButtonCallback((deviceId, buttonCode, isPressed) => {
-      this.handleGCButtonEvent(deviceId, buttonCode, isPressed);
-    });
-    
-    gameControllerService.setAxisCallback((deviceId, axisType, x, y) => {
-      this.handleGCAxisEvent(deviceId, axisType, x, y);
+    gameControllerService.setCallbacks({
+      device: (id, connected, info) => this.handleGCDeviceChange(id, connected, info),
+      button: (id, code, pressed) => this.handleGCButtonEvent(id, code, pressed),
+      axis: (id, type, x, y) => this.handleGCAxisEvent(id, type, x, y),
+      mappingChanged: () => this.refreshClickSlots()
     });
   }
   
@@ -443,9 +437,7 @@ export class GamepadManager implements UsbDriverListener {
     // 停止 Game Controller Kit
     try {
       gameControllerService.stopMonitor();
-      gameControllerService.setDeviceCallback(null);
-      gameControllerService.setButtonCallback(null);
-      gameControllerService.setAxisCallback(null);
+      gameControllerService.setCallbacks(null);
       
       // 清理 GC Kit 相关状态
       // 先通知所有 GC Kit 设备断开，并释放槽位
@@ -455,6 +447,7 @@ export class GamepadManager implements UsbDriverListener {
         this.slotOccupied[slot] = false;
       });
       this.gcDeviceIdToSlot.clear();
+      this.clickSlots.clear();
       this.gcDeviceStates.clear();
       this.gcDpadAxisActive.clear();
       this.gcAxisFlushPending.clear();
@@ -1702,16 +1695,16 @@ export class GamepadManager implements UsbDriverListener {
       return;
     }
     
-    // GCK 模式：KeyEvent 通道完全冗余
-    // GCK 原生回调（Axis + Button）已覆盖大部分手柄按键；2313 兼容键已在上方处理。
-    // 所有 KeyEvent 在此静默丢弃，避免与 GCK 回调双通道竞争导致双按。
+    // 其余按键由 GCK 上报，避免双发。R1 由服务按实际来源匹配。
     if (this.useGameControllerKit) {
+      gameControllerService.handleDualSenseKey(deviceId, keyCode, isPressed);
       return;
     }
-    
-    // 传统 InputKit 路径
+
+    // 仅传统路径使用默认设备 0。GCK 不能把未知来源的 R1 分配给玩家 0。
+    const legacyId = deviceId < 0 ? 0 : deviceId;
     const isSpecialKey = this.isSpecialKeyCode(keyCode);
-    const resolvedDeviceId = this.resolveDeviceIdForKeyEvent(deviceId, keyCode, isSpecialKey);
+    const resolvedDeviceId = this.resolveDeviceIdForKeyEvent(legacyId, keyCode, isSpecialKey);
     if (resolvedDeviceId === -1) return;
     
     const state = this.deviceStates.get(resolvedDeviceId);
@@ -1899,6 +1892,7 @@ export class GamepadManager implements UsbDriverListener {
    * 只接受唯一的物理标识匹配，避免多手柄或混合模式下错误回退到槽位 0。
    */
   private refreshUsbControllerMappings(): void {
+    this.refreshClickSlots();
     this.usbControllerIdToGcDeviceId.clear();
     this.usbControllerIdToSlot.clear();
     if (!this.useGameControllerKit) return;
@@ -2028,6 +2022,7 @@ export class GamepadManager implements UsbDriverListener {
     this.slotOccupied = [false, false, false, false];
     this.deviceKeyToSlot.clear();
     this.gcDeviceIdToSlot.clear();
+    this.clickSlots.clear();
     this.gcPhysicalAddressToDeviceId.clear();
     this.gcDeviceInfoCache.clear();
     this.usbControllerIdToGcDeviceId.clear();
@@ -2081,12 +2076,11 @@ export class GamepadManager implements UsbDriverListener {
     // 清理 Game Controller Kit
     if (this.useGameControllerKit) {
       gameControllerService.stopMonitor();
-      gameControllerService.setDeviceCallback(null);
-      gameControllerService.setButtonCallback(null);
-      gameControllerService.setAxisCallback(null);
+      gameControllerService.setCallbacks(null);
       gameControllerService.uninit();
       this.gcDeviceStates.clear();
       this.gcDeviceIdToSlot.clear();
+      this.clickSlots.clear();
       this.gcPhysicalAddressToDeviceId.clear();
       this.gcDeviceInfoCache.clear();
       this.usbControllerIdToGcDeviceId.clear();
@@ -2353,6 +2347,19 @@ export class GamepadManager implements UsbDriverListener {
       ? batteryPercent
       : LI_BATTERY_PERCENTAGE_UNKNOWN;
     this.controllerBatteryCallback(slot, batteryState, reportedPercent);
+  }
+
+  private clickSlots = new Set<number>();
+
+  private refreshClickSlots(): void {
+    this.clickSlots.clear();
+    this.gcDeviceIdToSlot.forEach((slot: number, id: string) => {
+      if (gameControllerService.isDualSense(id)) this.clickSlots.add(slot);
+    });
+  }
+
+  hasDualSenseClick(controllerNumber: number): boolean {
+    return this.clickSlots.has(controllerNumber);
   }
 
   /** 获取指定槽位 USB 驱动报告的触摸板/电池能力（用于 arrival 能力包）。 */

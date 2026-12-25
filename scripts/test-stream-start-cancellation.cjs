@@ -182,10 +182,12 @@ function sessionFixture() {
   const calls = [];
   const noop = () => {};
   const { StreamingSession } = loadArkTsModule('entry/src/main/ets/service/streaming/StreamingSession.ets', {
+    getSurroundAudioInfo: () => 2,
     nativeLib: {},
     MoonlightButton: {},
     AudioVibrationService: class { stop() {} },
-    GamepadManager: { getInstance: () => ({ setControllerTouchCallback: noop, stopAllSensors: noop }) },
+    GamepadManager: { getInstance: () => ({ setControllerTouchCallback: noop, stopAllSensors: noop,
+      setSensorDataCallback: noop, setControllerBatteryCallback: noop }) },
     Logger: { info: noop, warn: noop, error: noop },
     sampleDisplayBrightness: async () => null,
     ComputerManager: { getInstance: () => ({ invalidateServerInfoCache: () => calls.push('invalidate') }) },
@@ -212,6 +214,36 @@ function sessionFixture() {
   }
   return { makeSession, calls, StreamingSession };
 }
+
+test('HDR report remembers actual HDR entry, not an SDR fallback after an HLG request', async () => {
+  const { StreamingSession } = sessionFixture();
+  const session = new StreamingSession();
+  session.config = { hdr: true, hdrMode: 2 };
+  session.isRunning = true;
+  let callbacks;
+  session.nativeModule = { init(value) { callbacks = value; } };
+  await session.initializeNative();
+  StreamingSession.getDecoderCapabilities = () => ({ supportsHEVC: true });
+  session.resolveBrightnessRange = async () => null;
+  session.riKey = new Uint8Array(16);
+  session.nvHttp = { launchApp: async (_, config) => {
+    assert.equal(config.hdrMode, 2);
+    return 'rtsp://host';
+  } };
+  await session.launchApp(0);
+  assert.equal(session.stats.hdrMode, 0);
+  callbacks.drSetup(0x0100, 1920, 1080, 60);
+  assert.equal(session.config.hdr, false);
+  assert.equal(session.stats.hdrMode, 0);
+  callbacks.drSetup(0x0200, 1920, 1080, 60);
+  callbacks.setHdrMode(false, false);
+  assert.equal(session.config.hdr, false);
+  assert.equal(session.stats.hdrMode, 2);
+  session.stats.hdrMode = 0;
+  callbacks.setHdrMode(true, false);
+  callbacks.setHdrMode(false, false);
+  assert.equal(session.stats.hdrMode, 2);
+});
 
 test('unavailable native RTT does not reuse a previous network latency', () => {
   const { makeSession } = sessionFixture();

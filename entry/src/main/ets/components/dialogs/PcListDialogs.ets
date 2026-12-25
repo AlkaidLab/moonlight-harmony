@@ -22,6 +22,8 @@ import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Them
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
 import { Str } from '../../common/Str';
+import { BILIBILI, DOUYIN, HEYBOX, XIAOHONGSHU, openSocialLink } from '../../utils/SocialLink';
+import { DIALOG_CLOSE_BUTTON_SIZE, DialogCloseButton } from './DialogCloseButton';
 
 const GITHUB_URL = 'https://github.com/AlkaidLab/moonlight-harmony';
 const QQ_GROUP_NUMBER = '103206957';
@@ -101,96 +103,171 @@ export struct PinDialogView {
   }
 }
 
-/**
- * 关于对话框
- */
-@Component
+const ABOUT_DIALOG_WIDTH = '90%';
+const ABOUT_DIALOG_MAX_WIDTH = 420;
+const ABOUT_DIALOG_MAX_HEIGHT = '70%';
+const ABOUT_HEADER_TOP = 20;
+const ABOUT_HEADER_BOTTOM = AppSpacing.Medium;
+const ABOUT_HEADER_HEIGHT = ABOUT_HEADER_TOP + DIALOG_CLOSE_BUTTON_SIZE + ABOUT_HEADER_BOTTOM;
+const ABOUT_CONTENT_MAX_HEIGHT = `calc(${ABOUT_DIALOG_MAX_HEIGHT} - ${ABOUT_HEADER_HEIGHT}vp)`;
+
+const TILE_SIZE = AppSizes.ButtonMedium;
+const TILE_RADIUS = 13;
+const TILE_GLYPH_SIZE = 26;
+const BILIBILI_COLOR = '#FB7299';
+
+@CustomDialog
 export struct AboutDialogView {
-  onClose: () => void = () => {};
+  controller: CustomDialogController;
 
   build() {
-    Stack() {
-      // 背景遮罩
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor('#66000000')
-        .onClick(() => { this.onClose(); })
-
-      // 对话框
-      Column() {
-        Image($r('app.media.app_icon'))
-          .width(80)
-          .height(80)
-          .borderRadius(16)
-          .objectFit(ImageFit.Cover)
-          .margin({ bottom: AppSpacing.Medium })
-
-        Text(APP_NAME)
-          .fontSize(AppSizes.FontLargeTitle)
+    Column() {
+      // 标题栏（左侧标题 + 右上角关闭按钮）
+      Row() {
+        Text(Str.get($r('app.string.main_about_title')))
+          .fontSize(AppSizes.FontHeadline)
           .fontWeight(FontWeight.Bold)
-          .fontColor(AppColors.Primary)
-          .margin({ bottom: AppSpacing.Small })
+          .fontColor(AppColors.TextPrimary)
 
-        Text(AboutDialogView.getVersionInfo())
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
+        Blank()
+
+        DialogCloseButton({
+          onTap: () => { this.controller.close(); }
+        })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, top: ABOUT_HEADER_TOP, bottom: ABOUT_HEADER_BOTTOM })
+
+      // 内容（可滚动，矮窗口 / 分屏下也能访问全部入口）
+      Scroll() {
+        Column() {
+          Image($r('app.media.app_icon'))
+            .width(AppSizes.AvatarXLarge)
+            .height(AppSizes.AvatarXLarge)
+            .borderRadius(AppSizes.RadiusXLarge)
+            .objectFit(ImageFit.Cover)
+            .margin({ bottom: AppSpacing.Medium })
+
+          Text(APP_NAME)
+            .fontSize(AppSizes.FontLargeTitle)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.Primary)
+            .margin({ bottom: AppSpacing.Small })
+
+          Text(AboutDialogView.getVersionInfo())
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .margin({ bottom: AppSpacing.Large })
+
+          Text(Str.get($r('app.string.main_about_desc')))
+            .fontSize(AppSizes.FontBody)
+            .fontColor(AppColors.TextSecondary)
+            .textAlign(TextAlign.Center)
+            .margin({ bottom: AppSpacing.Small })
+
+          Text(Str.get($r('app.string.main_about_support')))
+            .fontSize(AppSizes.FontCaption)
+            .fontColor(AppColors.TextTertiary)
+            .textAlign(TextAlign.Center)
+            .margin({ bottom: AppSpacing.Large })
+
+          // 官方社媒入口
+          this.SectionHeader(Str.get($r('app.string.main_about_follow_us')))
+
+          Row() {
+            this.IconTile($r('app.media.ic_social_bilibili'), Str.get($r('app.string.main_social_bilibili')),
+              () => { openSocialLink(BILIBILI); }, BILIBILI_COLOR)
+            this.IconTile($r('app.media.ic_social_xiaohongshu'), Str.get($r('app.string.main_social_xiaohongshu')),
+              () => { openSocialLink(XIAOHONGSHU); })
+            this.IconTile($r('app.media.ic_social_douyin'), Str.get($r('app.string.main_social_douyin')),
+              () => { openSocialLink(DOUYIN); })
+            this.IconTile($r('app.media.ic_social_heybox'), Str.get($r('app.string.main_social_heybox')),
+              () => { openSocialLink(HEYBOX); })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Top)
+          .padding({ left: AppSpacing.Small, right: AppSpacing.Small })
           .margin({ bottom: AppSpacing.Large })
 
-        Text(Str.get($r('app.string.main_about_desc')))
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
-          .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.Small })
+          // 社区入口
+          this.SectionHeader(Str.get($r('app.string.main_about_contact_us')))
 
-        Text(Str.get($r('app.string.main_about_support')))
-          .fontSize(AppSizes.FontCaption)
-          .fontColor(AppColors.TextTertiary)
-          .textAlign(TextAlign.Center)
-          .margin({ bottom: AppSpacing.XLarge })
-
-        // 按钮组
-        Row() {
-          Button('GitHub')
-            .height(40)
-            .fontSize(AppSizes.FontBody)
-            .fontColor(Color.White)
-            .backgroundColor('#24292e')
-            .borderRadius(AppSizes.RadiusMedium)
-            .layoutWeight(1)
-            .onClick(() => { AboutDialogView.openUrl(GITHUB_URL); })
-
-          Button(Str.get($r('app.string.main_copy_qq')))
-            .height(40)
-            .fontSize(AppSizes.FontBody)
-            .fontColor(Color.White)
-            .backgroundColor('#12B7F5')
-            .borderRadius(AppSizes.RadiusMedium)
-            .layoutWeight(1)
-            .margin({ left: AppSpacing.Medium })
-            .onClick(() => { AboutDialogView.copyQQGroupNumber(); })
+          Row({ space: AppSpacing.XXXLarge }) {
+            this.IconTile($r('app.media.ic_social_github'), 'GitHub',
+              () => { AboutDialogView.openUrl(GITHUB_URL); })
+            this.IconTile($r('app.media.ic_social_qq'), Str.get($r('app.string.main_social_qq_group')),
+              () => { AboutDialogView.copyQQGroupNumber(); })
+          }
         }
         .width('100%')
-        .margin({ bottom: AppSpacing.Medium })
-
-        Button(Str.get($r('app.string.main_close')))
-          .width('100%')
-          .height(44)
-          .fontSize(AppSizes.FontBody)
-          .fontColor(AppColors.TextSecondary)
-          .backgroundColor(Color.Transparent)
-          .onClick(() => { this.onClose(); })
+        .padding({ left: AppSpacing.XLarge, right: AppSpacing.XLarge, bottom: AppSpacing.XLarge })
+        .alignItems(HorizontalAlign.Center)
       }
-      .width('85%')
-      .padding(AppSpacing.XLarge)
-      .backgroundColor(AppColors.Surface)
-      .borderRadius(AppSizes.RadiusXLarge)
-      .alignItems(HorizontalAlign.Center)
+      .width('100%')
+      .constraintSize({ maxHeight: ABOUT_CONTENT_MAX_HEIGHT })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
-    .width('100%')
-    .height('100%')
+    .width(ABOUT_DIALOG_WIDTH)
+    .constraintSize({ maxWidth: ABOUT_DIALOG_MAX_WIDTH })
+    .backgroundColor(AppColors.Background)
+    .borderRadius(32)
     .transition(TransitionEffect.OPACITY.animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })
       .combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }).animation({ duration: AppAnimation.Normal, curve: Curve.EaseOut })))
+  }
+
+  @Builder
+  SectionHeader(title: string) {
+    Row({ space: AppSpacing.Medium }) {
+      Divider()
+        .strokeWidth(1)
+        .color(AppColors.Divider)
+        .layoutWeight(1)
+
+      Text(title)
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextTertiary)
+
+      Divider()
+        .strokeWidth(1)
+        .color(AppColors.Divider)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+    .margin({ bottom: AppSpacing.Medium })
+  }
+
+  @Builder
+  IconTile(icon: Resource, label: string, action: () => void, glyphBackground?: string) {
+    Column() {
+      if (glyphBackground) {
+        Stack() {
+          Image(icon)
+            .width(TILE_GLYPH_SIZE)
+            .height(TILE_GLYPH_SIZE)
+        }
+        .width(TILE_SIZE)
+        .height(TILE_SIZE)
+        .borderRadius(TILE_RADIUS)
+        .backgroundColor(glyphBackground)
+      } else {
+        Image(icon)
+          .width(TILE_SIZE)
+          .height(TILE_SIZE)
+          .borderRadius(TILE_RADIUS)
+          .objectFit(ImageFit.Cover)
+          .border({ width: 1, color: AppColors.CardBorder })
+      }
+
+      Text(label)
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextSecondary)
+        .margin({ top: 6 })
+    }
+    .onClick(() => action())
   }
 
   static getVersionInfo(): string {
@@ -202,12 +279,12 @@ export struct AboutDialogView {
     }
   }
 
-  static openUrl(url: string): void {
+  static async openUrl(url: string): Promise<void> {
     try {
       // getContext 已废弃；静态方法内无法用 this.getUIContext()，改用全局 UIContext 载体
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       const want: Want = { action: 'ohos.want.action.viewData', uri: url };
-      context.startAbility(want);
+      await context.startAbility(want);
     } catch (_e) {
       ToastQueue.show({ message: Str.get($r('app.string.main_open_link_failed')) });
     }

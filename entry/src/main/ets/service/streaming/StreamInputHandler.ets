@@ -762,7 +762,7 @@ export class StreamInputHandler {
 
     if (isGamepadKey) {
       // 手柄按键 → 转发给 GamepadManager
-      const deviceId = event.deviceId ?? 0;
+      const deviceId = event.deviceId ?? -1;
       // 学习该 deviceId 为手柄设备（用于后续 DPad 方向键过滤）
       if (deviceId > 0) {
         this.knownGamepadDeviceIds.add(deviceId);
@@ -1020,7 +1020,7 @@ export class StreamInputHandler {
    *
    * 启动条件在内部判断（而非调用方判断），保证所有启动路径口径一致：
    * - 设置开关 enableKeyInterceptor 关闭时不启动（force=true 可跳过该检查，
-   *   供串流菜单反劫持卡片使用——用户显式意图优先于持久化设置）；
+   *   供串流菜单按键直通卡片使用——用户显式意图优先于持久化设置）；
    * - 无按键注入 API（API 13 以下老设备）时强制跳过——拦截器是消费型的，
    *   音量键被吃掉后无法回注。与设置页的 keyInterceptorAvailable 检查一致，
    *   这里兜底覆盖从未打开过设置页的场景。
@@ -1056,7 +1056,7 @@ export class StreamInputHandler {
         if (deviceId > 0) {
           this.knownGamepadDeviceIds.add(deviceId);
         }
-        this.gamepadManager?.handleKeyEvent(0, keyCode, isPressed);
+        this.gamepadManager?.handleKeyEvent(deviceId, keyCode, isPressed);
         return;
       }
 

@@ -8,7 +8,7 @@
  * (at your option) any later version.
  */
 
-import { APP_NAME, APP_SUBTITLE } from '../common/AppBrand';
+import { APP_NAME } from '../common/AppBrand';
 import { AppNav } from '../common/AppNav';
 import { AppColors } from '../common/Theme';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
@@ -252,7 +252,7 @@ struct Index {
             .opacity(this.titleOpacity)
             .translate({ y: this.titleTranslateY })
 
-          Text(APP_SUBTITLE)
+          Text(Str.get($r('app.string.main_app_subtitle')))
             .fontSize(14)
             .fontColor(AppColors.TextSecondary)
             .opacity(this.harmonyOpacity)

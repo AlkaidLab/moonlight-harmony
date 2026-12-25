@@ -9,10 +9,11 @@
  */
 
 import { APP_NAME } from '../common/AppBrand';
+import { BrightnessDiagnostics } from '../components/BrightnessDiagnostics';
 import { display } from '@kit.ArkUI';
 import { AppNav } from '../common/AppNav';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
-import { common, Want, bundleManager } from '@kit.AbilityKit';
+import { common, Want, bundleManager, abilityAccessCtrl } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { getSupportedDisplayRates } from '../utils/DisplayFrameRate';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
@@ -40,7 +41,7 @@ import { DialogCloseButton } from '../components/dialogs/DialogCloseButton';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
-import { SettingsKeys, UiSettings } from '../service/SettingsService';
+import { SettingsKeys, SettingsService, UiSettings } from '../service/SettingsService';
 import {
   AudioConfigIds,
   AudioVibrationSceneIds,
@@ -119,6 +120,7 @@ interface PickerConfig {
  */
 interface SettingItem {
   title: string;
+  wrapDescription?: boolean;
   subtitle?: string;
   tooltip?: string;
   type: 'toggle' | 'select' | 'input' | 'action' | 'slider' | 'segment' | 'grid' | 'overlayPreview';
@@ -197,6 +199,7 @@ struct SettingsPageV2 {
   @State enableHdr: boolean = false;
   @State hdrMode: string = 'HDR10';  // 'HDR10' or 'HLG'
   @State enableHdrHighBrightness: boolean = false;
+  @State autoReportHdrBrightness: boolean = false;
   @State hdrBrightnessOverride: boolean = false;
   @State hdrPeakBrightnessNits: number = 1000;
   @State videoFormat: string = VideoFormatIds.AUTO;
@@ -233,17 +236,20 @@ struct SettingsPageV2 {
   @State multiController: boolean = true;
   @State flipFaceButtons: boolean = false;
   @State deadzone: number = 7;
+  @State dualSenseGckMapping: boolean = true;
   @State gamepadMotionSensors: boolean = true;
   @State gamepadMotionFallback: boolean = false;
   @State gamepadTouchpadMouse: boolean = false;
   @State enableStartKeyMenu: boolean = true;
   @State enableKeyInterceptor: boolean = false;
-  @State keyInterceptorAvailable: boolean = false;  // 按键注入 API 是否可用（API 13+ 才支持反劫持）
+  @State keyInterceptorAvailable: boolean = false;  // 按键注入 API 是否可用（API 13+ 才支持按键直通）
   @State gcButtonHomeMapping: string = 'guide';  // 2313键（Guide/Mode 兼容键）动作映射
   @State usbDriverEnabled: boolean = false;  // 默认关闭 USB 手柄驱动
   @State forceUsbDriverOnly: boolean = false;  // 强制纯 USB 驱动模式
   @State ddkHighSpeedPolling: boolean = false;  // USB 驱动高速轮询
   @State usbForwardingEnabled: boolean = false;  // USB/IP 反向隧道转发
+  @State usbDualSenseMic: boolean | undefined = undefined;
+  @State usbDualSenseMicSaving: boolean = false;
   
   // 输入 - 屏幕控制器
   @State enableOnscreenControls: boolean = false;
@@ -281,6 +287,7 @@ struct SettingsPageV2 {
   @State enableSyncDecode: boolean = false;  // 同步解码模式，默认禁用
   @State enableVrr: boolean = false;  // VRR 可变刷新率，默认禁用
   @State enableVsync: boolean = false;
+  @State timestampImmediateFrames: boolean = false;
   @State enableHostPacedPresentation: boolean = true;
   @State enablePostProcess: boolean = false;  // 后处理滤镜（暗区抖动补偿）
   @State upscaleMode: number = 0;             // 超分辨率模式
@@ -322,6 +329,7 @@ struct SettingsPageV2 {
   @State backgroundImageType: string = 'default';
   @State backgroundImageUrl: string = '';
   @State resumeStream: boolean = false;
+  @State private showBrightnessDiagnostics: boolean = false;
   @State developerMode: boolean = false;  // 开发者模式
   @State developerUnlockBusy: boolean = false;
   private devKeyActivated: boolean = false;  // 激活码已验证过
@@ -565,6 +573,8 @@ struct SettingsPageV2 {
   }
 
   private async loadSettings(): Promise<void> {
+    this.isLoading = true;
+    this.usbDualSenseMic = undefined;
     try {
       // 视频设置
       this.resolution = await PreferencesUtil.get<string>(SettingsKeys.RESOLUTION, '1080p');
@@ -592,6 +602,7 @@ struct SettingsPageV2 {
       this.enableHdr = await this.loadBoolean(SettingsKeys.ENABLE_HDR, false);
       this.hdrMode = await PreferencesUtil.get<string>(SettingsKeys.HDR_MODE, 'HDR10');
       this.enableHdrHighBrightness = await this.loadBoolean(SettingsKeys.ENABLE_HDR_HIGH_BRIGHTNESS, false);
+      this.autoReportHdrBrightness = await this.loadBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false);
       this.hdrBrightnessOverride = await this.loadBoolean(SettingsKeys.HDR_BRIGHTNESS_OVERRIDE, false);
       this.hdrPeakBrightnessNits = await PreferencesUtil.get<number>(SettingsKeys.HDR_PEAK_BRIGHTNESS_NITS, 1000);
       this.videoFormat = await this.getEnumSetting(SettingsKeys.VIDEO_FORMAT, VideoFormatIds.AUTO);
@@ -626,12 +637,13 @@ struct SettingsPageV2 {
       this.multiController = await this.loadBoolean(SettingsKeys.MULTI_CONTROLLER, true);
       this.flipFaceButtons = await this.loadBoolean(SettingsKeys.FLIP_FACE_BUTTONS, false);
       this.deadzone = await PreferencesUtil.get<number>(SettingsKeys.DEADZONE, 7);
+      this.dualSenseGckMapping = await this.loadBoolean(SettingsKeys.DUALSENSE_GCK_MAPPING, true);
       this.gamepadMotionSensors = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_SENSORS, true);
       this.gamepadMotionFallback = await this.loadBoolean(SettingsKeys.GAMEPAD_MOTION_FALLBACK, false);
       this.gamepadTouchpadMouse = await this.loadBoolean(SettingsKeys.GAMEPAD_TOUCHPAD_MOUSE, false);
       this.enableStartKeyMenu = await this.loadBoolean(SettingsKeys.ENABLE_START_KEY_MENU, true);
-      this.enableKeyInterceptor = await this.loadBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, true);
-      // 检查按键注入 API 是否可用（API 13+），不可用则强制禁用反劫持
+      this.enableKeyInterceptor = await this.loadBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, false);
+      // 检查按键注入 API 是否可用（API 13+），不可用则强制禁用按键直通
       this.keyInterceptorAvailable = InputInterceptorService.getInstance().isInjectApiAvailable();
       if (!this.keyInterceptorAvailable && this.enableKeyInterceptor) {
         this.enableKeyInterceptor = false;
@@ -642,6 +654,7 @@ struct SettingsPageV2 {
       this.forceUsbDriverOnly = await this.loadBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
       this.ddkHighSpeedPolling = await this.loadBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false);
       this.usbForwardingEnabled = await this.loadBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false);
+      this.usbDualSenseMic = await SettingsService.readDualSenseMic();
       
       // 输入 - 屏幕控制器
       this.enableOnscreenControls = await this.loadBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
@@ -679,6 +692,7 @@ struct SettingsPageV2 {
       this.enableSyncDecode = await this.loadBoolean(SettingsKeys.ENABLE_SYNC_DECODE, false);  // 默认禁用
       this.enableVrr = await this.loadBoolean(SettingsKeys.ENABLE_VRR, false);  // VRR 默认禁用
       this.enableVsync = await this.loadBoolean(SettingsKeys.ENABLE_VSYNC, false);
+      this.timestampImmediateFrames = await this.loadBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false);
       this.enableHostPacedPresentation = await this.loadBoolean(
         SettingsKeys.ENABLE_HOST_PACED_PRESENTATION, true);
       this.enablePostProcess = await this.loadBoolean(SettingsKeys.ENABLE_POST_PROCESS, false);
@@ -811,14 +825,46 @@ struct SettingsPageV2 {
     return normalizeSettingValue(key, stored);
   }
 
-  private async saveSetting(key: string, value: string | boolean | number): Promise<void> {
+  private async toggleDualSenseMic(): Promise<void> {
+    if (this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving) return;
+    this.usbDualSenseMicSaving = true;
+    try {
+      const enabled = !this.usbDualSenseMic;
+      if (enabled) {
+        try {
+          const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+          const grant = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(
+            context, ['ohos.permission.MICROPHONE']);
+          if (grant.authResults[0] !== abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+            ToastQueue.show({ message: Str.get($r('app.string.settings_usb_dualsense_mic_perm_denied')), duration: 2500 });
+            return;
+          }
+        } catch {
+          ToastQueue.show({ message: Str.get($r('app.string.settings_usb_dualsense_mic_perm_error')), duration: 2500 });
+          return;
+        }
+      }
+      if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
+        this.usbDualSenseMic = enabled;
+      } else {
+        // put() may have changed the live cache before flush() failed.
+        this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+      }
+    } finally {
+      this.usbDualSenseMicSaving = false;
+    }
+  }
+
+  private async saveSetting(key: string, value: string | boolean | number): Promise<boolean> {
     try {
       await PreferencesUtil.put(key, value);
-      SettingsBackupService.scheduleAutoSave();
     } catch (error) {
       Logger.error('SettingsPageV2', 'Failed to save setting:', error);
       this.showToast(Str.get($r('app.string.settings_save_failed')));
+      return false;
     }
+    SettingsBackupService.scheduleAutoSave();
+    return true;
   }
 
   /**
@@ -949,7 +995,7 @@ struct SettingsPageV2 {
    * 统一底部弹窗内容
    */
   private getBottomSheetTitle(): string {
-    return this.bottomSheetType === 'resolution' ? '添加自定义分辨率' : this.textInputTitle;
+    return this.bottomSheetType === 'resolution' ? Str.get($r('app.string.settings_custom_res_add_title')) : this.textInputTitle;
   }
 
   @Builder
@@ -1481,7 +1527,9 @@ struct SettingsPageV2 {
                 title: Str.get($r('app.string.settings_hdr_peak_override')),
                 subtitle: this.hdrBrightnessOverride
                   ? Str.get($r('app.string.settings_hdr_peak_override_desc'), this.hdrPeakBrightnessNits)
-                  : Str.get($r('app.string.settings_hdr_peak_auto_desc')),
+                  : (this.developerMode && this.autoReportHdrBrightness
+                    ? Str.get($r('app.string.settings_hdr_peak_auto_desc'))
+                    : Str.get($r('app.string.settings_hdr_peak_host_desc'))),
                 type: 'toggle',
                 visible: this.enableHdr,
                 value: this.hdrBrightnessOverride,
@@ -1835,6 +1883,16 @@ struct SettingsPageV2 {
                 }
               },
               {
+                title: Str.get($r('app.string.settings_dualsense_gck_mapping')),
+                subtitle: Str.get($r('app.string.settings_dualsense_gck_mapping_desc')),
+                type: 'toggle',
+                value: this.dualSenseGckMapping,
+                action: () => {
+                  this.dualSenseGckMapping = !this.dualSenseGckMapping;
+                  this.saveSetting(SettingsKeys.DUALSENSE_GCK_MAPPING, this.dualSenseGckMapping);
+                }
+              },
+              {
                 title: Str.get($r('app.string.settings_gamepad_motion')),
                 subtitle: Str.get($r('app.string.settings_gamepad_motion_desc')),
                 type: 'toggle',
@@ -2013,6 +2071,7 @@ struct SettingsPageV2 {
               },
               {
                 title: Str.get($r('app.string.settings_usb_forward')),
+                wrapDescription: true,
                 subtitle: Str.get($r('app.string.settings_usb_forward_desc')),
                 type: 'toggle',
                 value: this.usbForwardingEnabled,
@@ -2024,6 +2083,17 @@ struct SettingsPageV2 {
                     duration: 2500
                   });
                 }
+              },
+              {
+                title: Str.get($r('app.string.settings_usb_dualsense_mic')),
+                subtitle: this.isLoading ? Str.get($r('app.string.settings_usb_dualsense_mic_loading'))
+                  : this.usbDualSenseMic === undefined
+                    ? Str.get($r('app.string.settings_usb_dualsense_mic_read_failed'))
+                    : Str.get($r('app.string.settings_usb_dualsense_mic_desc')),
+                type: this.isLoading || this.usbDualSenseMic === undefined ? 'action' : 'toggle',
+                value: this.usbDualSenseMic,
+                disabled: this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving,
+                action: () => { this.toggleDualSenseMic(); }
               },
               {
                 title: Str.get($r('app.string.settings_gamepad_test')),
@@ -2303,8 +2373,8 @@ struct SettingsPageV2 {
                 }
               },
               {
-                title: '异地直连',
-                subtitle: '同网配对时自动开通；在外网点主机即可尝试 EasyTier P2P 直连，无需手动组网或 VPN',
+                title: Str.get($r('app.string.settings_direct_connect')),
+                subtitle: Str.get($r('app.string.settings_direct_connect_desc')),
                 type: 'toggle',
                 value: this.easyTierDirectEnabled,
                 action: () => {
@@ -2314,7 +2384,7 @@ struct SettingsPageV2 {
                     try {
                       EasyTierDirectService.getInstance().disable();
                     } catch (err) {
-                      this.showToast('停止直连失败，请重试');
+                      this.showToast(Str.get($r('app.string.main_direct_stop_failed')));
                     }
                   }
                 }
@@ -2653,6 +2723,37 @@ struct SettingsPageV2 {
                 action: () => {
                   this.toggleDeveloperMode();
                 }
+              },
+              {
+                title: Str.get($r('app.string.settings_timestamp_immediate')),
+                subtitle: Str.get($r('app.string.settings_timestamp_immediate_desc')),
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.timestampImmediateFrames,
+                action: () => {
+                  this.timestampImmediateFrames = !this.timestampImmediateFrames;
+                  this.saveSetting(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, this.timestampImmediateFrames);
+                }
+              },
+              {
+                title: Str.get($r('app.string.settings_auto_report_hdr')),
+                subtitle: this.hdrBrightnessOverride
+                  ? Str.get($r('app.string.settings_auto_report_hdr_override_desc'))
+                  : Str.get($r('app.string.settings_auto_report_hdr_desc')),
+                type: 'toggle',
+                visible: this.developerMode,
+                value: this.autoReportHdrBrightness,
+                action: () => {
+                  this.autoReportHdrBrightness = !this.autoReportHdrBrightness;
+                  this.saveSetting(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, this.autoReportHdrBrightness);
+                }
+              },
+              {
+                title: Str.get($r('app.string.stream_brightness_diag')),
+                subtitle: Str.get($r('app.string.settings_brightness_diag_desc')),
+                type: 'action',
+                visible: this.developerMode,
+                action: () => { this.showBrightnessDiagnostics = true; }
               }
             ]
           })
@@ -2761,17 +2862,26 @@ struct SettingsPageV2 {
                 title: Str.get($r('app.string.settings_import')),
                 subtitle: Str.get($r('app.string.settings_import_desc')),
                 type: 'action',
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 action: async () => {
-                  if (await SettingsBackupService.importFromFile()) {
-                    // 其余设置项重启后才生效；USB 网段这里顺手重读，否则副标题和输入框里还是导入前的列表，
-                    // 再保存一次就把导入的网段盖掉
-                    await this.loadUsbSubnetsText();
+                  if (this.isLoading || this.usbDualSenseMicSaving) return;
+                  this.usbDualSenseMicSaving = true;
+                  try {
+                    if (await SettingsBackupService.importFromFile()) {
+                      // 避免再次编辑时用导入前的网段覆盖新列表。
+                      await this.loadUsbSubnetsText();
+                    }
+                  } finally {
+                    // 导入也可能在清空旧值后失败，始终以当前偏好为准。
+                    this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+                    this.usbDualSenseMicSaving = false;
                   }
                 }
               } as SettingItem,
               {
                 title: Str.get($r('app.string.settings_reset')),
                 subtitle: Str.get($r('app.string.settings_reset_desc')),
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 type: 'action',
                 action: () => {
                   this.confirmResetSettings();
@@ -2896,7 +3006,17 @@ struct SettingsPageV2 {
     } as SheetOptions)
     }
     .hideTitleBar(true)
+    .bindSheet($$this.showBrightnessDiagnostics, this.BrightnessSheet(), {
+      title: { title: Str.get($r('app.string.stream_brightness_diag')) },
+      height: SheetSize.LARGE,
+      backgroundColor: AppColors.Background
+    } as SheetOptions)
     .onShown(() => this.onPageShow())
+  }
+
+  @Builder
+  BrightnessSheet() {
+    BrightnessDiagnostics()
   }
 
   @Builder
@@ -3368,8 +3488,11 @@ struct SettingsPageV2 {
         }
       }
       .width('100%')
-      .height(item.type === 'slider' ? 70 : 60)
-      .padding({ left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium })
+      .constraintSize({ minHeight: item.type === 'slider' ? 70 : 60 })
+      .padding({
+        left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium,
+        top: item.wrapDescription ? AppSpacing.Small : 0, bottom: item.wrapDescription ? AppSpacing.Small : 0
+      })
       .backgroundColor(item.isRemoteChild ? AppColors.SurfaceDark : Color.Transparent)
       .focusable(!item.disabled)
       .focusOnTouch(true)
@@ -3766,6 +3889,7 @@ struct SettingsPageV2 {
    * 确认还原默认设置
    */
   private confirmResetSettings(): void {
+    if (this.isLoading || this.usbDualSenseMicSaving) return;
     try {
       this.getUIContext().getPromptAction().showDialog({
         title: Str.get($r('app.string.settings_reset')),
@@ -3776,6 +3900,11 @@ struct SettingsPageV2 {
         ]
       }).then(async (result) => {
         if (result.index === 0) {
+          if (this.isLoading || this.usbDualSenseMicSaving) {
+            this.showToast(Str.get($r('app.string.settings_busy_retry')));
+            return;
+          }
+          this.isLoading = true;
           const appearanceWasReady = this.appearanceSettingsReady;
           try {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -3787,9 +3916,11 @@ struct SettingsPageV2 {
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> =>
               ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
                 (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
-            this.loadSettings();
+            await this.loadSettings();
             this.showToast(Str.get($r('app.string.settings_reset_done')));
           } catch (e) {
+            this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+            this.isLoading = false;
             this.appearanceSettingsReady = appearanceWasReady;
             this.showToast(Str.get($r('app.string.settings_reset_failed')));
           }

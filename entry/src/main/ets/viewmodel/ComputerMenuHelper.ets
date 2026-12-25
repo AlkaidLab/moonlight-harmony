@@ -77,8 +77,8 @@ export class ComputerMenuHelper {
         const directKey = `action_${actionIndex++}`;
         actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
         options.push({
-          title: '异地直连',
-          subtitle: '通过 EasyTier P2P 直连这台主机',
+          title: Str.get($r('app.string.main_direct_connect')),
+          subtitle: Str.get($r('app.string.main_direct_connect_desc')),
           value: directKey
         });
       }
@@ -133,7 +133,7 @@ export class ComputerMenuHelper {
       const hostWebUiKey = `action_${actionIndex++}`;
       actionMap.set(hostWebUiKey, () => callbacks.onHostWebUi(computer));
       options.push({
-        title: 'host Settings',
+        title: Str.get($r('app.string.main_webui')),
         subtitle: Str.get($r('app.string.main_webui_desc')),
         value: hostWebUiKey
       });
@@ -143,16 +143,16 @@ export class ComputerMenuHelper {
         const directOffKey = `action_${actionIndex++}`;
         actionMap.set(directOffKey, () => callbacks.onDirectDisconnect(computer));
         options.push({
-          title: '断开异地直连',
-          subtitle: '停止 EasyTier P2P 隧道，回到局域网连接',
+          title: Str.get($r('app.string.main_direct_disconnect')),
+          subtitle: Str.get($r('app.string.main_direct_disconnect_desc')),
           value: directOffKey
         });
       } else {
         const directKey = `action_${actionIndex++}`;
         actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
         options.push({
-          title: '异地直连',
-          subtitle: '通过 EasyTier P2P 直连这台主机',
+          title: Str.get($r('app.string.main_direct_connect')),
+          subtitle: Str.get($r('app.string.main_direct_connect_desc')),
           value: directKey
         });
       }

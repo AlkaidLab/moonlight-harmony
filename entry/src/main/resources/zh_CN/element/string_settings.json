@@ -394,7 +394,7 @@
     },
     {
       "name": "settings_hdr_peak_auto_desc",
-      "value": "自动测量本机亮度；过曝或偏暗时可手动指定上报值"
+      "value": "当前自动上报，开启校准后优先使用手动值"
     },
     {
       "name": "settings_hdr_peak",
@@ -746,11 +746,11 @@
     },
     {
       "name": "settings_intercept",
-      "value": "按键反劫持"
+      "value": "串流按键直通"
     },
     {
       "name": "settings_intercept_desc",
-      "value": "在系统之前接管按键，使 Alt+Tab 等系统快捷键能转发到主机；同时拦截蓝牙手柄 Guide/Mode 键退出 App。关闭后这类按键会被系统吞掉"
+      "value": "串流时将蓝牙手柄 Guide/Mode 键和键盘 Alt+Tab 等快捷键转发到电脑，避免触发本机操作。关闭后由本机处理。"
     },
     {
       "name": "settings_home_action",
@@ -790,7 +790,7 @@
     },
     {
       "name": "settings_usb_forward_desc",
-      "value": "开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动"
+      "value": "开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动。双端支持时自动优化 DualSense，触觉可能提前并改变静默间隔，断线可能丢失已确认的触觉"
     },
     {
       "name": "settings_gamepad_test",
@@ -1350,7 +1350,7 @@
     },
     {
       "name": "settings_import_desc",
-      "value": "从备份文件恢复全部设置（需重启应用）"
+      "value": "从备份恢复设置，手柄麦克风直通需重新开启（需重启应用）"
     },
     {
       "name": "settings_reset",
@@ -2271,6 +2271,78 @@
     {
       "name": "settings_changelog_more",
       "value": "在 GitHub 发布页查看完整更新历史"
+    },
+    {
+      "name": "settings_hdr_peak_host_desc",
+      "value": "当前由主机决定亮度，开启后可手动指定峰值"
+    },
+    {
+      "name": "settings_dualsense_gck_mapping",
+      "value": "蓝牙 DualSense 键位修正"
+    },
+    {
+      "name": "settings_dualsense_gck_mapping_desc",
+      "value": "修正标准版 PS5 手柄的按键和轴。若系统已正确映射，请关闭并重新连接手柄"
+    },
+    {
+      "name": "settings_usb_dualsense_mic",
+      "value": "DualSense 麦克风直通（实验）"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_loading",
+      "value": "正在读取设置…"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_read_failed",
+      "value": "无法读取麦克风状态，请重新打开设置页重试。"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_desc",
+      "value": "开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_perm_denied",
+      "value": "未获得麦克风权限，手柄麦克风直通保持关闭"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_perm_error",
+      "value": "无法申请麦克风权限"
+    },
+    {
+      "name": "settings_direct_connect",
+      "value": "异地直连"
+    },
+    {
+      "name": "settings_direct_connect_desc",
+      "value": "同网配对时自动开通；在外网点主机即可尝试 EasyTier P2P 直连，无需手动组网或 VPN"
+    },
+    {
+      "name": "settings_timestamp_immediate",
+      "value": "立即送显使用时间戳"
+    },
+    {
+      "name": "settings_timestamp_immediate_desc",
+      "value": "默认关闭。开启后为立即送显的帧附加当前时间戳，允许系统丢弃重叠帧。重新连接后生效"
+    },
+    {
+      "name": "settings_auto_report_hdr",
+      "value": "自动上报 HDR 亮度"
+    },
+    {
+      "name": "settings_auto_report_hdr_override_desc",
+      "value": "手动校准优先，关闭校准后此设置生效"
+    },
+    {
+      "name": "settings_auto_report_hdr_desc",
+      "value": "HDR 串流时向主机发送实测亮度，重新连接后生效"
+    },
+    {
+      "name": "settings_brightness_diag_desc",
+      "value": "查看屏幕亮度、HDR 余量和最近串流记录"
+    },
+    {
+      "name": "settings_busy_retry",
+      "value": "设置处理中，请稍后重试"
     }
   ]
 }

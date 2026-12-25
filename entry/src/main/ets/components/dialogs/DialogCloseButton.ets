@@ -10,6 +10,8 @@
 
 import { AppColors } from '../../common/Theme';
 
+export const DIALOG_CLOSE_BUTTON_SIZE = 40;
+
 /**
  * 弹层统一关闭按钮
  *
@@ -26,9 +28,9 @@ export struct DialogCloseButton {
         .fontSize(20)
         .fontColor([AppColors.TextSecondary])
     }
-    .width(40)
-    .height(40)
-    .borderRadius(20)
+    .width(DIALOG_CLOSE_BUTTON_SIZE)
+    .height(DIALOG_CLOSE_BUTTON_SIZE)
+    .borderRadius(DIALOG_CLOSE_BUTTON_SIZE / 2)
     .backgroundColor($r('sys.color.ohos_id_color_button_normal'))
     .onClick(() => this.onTap())
   }

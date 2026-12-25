@@ -394,7 +394,7 @@
     },
     {
       "name": "settings_hdr_peak_auto_desc",
-      "value": "Measured automatically. Set it manually if the picture is overexposed or too dark."
+      "value": "Reported automatically. Enable calibration to use a manual value instead."
     },
     {
       "name": "settings_hdr_peak",
@@ -746,11 +746,11 @@
     },
     {
       "name": "settings_intercept",
-      "value": "Capture system keys"
+      "value": "Stream key passthrough"
     },
     {
       "name": "settings_intercept_desc",
-      "value": "Receives keys before the system does, so shortcuts such as Alt+Tab reach the host, and stops a Bluetooth controller's Guide/Mode button from leaving the app. When off, the system consumes these keys."
+      "value": "Forwards Bluetooth controller Guide/Mode buttons and keyboard shortcuts such as Alt+Tab to the host during streaming instead of triggering local actions. When off, the device handles them."
     },
     {
       "name": "settings_home_action",
@@ -790,7 +790,7 @@
     },
     {
       "name": "settings_usb_forward_desc",
-      "value": "Automatically passes one OTG controller through when a stream starts. While streaming you can also choose a USB drive or another USB device, one at a time. Requires USB forwarding in Sunshine, and the usbip-win2 driver on Windows hosts."
+      "value": "Automatically passes one OTG controller through when a stream starts. While streaming you can also choose a USB drive or another USB device, one at a time. Requires USB forwarding in Sunshine, and the usbip-win2 driver on Windows hosts. Automatically optimizes DualSense when both sides support it; haptics may play earlier with altered silent intervals, and acknowledged haptics may be lost on disconnect."
     },
     {
       "name": "settings_gamepad_test",
@@ -1350,7 +1350,7 @@
     },
     {
       "name": "settings_import_desc",
-      "value": "Restore all settings from a backup file (requires an app restart)"
+      "value": "Restore settings from a backup; controller mic passthrough must be re-enabled (requires app restart)"
     },
     {
       "name": "settings_reset",
@@ -2271,6 +2271,78 @@
     {
       "name": "settings_changelog_more",
       "value": "See the full history on the GitHub releases page"
+    },
+    {
+      "name": "settings_hdr_peak_host_desc",
+      "value": "Host chooses brightness. Enable to specify a peak value manually."
+    },
+    {
+      "name": "settings_dualsense_gck_mapping",
+      "value": "Fix Bluetooth DualSense mapping"
+    },
+    {
+      "name": "settings_dualsense_gck_mapping_desc",
+      "value": "Fixes button and axis mapping for standard PS5 controllers. Turn off and reconnect if the system already maps it correctly."
+    },
+    {
+      "name": "settings_usb_dualsense_mic",
+      "value": "DualSense mic passthrough (experimental)"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_loading",
+      "value": "Loading setting…"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_read_failed",
+      "value": "Couldn't read microphone status. Reopen Settings to try again."
+    },
+    {
+      "name": "settings_usb_dualsense_mic_desc",
+      "value": "Allows the host to read the controller's microphone over USB passthrough. Requires API 18 or later and takes effect on the next connection."
+    },
+    {
+      "name": "settings_usb_dualsense_mic_perm_denied",
+      "value": "Microphone permission not granted. Controller mic passthrough remains off"
+    },
+    {
+      "name": "settings_usb_dualsense_mic_perm_error",
+      "value": "Couldn't request microphone permission"
+    },
+    {
+      "name": "settings_direct_connect",
+      "value": "Remote direct"
+    },
+    {
+      "name": "settings_direct_connect_desc",
+      "value": "Enabled automatically when pairing on LAN. Tap a host from outside your network to connect via EasyTier P2P without manual mesh or VPN."
+    },
+    {
+      "name": "settings_timestamp_immediate",
+      "value": "Timestamp immediate frames"
+    },
+    {
+      "name": "settings_timestamp_immediate_desc",
+      "value": "Off by default. Attaches current timestamps to immediately presented frames so the system can drop overlapping frames. Takes effect after reconnecting."
+    },
+    {
+      "name": "settings_auto_report_hdr",
+      "value": "Auto-report HDR brightness"
+    },
+    {
+      "name": "settings_auto_report_hdr_override_desc",
+      "value": "Manual calibration takes priority. Turn off calibration for this setting to take effect."
+    },
+    {
+      "name": "settings_auto_report_hdr_desc",
+      "value": "Sends measured display brightness to the host during HDR streaming. Takes effect after reconnecting."
+    },
+    {
+      "name": "settings_brightness_diag_desc",
+      "value": "Inspect display brightness, HDR headroom, and recent stream logs"
+    },
+    {
+      "name": "settings_busy_retry",
+      "value": "Settings are being updated. Please try again shortly."
     }
   ]
 }

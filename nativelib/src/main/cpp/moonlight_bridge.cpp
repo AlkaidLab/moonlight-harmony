@@ -945,7 +945,7 @@ napi_value MoonBridge_SendMultiControllerInput(napi_env env, napi_callback_info 
     GetInt32(env, args[7], &rightStickX);
     GetInt32(env, args[8], &rightStickY);
     
-    LiSendMultiControllerEvent(
+    const int ret = LiSendMultiControllerEvent(
         (short)controllerNumber,
         (short)activeGamepadMask,
         buttonFlags,
@@ -957,7 +957,9 @@ napi_value MoonBridge_SendMultiControllerInput(napi_env env, napi_callback_info 
         (short)rightStickY
     );
     
-    return GetUndefined(env);
+    napi_value result;
+    napi_create_int32(env, ret, &result);
+    return result;
 }
 
 napi_value MoonBridge_SendControllerArrivalEvent(napi_env env, napi_callback_info info) {
@@ -1945,7 +1947,14 @@ napi_value MoonBridge_GetVideoStats(napi_env env, napi_callback_info info) {
     setCounter("presentationFuture", stats.presentation.futureTargets);
     setCounter("presentationNonMonotonicDrops", stats.presentation.nonMonotonicDrops);
     setCounter("presentationRenderFallbacks", stats.presentation.renderAtTimeFallbacks);
+    setCounter("immediateFrames", stats.presentation.immediateFrames);
+    setCounter("immediateAtTimeCalls", stats.presentation.immediateAtTimeCalls);
+    setCounter("immediateFallbacks", stats.presentation.immediateFallbacks);
     setCounter("presentationLeadUnder1Ms", stats.presentation.leadUnder1Ms);
+    setCounter("presentationLeadLateOver2Ms", stats.presentation.leadLateOver2Ms);
+    setCounter("presentationLeadLateUpTo2Ms", stats.presentation.leadLateUpTo2Ms);
+    setCounter("presentationLeadUnder500Us", stats.presentation.leadUnder500Us);
+    setCounter("presentationLead500UsTo1Ms", stats.presentation.lead500UsTo1Ms);
     setCounter("presentationLead1To2Ms", stats.presentation.lead1To2Ms);
     setCounter("presentationLead2To4Ms", stats.presentation.lead2To4Ms);
     setCounter("presentationLead4To8Ms", stats.presentation.lead4To8Ms);
@@ -2176,6 +2185,24 @@ napi_value MoonBridge_SetHostPacedPresentationEnabled(napi_env env, napi_callbac
 
     NativeRender::GetInstance()->SetHostPacedPresentationEnabled(enabled);
     OH_LOG_INFO(LOG_APP, "MoonBridge_SetHostPacedPresentationEnabled: %{public}s",
+                enabled ? "true" : "false");
+
+    napi_value result;
+    napi_get_undefined(env, &result);
+    return result;
+}
+napi_value MoonBridge_SetTimestampImmediateFrames(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+
+    bool enabled = false;
+    if (argc >= 1) {
+        napi_get_value_bool(env, args[0], &enabled);
+    }
+
+    NativeRender::GetInstance()->SetTimestampImmediateFrames(enabled);
+    OH_LOG_INFO(LOG_APP, "MoonBridge_SetTimestampImmediateFrames: %{public}s",
                 enabled ? "true" : "false");
 
     napi_value result;

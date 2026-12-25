@@ -218,11 +218,11 @@
     },
     {
       "name": "stream_key_capture",
-      "value": "Key capture"
+      "value": "Keys on"
     },
     {
       "name": "stream_key_capture_off",
-      "value": "Off"
+      "value": "Keys off"
     },
     {
       "name": "stream_more_settings",
@@ -630,19 +630,19 @@
     },
     {
       "name": "stream_key_capture_unsupported",
-      "value": "This device doesn't support key capture (requires API 13 or later)"
+      "value": "This device doesn't support stream key passthrough (requires API 13 or later)"
     },
     {
       "name": "stream_key_capture_enabled",
-      "value": "Key capture on. Physical keys are sent to the host"
+      "value": "Stream key passthrough on. Physical keys are sent to the host"
     },
     {
       "name": "stream_key_capture_stop_failed",
-      "value": "Couldn't turn off key capture. Tap again to retry"
+      "value": "Couldn't turn off stream key passthrough. Tap again to retry"
     },
     {
       "name": "stream_key_capture_disabled",
-      "value": "Key capture off. The system handles the controller Home button again"
+      "value": "Stream key passthrough off. The system handles the controller Home button again"
     },
     {
       "name": "stream_setting_save_failed",
@@ -678,7 +678,7 @@
     },
     {
       "name": "stream_key_capture_help_failed",
-      "value": "Couldn't stop key capture, so shortcut help can't be opened"
+      "value": "Couldn't stop key passthrough, so shortcut help can't be opened"
     },
     {
       "name": "stream_hotkeys_title",
@@ -1438,11 +1438,11 @@
     },
     {
       "name": "stream_report_phone_nits",
-      "value": "Phone SDR white %1$s nits · peak %2$s nits"
+      "value": "Phone SDR white %1$s · Est. peak %2$s"
     },
     {
       "name": "stream_report_host_nits",
-      "value": "Peak reported by host: %1$s nits"
+      "value": "Host reported peak %1$s"
     },
     {
       "name": "stream_report_tips",
@@ -1826,7 +1826,7 @@
     },
     {
       "name": "stream_key_capture_failed",
-      "value": "Couldn't start key capture. The Home button on a Bluetooth controller may close the app (requires system-level signing)"
+      "value": "Couldn't start stream key passthrough. The Home button on a Bluetooth controller may close the app (requires system-level signing)"
     },
     {
       "name": "stream_press_again",
@@ -2195,6 +2195,138 @@
     {
       "name": "stream_pc_keyboard",
       "value": "PC keyboard"
+    },
+    {
+      "name": "stream_report_client_not_reported",
+      "value": "Client did not report brightness"
+    },
+    {
+      "name": "stream_report_client_nits",
+      "value": "Client requested peak %1$s · Full-frame %2$s"
+    },
+    {
+      "name": "stream_usbfwd_mic_allowed",
+      "value": "Host can now read the DualSense microphone"
+    },
+    {
+      "name": "stream_usbfwd_mount_incomplete",
+      "value": "Host did not finish mounting the USB device"
+    },
+    {
+      "name": "stream_brightness_diag",
+      "value": "Brightness diagnostics"
+    },
+    {
+      "name": "stream_brightness_on",
+      "value": "On"
+    },
+    {
+      "name": "stream_brightness_off",
+      "value": "Off"
+    },
+    {
+      "name": "stream_brightness_need_api22",
+      "value": "Requires a system that supports brightness queries (API 22+)"
+    },
+    {
+      "name": "stream_brightness_no_window",
+      "value": "Couldn't get the current window"
+    },
+    {
+      "name": "stream_brightness_invalid",
+      "value": "Invalid display brightness reading"
+    },
+    {
+      "name": "stream_brightness_unavailable",
+      "value": "Brightness info isn't available for this display right now"
+    },
+    {
+      "name": "stream_brightness_copied",
+      "value": "Brightness log copied (CSV)"
+    },
+    {
+      "name": "stream_brightness_copy_failed",
+      "value": "Couldn't copy"
+    },
+    {
+      "name": "stream_brightness_boost_on",
+      "value": "Boost local HDR brightness is on"
+    },
+    {
+      "name": "stream_brightness_overlay_slider",
+      "value": "Slider %1$s   SDR %2$s nit"
+    },
+    {
+      "name": "stream_brightness_overlay_current",
+      "value": "Now ×%1$s   %2$s nit"
+    },
+    {
+      "name": "stream_brightness_overlay_max",
+      "value": "Max ×%1$s   %2$s nit"
+    },
+    {
+      "name": "stream_brightness_live",
+      "value": "Live"
+    },
+    {
+      "name": "stream_brightness_last_stream",
+      "value": "Last stream"
+    },
+    {
+      "name": "stream_brightness_archived_peak",
+      "value": "Last stream sample · SDR × max headroom"
+    },
+    {
+      "name": "stream_brightness_live_peak",
+      "value": "SDR × max headroom"
+    },
+    {
+      "name": "stream_brightness_range_label",
+      "value": "Min–Max · Variance"
+    },
+    {
+      "name": "stream_brightness_slider_pos",
+      "value": "Brightness slider"
+    },
+    {
+      "name": "stream_brightness_sdr",
+      "value": "SDR brightness"
+    },
+    {
+      "name": "stream_brightness_cur_headroom",
+      "value": "Current headroom"
+    },
+    {
+      "name": "stream_brightness_max_headroom",
+      "value": "Max headroom"
+    },
+    {
+      "name": "stream_brightness_sdr_x_cur",
+      "value": "SDR × current headroom"
+    },
+    {
+      "name": "stream_brightness_screen",
+      "value": "Display %1$s"
+    },
+    {
+      "name": "stream_brightness_samples",
+      "value": "%1$s samples"
+    },
+    {
+      "name": "stream_brightness_resample",
+      "value": "Restart"
+    },
+    {
+      "name": "stream_brightness_copy_csv",
+      "value": "Copy CSV"
+    },
+    {
+      "name": "stream_brightness_tip1",
+      "value": "Turn off auto-brightness and \"Boost local HDR brightness\" first, then move the system brightness slider and pause a few seconds at each step. Variance is the rise from min to max. Slider position requires API 26 and shows — when unavailable."
+    },
+    {
+      "name": "stream_brightness_tip2",
+      "value": "You can also open Brightness diagnostics from the in-stream menu. Samples at ~4 Hz; CSV keeps the latest 2,400 rows in memory only. Products are for comparison and are not a direct measurement of panel peak luminance."
     }
   ]
 }

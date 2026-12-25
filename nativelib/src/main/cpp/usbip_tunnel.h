@@ -39,6 +39,7 @@ struct TunnelConfig {
     std::string serverCertPem;      // pin target (paired server certificate)
     std::string localHost = "127.0.0.1";
     uint16_t localPort = 3240;      // usbip::Server port
+    bool dualSense = false;
     std::string localBusId;         // busid to forward (e.g. "1-1")
 
     // Called on the tunnel thread with the bound loopback source port right

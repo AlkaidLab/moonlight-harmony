@@ -70,6 +70,7 @@ export class SettingsKeys {
   static readonly ENABLE_HDR: string = 'settings_enable_hdr';
   static readonly HDR_MODE: string = 'settings_hdr_mode';  // 'HDR10' or 'HLG'
   static readonly ENABLE_HDR_HIGH_BRIGHTNESS: string = 'settings_enable_hdr_high_brightness';
+  static readonly AUTO_REPORT_HDR_BRIGHTNESS: string = 'settings_auto_report_hdr_brightness';
   static readonly HDR_BRIGHTNESS_OVERRIDE: string = 'settings_hdr_brightness_override';
   static readonly HDR_PEAK_BRIGHTNESS_NITS: string = 'settings_hdr_peak_brightness_nits';
   static readonly VIDEO_FORMAT: string = 'settings_video_format';
@@ -104,6 +105,7 @@ export class SettingsKeys {
   static readonly MULTI_CONTROLLER: string = 'settings_multi_controller';
   static readonly FLIP_FACE_BUTTONS: string = 'settings_flip_face_buttons';
   static readonly DEADZONE: string = 'settings_deadzone';
+  static readonly DUALSENSE_GCK_MAPPING: string = 'settings_dualsense_gck_mapping';
   static readonly GAMEPAD_MOTION_SENSORS: string = 'settings_gamepad_motion_sensors';
   static readonly GAMEPAD_MOTION_FALLBACK: string = 'settings_gamepad_motion_fallback';
   static readonly GAMEPAD_TOUCHPAD_MOUSE: string = 'settings_gamepad_touchpad_mouse';
@@ -119,11 +121,12 @@ export class SettingsKeys {
   static readonly ENABLE_START_KEY_MENU: string = 'settings_enable_start_key_menu';
   static readonly IGNORE_DEVICE_DISCONNECT: string = 'settings_ignore_device_disconnect';  // 忽略手柄断开信号（用于电源管理问题的手柄）
   static readonly GC_BUTTON_HOME_MAPPING: string = 'settings_gc_button_home_mapping';  // Game Controller Kit 2313按键映射
-  static readonly ENABLE_KEY_INTERCEPTOR: string = 'settings_enable_key_interceptor';  // 按键反劫持（拦截系统劫持的手柄按键）
+  static readonly ENABLE_KEY_INTERCEPTOR: string = 'settings_enable_key_interceptor';  // 串流按键直通
   static readonly USB_DRIVER_ENABLED: string = 'settings_usb_driver_enabled';  // 默认启用 USB 手柄驱动
   static readonly FORCE_USB_DRIVER_ONLY: string = 'settings_force_usb_driver_only';  // 强制纯 USB 驱动模式（禁用 GCK）
   static readonly DDK_HIGH_SPEED_POLLING: string = 'settings_ddk_high_speed_polling';  // USB 驱动高速轮询（DDK）
   static readonly USB_FORWARDING_ENABLED: string = 'settings_usb_forwarding_enabled';  // USB/IP 反向隧道转发（OTG 手柄直通主机）
+  static readonly USB_DUALSENSE_MIC: string = 'settings_usb_dualsense_mic';
 
   // 输入 - 屏幕控制器
   static readonly ENABLE_ONSCREEN_CONTROLS: string = 'settings_enable_onscreen_controls';
@@ -164,6 +167,7 @@ export class SettingsKeys {
   static readonly ENABLE_VRR: string = 'settings_enable_vrr';  // VRR 可变刷新率模式
   static readonly ENABLE_VSYNC: string = 'settings_enable_vsync';
   // Keep the PR #58 key value so existing experimental settings migrate without data loss.
+  static readonly TIMESTAMP_IMMEDIATE_FRAMES: string = 'settings_timestamp_immediate_frames';
   static readonly ENABLE_HOST_PACED_PRESENTATION: string = 'settings_enable_two_step_precise_sync';
   static readonly ADAPTIVE_BITRATE: string = 'settings_adaptive_bitrate';  // 智能码率调节
   static readonly ABR_MODE: string = 'settings_abr_mode';  // ABR 模式: balanced | quality | lowLatency
@@ -235,11 +239,12 @@ export interface InputSettings {
   gamepadMotionFallback: boolean;
   gamepadTouchpadMouse: boolean;
   enableStartKeyMenu: boolean;
-  enableKeyInterceptor: boolean;  // 按键反劫持
+  enableKeyInterceptor: boolean;  // 串流按键直通
   usbDriverEnabled: boolean;  // 默认启用 USB 手柄驱动
   forceUsbDriverOnly: boolean;  // 强制纯 USB 驱动模式
   ddkHighSpeedPolling: boolean;  // USB 驱动高速轮询（DDK）
   usbForwardingEnabled: boolean;  // USB/IP 反向隧道转发（OTG 手柄直通主机）
+  usbDualSenseMic: boolean;
 
   // 体感助手
   gyroAssistEnabled: boolean;
@@ -353,6 +358,24 @@ interface Resolution {
  * 设置服务单例
  */
 export class SettingsService {
+  // Legacy backups may contain strings. Some Preferences implementations
+  // return the supplied default on a type mismatch.
+  static async readDualSenseMic(): Promise<boolean | undefined> {
+    try {
+      const key = SettingsKeys.USB_DUALSENSE_MIC;
+      const stored = await PreferencesUtil.getStrict<string | boolean>(key, '');
+      if (stored === true || stored === 'true') return true;
+      if (stored === false || stored === 'false') return false;
+      if (stored === '') {
+        const flag = await PreferencesUtil.getStrict<boolean>(key, false);
+        if (typeof flag === 'boolean') return flag;
+      }
+    } catch (error) {
+      Logger.error('SettingsService', '读取 DualSense 麦克风直通设置失败', error);
+    }
+    return undefined;
+  }
+
   private static instance: SettingsService | null = null;
 
   private constructor() {}
@@ -730,6 +753,7 @@ export class SettingsService {
       hdr: enableHdr,
       hdrMode: hdrModeStr === 'HLG' ? HdrMode.HLG : HdrMode.HDR10,
       hdrHighBrightness: hdrHighBrightness,
+      autoReportHdrBrightness: developerMode && await this.getBoolean(SettingsKeys.AUTO_REPORT_HDR_BRIGHTNESS, false),
       hdrBrightnessOverride: hdrBrightnessOverride,
       hdrPeakBrightnessNits: hdrPeakBrightnessNits,
       stretchVideo: stretchVideo,
@@ -783,6 +807,7 @@ export class SettingsService {
       enableSyncDecode: enableSyncDecode,
       enableVrr: enableVrr,
       enableVsync: enableVsync,
+      timestampImmediateFrames: developerMode && await this.getBoolean(SettingsKeys.TIMESTAMP_IMMEDIATE_FRAMES, false),
       enableHostPacedPresentation: enableHostPacedPresentation,
       enablePostProcess: enablePostProcess,
       sdrToHdrMode: sdrToHdrMode,
@@ -882,11 +907,12 @@ export class SettingsService {
       gamepadMotionFallback: await this.getBoolean(SettingsKeys.GAMEPAD_MOTION_FALLBACK, false),
       gamepadTouchpadMouse: await this.getBoolean(SettingsKeys.GAMEPAD_TOUCHPAD_MOUSE, false),
       enableStartKeyMenu: await this.getBoolean(SettingsKeys.ENABLE_START_KEY_MENU, true),
-      enableKeyInterceptor: await this.getBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, true),
+      enableKeyInterceptor: await this.getBoolean(SettingsKeys.ENABLE_KEY_INTERCEPTOR, false),
       usbDriverEnabled: await this.getBoolean(SettingsKeys.USB_DRIVER_ENABLED, false),
       forceUsbDriverOnly: await this.getBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false),
       ddkHighSpeedPolling: await this.getBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false),
       usbForwardingEnabled: await this.getBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false),
+      usbDualSenseMic: (await SettingsService.readDualSenseMic()) === true,
 
       // 体感助手
       gyroAssistEnabled: await this.getBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false),

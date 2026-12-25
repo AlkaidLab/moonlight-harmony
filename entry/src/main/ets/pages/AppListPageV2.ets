@@ -338,7 +338,7 @@ struct AppListPageV2 {
         if (!enrolled) {
           throw lanErr instanceof Error ? lanErr : new Error(String(lanErr));
         }
-        ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_direct_lan_fallback')), duration: 1500 });
         await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
           ToastQueue.show({ message: message, duration: 1200 });
         }, isCurrent);
@@ -396,19 +396,19 @@ struct AppListPageV2 {
       }
       const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
       if (result.state === 'enrolled') {
-        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+        ToastQueue.show({ message: Str.get($r('app.string.main_direct_enrolled')), duration: 2500 });
       } else if (result.state === 'approval' && result.approvalCode) {
         this.showConfirmDialog({
-          title: '允许此设备异地直连',
-          message: `请在 Sunshine 确认一次，核对码 ${result.approvalCode}。开通前请保持同一局域网。`,
+          title: Str.get($r('app.string.main_direct_approval_title')),
+          message: Str.get($r('app.string.main_direct_approval_msg'), result.approvalCode),
           confirmButton: {
-            text: '我已完成授权',
+            text: Str.get($r('app.string.main_direct_approval_confirm')),
             onClick: () => {
               this.retryEnrollExistingPairing(computer, context);
             }
           },
           cancelButton: {
-            text: '稍后',
+            text: Str.get($r('app.string.main_direct_approval_later')),
             onClick: () => {
             }
           }
@@ -424,14 +424,14 @@ struct AppListPageV2 {
     context: common.UIAbilityContext): Promise<void> {
     const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
     if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_enrolled')), duration: 2500 });
       return;
     }
     if (result.state === 'approval' && result.approvalCode) {
-      ToastQueue.show({ message: `请在 Sunshine 确认，核对码 ${result.approvalCode}`, duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_approval_toast'), result.approvalCode), duration: 3000 });
       return;
     }
-    ToastQueue.show({ message: result.message ?? '异地直连开通失败', duration: 2500 });
+    ToastQueue.show({ message: result.message ?? Str.get($r('app.string.main_direct_enroll_failed')), duration: 2500 });
   }
 
   private releaseDirectLease(): void {
@@ -988,8 +988,8 @@ struct AppListPageV2 {
         backgroundColor: AppColors.CardBackground,
         blurStyle: BlurStyle.COMPONENT_ULTRA_THICK,
         title: {
-          title: '选择串流屏幕',
-          subtitle: 'Foundation Sunshine 专属功能'
+          title: Str.get($r('app.string.main_select_display')),
+          subtitle: Str.get($r('app.string.main_foundation_features'))
         }
       })
     }
@@ -1289,11 +1289,11 @@ struct AppListPageV2 {
   DisplaySheetContent() {
     Column() {
       // 默认：不指定显示器，由服务端决定
-      this.DisplaySheetOption('默认', '由服务端选择显示器', 'default')
+      this.DisplaySheetOption(Str.get($r('app.string.main_default')), Str.get($r('app.string.main_display_default_desc')), 'default')
       ForEach(this.availableDisplays, (disp: DisplayInfo, index: number) => {
-        this.DisplaySheetOption(disp.name, '物理显示器', `display_${index}`)
+        this.DisplaySheetOption(disp.name, Str.get($r('app.string.main_display_physical')), `display_${index}`)
       }, (disp: DisplayInfo) => `display_${disp.index}`)
-      this.DisplaySheetOption('虚拟显示器', '需要服务端支持虚拟显示器', 'virtual')
+      this.DisplaySheetOption(Str.get($r('app.string.main_virtual_display')), Str.get($r('app.string.main_display_virtual_desc')), 'virtual')
     }
     .width('100%')
     .padding({ top: AppSpacing.XSmall, bottom: AppSpacing.Medium })
@@ -1352,12 +1352,12 @@ struct AppListPageV2 {
    */
   private getSelectedDisplayLabel(): string {
     if (this.useVirtualDisplay) {
-      return '虚拟显示器';
+      return Str.get($r('app.string.main_virtual_display'));
     }
     if (this.selectedDisplayIndex >= 0 && this.selectedDisplayIndex < this.availableDisplays.length) {
       return this.availableDisplays[this.selectedDisplayIndex].name;
     }
-    return '默认';
+    return Str.get($r('app.string.main_default'));
   }
 
   /**

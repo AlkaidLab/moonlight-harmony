@@ -11,7 +11,7 @@
 /**
  * PC 列表页面标题栏组件
  */
-import { APP_NAME, APP_SUBTITLE } from '../common/AppBrand';
+import { APP_NAME } from '../common/AppBrand';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { Str } from '../common/Str';
 
@@ -50,8 +50,8 @@ export struct PcListTitleBar {
 
   private deviceSummary(): string {
     return this.config.totalCount > 0
-      ? `${this.config.onlineCount} / ${this.config.totalCount} 台在线`
-      : APP_SUBTITLE;
+      ? Str.get($r('app.string.main_online_count'), this.config.onlineCount, this.config.totalCount)
+      : Str.get($r('app.string.main_app_subtitle'));
   }
 
   @Builder
@@ -98,12 +98,20 @@ export struct PcListTitleBar {
                   .fill(this.config.onlineCount > 0 ? AppColors.Online : AppColors.Offline)
                   .flexShrink(0)
               }
-              Text(this.deviceSummary())
-                .fontSize(AppSizes.FontCaption)
-                .fontColor(AppColors.TextSecondary)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .flexShrink(1)
+              // 行内符号与副标题共用基线，半个 em 的间距随字号缩放。
+              Text() {
+                Span(this.deviceSummary() + '\u2002')
+                SymbolSpan($r('sys.symbol.chevron_right'))
+                  .fontSize(AppSizes.FontCaption)
+                  .fontColor([AppColors.Primary])
+              }
+              .fontSize(AppSizes.FontCaption)
+              .fontColor(AppColors.TextSecondary)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              // 窄窗口优先保留开头的在线数和末尾的入口箭头。
+              .ellipsisMode(EllipsisMode.CENTER)
+              .flexShrink(1)
             }
           }
           .alignItems(HorizontalAlign.Start)
@@ -114,20 +122,20 @@ export struct PcListTitleBar {
       .constraintSize({ minHeight: AppSizes.ButtonMedium })
       .backgroundColor(Color.Transparent)
       .borderRadius(AppSizes.RadiusLarge)
-      .accessibilityText(`关于${APP_NAME}，${this.deviceSummary()}`)
+      .accessibilityText(Str.get($r('app.string.main_about_accessibility'), APP_NAME, this.deviceSummary()))
       .onClick(() => this.config.onAboutClick())
       .flexShrink(1)
 
       Blank()
       Row() {
         if (this.config.showScanImport !== false) {
-          this.Action($r('app.media.ic_scan'), '扫码导入', () => this.config.onScanImport())
+          this.Action($r('app.media.ic_scan'), Str.get($r('app.string.main_scan_import')), () => this.config.onScanImport())
           Divider()
             .vertical(true)
             .height(18)
             .color(AppColors.CardBorder)
         }
-        this.Action($r('app.media.ic_settings'), '设置', () => this.config.onSettingsClick())
+        this.Action($r('app.media.ic_settings'), Str.get($r('app.string.settings_title')), () => this.config.onSettingsClick())
       }
       .backgroundColor(AppColors.Surface)
       .borderRadius(24)

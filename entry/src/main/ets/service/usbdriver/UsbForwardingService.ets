@@ -26,10 +26,11 @@
 
 import { usbManager } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { common } from '@kit.AbilityKit';
+import { common, abilityAccessCtrl } from '@kit.AbilityKit';
 import { ComputerInfo } from '../../model/ComputerInfo';
 import { SettingsService } from '../SettingsService';
 import { UsbDriverService } from './UsbDriverService';
+import { IsoBridge, UsbIsoTransferService } from './UsbIsoTransferService';
 import { NvHttp } from '../streaming/NvHttp';
 import { ToastQueue } from '../../utils/ToastQueue';
 import { CryptoUtil } from '../../utils/CryptoUtil';
@@ -77,10 +78,13 @@ interface NativeUsbIpAddDeviceResult {
   productId?: number;
   interfaces?: number;
   hasIsochronous?: number;
+  isoOutInterface?: number;
+  isoInInterface?: number;
   error?: string;
 }
 
 interface NativeUsbIpTunnelConfig {
+  dualSense: boolean;
   host: string;
   port: number;
   token: string;
@@ -100,7 +104,7 @@ interface NativeTunnelStateResult {
   message: string;
 }
 
-interface NativeUsbIp {
+interface NativeUsbIp extends IsoBridge {
   startServer(): NativeUsbIpStartServerResult;
   stopServer(): NativeUsbIpResult;
   addDevice(busNum: number, devAddress: number, name: string): NativeUsbIpAddDeviceResult;
@@ -131,6 +135,8 @@ export class UsbForwardingService {
   private activeBusId: string = '';
   private activeDeviceKey: string = '';
   private heldPipe: usbManager.USBDevicePipe | null = null;
+  private iso: UsbIsoTransferService | null = null;
+  private isoMic: UsbIsoTransferService | null = null;
   private lastMessage: string = '';
   /** 状态机与展示信息 */
   private phase: string = 'idle';
@@ -302,7 +308,31 @@ export class UsbForwardingService {
       }
       this.activeBusId = added.busId ?? '';
       if ((added.hasIsochronous ?? 0) !== 0) {
-        Logger.warn('UsbForwardingService', `${TAG} 设备含同步端点（如音频），主机侧该部分功能不可用`);
+        this.iso = UsbIsoTransferService.open(target, this.heldPipe, this.activeBusId,
+          added.isoOutInterface ?? -1, usbIp);
+        const input = added.isoInInterface ?? -1;
+        if (input >= 0 && input !== added.isoOutInterface && target.vendorId === 0x054c && target.productId === 0x0ce6) {
+          try {
+            const settings = await SettingsService.getInstance().getInputSettings();
+            if (gen !== this.generation) return;
+            if (settings.usbDualSenseMic) {
+              const manager = abilityAccessCtrl.createAtManager();
+              const token = context.applicationInfo.accessTokenId;
+              const granted = (): boolean => manager.checkAccessTokenSync(token, 'ohos.permission.MICROPHONE')
+                === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+              if (granted()) {
+                this.isoMic = UsbIsoTransferService.open(target, this.heldPipe, this.activeBusId, input, usbIp, granted);
+                if (this.isoMic) ToastQueue.show({ message: Str.get($r('app.string.stream_usbfwd_mic_allowed')), duration: 3000 });
+              }
+            }
+          } catch (err) {
+            Logger.warn('UsbForwardingService', `${TAG} 麦克风直通未开启: ${err}`);
+          }
+          if (gen !== this.generation) return;
+        }
+        if (!this.iso && !this.isoMic) {
+          Logger.warn('UsbForwardingService', `${TAG} 等时传输不可用，保留普通 USB 转发`);
+        }
       }
       this.active = true;
 
@@ -336,6 +366,7 @@ export class UsbForwardingService {
         port: capability.port,
         token: capability.token,
         busId: this.activeBusId,
+        dualSense: !!this.iso && target.vendorId === 0x054c && target.productId === 0x0ce6,
         clientCertPem: clientCertPem,
         clientKeyPem: clientKeyPem,
         serverCertPem: serverCertPem
@@ -418,7 +449,7 @@ export class UsbForwardingService {
       // 隧道在导入结果出来之前就断开：主机没有完成挂载（导入失败或提前断开），
       // 给出可见失败而不是静默回收。正常结束只会发生在 ready 之后。
       if (this.phase === 'starting') {
-        this.failForwarding(gen, '主机未完成 USB 挂载', true);
+        this.failForwarding(gen, Str.get($r('app.string.stream_usbfwd_mount_incomplete')), true);
         return;
       }
       this.generation++;
@@ -463,6 +494,10 @@ export class UsbForwardingService {
     this.activeBusId = '';
     this.active = false;
 
+    this.isoMic?.close();
+    this.isoMic = null;
+    this.iso?.close();
+    this.iso = null;
     if (this.heldPipe !== null) {
       try {
         usbManager.closePipe(this.heldPipe);

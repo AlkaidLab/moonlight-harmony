@@ -619,6 +619,10 @@
     {
       "name": "misc_change_other",
       "value": "其他"
+    },
+    {
+      "name": "misc_btn_touchpad",
+      "value": "触摸板"
     }
   ]
 }

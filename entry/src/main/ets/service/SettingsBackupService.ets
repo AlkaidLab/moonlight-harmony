@@ -100,7 +100,7 @@ export class SettingsBackupService {
       const key = keys[i];
       const value = all[key];
       // 跳过内部 key（不需要导出到备份文件中）
-      if (INTERNAL_KEYS.includes(key)) continue;
+      if (INTERNAL_KEYS.includes(key) || key === SettingsKeys.USB_DUALSENSE_MIC) continue;
       if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
         settings[key] = value;
       }
@@ -223,6 +223,9 @@ export class SettingsBackupService {
           const settingKeys = Object.keys(backup.settings);
           for (let i = 0; i < settingKeys.length; i++) {
             const key = settingKeys[i];
+            // A backup can restore pairing with a different host. Require a
+            // fresh local opt-in even when system microphone access remains.
+            if (key === SettingsKeys.USB_DUALSENSE_MIC) continue;
             const value = backup.settings[key];
             if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
               if (key === SettingsKeys.USB_TETHER_SUBNETS) {

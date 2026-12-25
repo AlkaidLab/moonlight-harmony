@@ -76,7 +76,14 @@ export class StreamReportStats {
   presentationFuture: number = 0;
   presentationNonMonotonicDrops: number = 0;
   presentationRenderFallbacks: number = 0;
+  immediateFrames: number = 0;
+  immediateAtTimeCalls: number = 0;
+  immediateFallbacks: number = 0;
   presentationLeadUnder1Ms: number = 0;
+  presentationLeadLateOver2Ms: number = 0;
+  presentationLeadLateUpTo2Ms: number = 0;
+  presentationLeadUnder500Us: number = 0;
+  presentationLead500UsTo1Ms: number = 0;
   presentationLead1To2Ms: number = 0;
   presentationLead2To4Ms: number = 0;
   presentationLead4To8Ms: number = 0;
@@ -122,6 +129,7 @@ export class StreamReportConfigSnapshot {
   decoderBufferCount: number = 0;
   syncDecode: boolean = false;
   vsync: boolean = false;
+  timestampImmediateFrames: boolean = false;
   hostPacedPresentation: boolean = false;
   vrr: boolean = false;
 }
@@ -147,6 +155,7 @@ export interface StreamReportData {
   phonePeakNits: number;
   hostMaxLuminance: number;
   hostMaxFullFrame: number;
+  hdr: boolean;
   hdrMode: number;
   hdrBrightnessSource: string;
   hdrBrightnessOverride: boolean;
@@ -173,6 +182,7 @@ export function createStreamReportConfigSnapshot(config: StreamConfig | null | u
   snapshot.decoderBufferCount = config.decoderBufferCount;
   snapshot.syncDecode = config.enableSyncDecode;
   snapshot.vsync = config.enableVsync;
+  snapshot.timestampImmediateFrames = config.timestampImmediateFrames ?? false;
   snapshot.hostPacedPresentation = config.enableHostPacedPresentation;
   snapshot.vrr = config.enableVrr;
   return snapshot;
@@ -200,6 +210,7 @@ export function createEmptyStreamReport(): StreamReportData {
     phonePeakNits: 0,
     hostMaxLuminance: 0,
     hostMaxFullFrame: 0,
+    hdr: false,
     hdrMode: 0,
     hdrBrightnessSource: 'static',
     hdrBrightnessOverride: false,
@@ -251,6 +262,7 @@ export function copyStreamReportWithAiMeta(data: StreamReportData, aiStatus: Str
     phonePeakNits: data.phonePeakNits,
     hostMaxLuminance: data.hostMaxLuminance,
     hostMaxFullFrame: data.hostMaxFullFrame,
+    hdr: data.hdr,
     hdrMode: data.hdrMode,
     hdrBrightnessSource: data.hdrBrightnessSource,
     hdrBrightnessOverride: data.hdrBrightnessOverride,
@@ -337,6 +349,14 @@ function formatDiagnosticFps(value: number): string {
   return Math.max(0, safeNumber(value, 0)).toFixed(1);
 }
 
+function formatBrightnessNits(value: number): string {
+  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : Str.get($r('app.string.stream_unknown'));
+}
+
+function formatDiagnosticBrightnessNits(value: number): string {
+  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : 'unknown';
+}
+
 function formatDiagnosticCount(value: number): string {
   return Math.max(0, Math.round(safeNumber(value, 0))).toString();
 }
@@ -349,6 +369,12 @@ function getDiagnosticBuildText(): string {
   } catch (_) {
     return 'unknown';
   }
+}
+
+// hdrMode 记录实际进入过的 HDR 模式，config.hdr 会随主机切换。退出前切回 SDR 仍保留 HDR 诊断。
+export function hasStreamReportHdr(stats: StreamReportStats,
+  config: StreamReportConfigSnapshot | null | undefined): boolean {
+  return stats.hdrMode > 0 || config?.hdr === true;
 }
 
 export function buildStreamDiagnosticsText(stats: StreamReportStats,
@@ -384,20 +410,24 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
   lines.push('mode: decode=' + decodeMode + ', pts=' + ptsMode + ', vsync=' + vsyncMode +
     ', vrr=' + vrrMode + ', buffers=' + bufferText);
   lines.push('duration: ' + formatDuration(durationMs));
-  if (config?.hdr) {
+  if (hasStreamReportHdr(stats, config)) {
     const hdrModeText = stats.hdrMode === 2 ? 'HLG' : (stats.hdrMode === 1 ? 'HDR10/PQ' : 'unknown');
     lines.push('hdr-mode: ' + hdrModeText + ', brightness-source=' + stats.hdrBrightnessSource +
       ', manual-override=' + stats.hdrBrightnessOverride.toString());
-    lines.push('hdr-measured: sdr=' + formatDiagnosticCount(stats.measuredSdrNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.measuredPeakNits) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.measuredFullFrameNits) + ' nits');
-    lines.push('hdr-sent: sdr-white=' + formatDiagnosticCount(stats.sentSdrWhiteNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.sentPeakNits) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.sentFullFrameNits) + ' nits');
-    lines.push('hdr-host: peak=' + formatDiagnosticCount(stats.hostMaxLuminance) +
-      ' nits, full-frame=' + formatDiagnosticCount(stats.hostMaxFullFrame) + ' nits');
-    lines.push('hdr-display-now: sdr=' + formatDiagnosticCount(stats.phoneSdrNits) +
-      ' nits, peak=' + formatDiagnosticCount(stats.phonePeakNits) + ' nits');
+    lines.push('hdr-measured: sdr=' + formatDiagnosticBrightnessNits(stats.measuredSdrNits) +
+      ', peak=' + formatDiagnosticBrightnessNits(stats.measuredPeakNits) +
+      ', full-frame=' + formatDiagnosticBrightnessNits(stats.measuredFullFrameNits));
+    if (stats.hdrBrightnessSource === 'not-reported') {
+      lines.push('hdr-sent: not-reported');
+    } else {
+      lines.push('hdr-sent: sdr-white=' + formatDiagnosticBrightnessNits(stats.sentSdrWhiteNits) +
+        ', peak=' + formatDiagnosticBrightnessNits(stats.sentPeakNits) +
+        ', full-frame=' + formatDiagnosticBrightnessNits(stats.sentFullFrameNits));
+    }
+    lines.push('hdr-host: peak=' + formatDiagnosticBrightnessNits(stats.hostMaxLuminance) +
+      ', full-frame=' + formatDiagnosticBrightnessNits(stats.hostMaxFullFrame));
+    lines.push('hdr-display-now: sdr=' + formatDiagnosticBrightnessNits(stats.phoneSdrNits) +
+      ', peak=' + formatDiagnosticBrightnessNits(stats.phonePeakNits));
   }
   lines.push('');
   lines.push('fps-avg: rx=' + formatDiagnosticFps(receivedAvgFps) +
@@ -425,11 +455,19 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
     ', future=' + formatDiagnosticCount(stats.presentationFuture) +
     ', non-monotonic-drop=' + formatDiagnosticCount(stats.presentationNonMonotonicDrops) +
     ', render-fallback=' + formatDiagnosticCount(stats.presentationRenderFallbacks));
+  lines.push('immediate: mode=' + (config ? (config.timestampImmediateFrames ? 'at-time-now' : 'plain') : 'unknown') +
+    ', frames=' + formatDiagnosticCount(stats.immediateFrames) +
+    ', at-time-calls=' + formatDiagnosticCount(stats.immediateAtTimeCalls) +
+    ', fallback=' + formatDiagnosticCount(stats.immediateFallbacks));
   lines.push('target-lead: <1ms=' + formatDiagnosticCount(stats.presentationLeadUnder1Ms) +
     ', 1-2ms=' + formatDiagnosticCount(stats.presentationLead1To2Ms) +
     ', 2-4ms=' + formatDiagnosticCount(stats.presentationLead2To4Ms) +
     ', 4-8ms=' + formatDiagnosticCount(stats.presentationLead4To8Ms) +
     ', >=8ms=' + formatDiagnosticCount(stats.presentationLeadAtLeast8Ms));
+  lines.push('target-lead-detail: <-2ms=' + formatDiagnosticCount(stats.presentationLeadLateOver2Ms) +
+    ', [-2,0)ms=' + formatDiagnosticCount(stats.presentationLeadLateUpTo2Ms) +
+    ', [0,0.5)ms=' + formatDiagnosticCount(stats.presentationLeadUnder500Us) +
+    ', [0.5,1)ms=' + formatDiagnosticCount(stats.presentationLead500UsTo1Ms));
   lines.push('sync-drain: events=' + formatDiagnosticCount(stats.syncDrainEvents) +
     ', frames=' + formatDiagnosticCount(stats.syncDrainFrames) +
     ', pending-high-water=' + formatDiagnosticCount(stats.presentationPendingHighWater));
@@ -593,7 +631,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
 
   const resolution = config ? `${config.width}×${config.height}@${config.fps}` : APP_NAME;
   const codec = config?.codec ?? 'Auto';
-  const hdr = config?.hdr ? 'HDR' : 'SDR';
+  const hdr = hasStreamReportHdr(stats, config);
   const durationText = formatDuration(durationMs);
 
   return {
@@ -609,7 +647,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
     durationTease: buildDurationTease(durationMs, durationText),
     metrics,
     suggestions: buildSuggestions(score, networkLatency, decodeLatency, hostLatency, packetLoss, fpsRatio, droppedFrames),
-    configLine: `${resolution} · ${codec} · ${hdr}`,
+    configLine: `${resolution} · ${codec} · ${hdr ? 'HDR' : 'SDR'}`,
     generatedAt: getNowText(),
     aiStatus: StreamReportAiStatus.NONE,
     aiBadgeText: '',
@@ -617,6 +655,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
     phonePeakNits: safeNumber(stats.phonePeakNits, 0),
     hostMaxLuminance: safeNumber(stats.hostMaxLuminance, 0),
     hostMaxFullFrame: safeNumber(stats.hostMaxFullFrame, 0),
+    hdr: hdr,
     hdrMode: stats.hdrMode,
     hdrBrightnessSource: stats.hdrBrightnessSource,
     hdrBrightnessOverride: stats.hdrBrightnessOverride,
@@ -1027,16 +1066,23 @@ export struct StreamSessionReport {
         .backgroundColor('#18FFFFFF')
         .border({ width: 1, color: '#12FFFFFF' })
 
-        if (this.data.phoneSdrNits > 0 && this.data.phonePeakNits > 0 && this.data.hostMaxLuminance > 0) {
+        if (this.data.hdr) {
           Column({ space: 5 }) {
             Text(Str.get($r('app.string.stream_report_hdr')))
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFFFF')
-            Text(Str.get($r('app.string.stream_report_phone_nits'), this.data.phoneSdrNits, this.data.phonePeakNits))
+            Text(Str.get($r('app.string.stream_report_phone_nits'),
+              formatBrightnessNits(this.data.phoneSdrNits), formatBrightnessNits(this.data.phonePeakNits)))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
-            Text(Str.get($r('app.string.stream_report_host_nits'), this.data.hostMaxLuminance))
+            Text(this.data.hdrBrightnessSource === 'not-reported'
+              ? Str.get($r('app.string.stream_report_client_not_reported'))
+              : Str.get($r('app.string.stream_report_client_nits'),
+                formatBrightnessNits(this.data.sentPeakNits), formatBrightnessNits(this.data.sentFullFrameNits)))
+              .fontSize(11)
+              .fontColor('#B8FFFFFF')
+            Text(Str.get($r('app.string.stream_report_host_nits'), formatBrightnessNits(this.data.hostMaxLuminance)))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
           }

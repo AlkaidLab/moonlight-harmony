@@ -118,9 +118,13 @@ export class ObservableComputer implements NvHttpHost {
     this.isGaming = this.runningGameId > 0;
 
     if (this.isDirectActive) {
-      this.statusText = this.isGaming ? '异地直连 · 正在运行游戏' : '异地直连';
+      this.statusText = this.isGaming
+        ? Str.get($r('app.string.main_direct_in_game'))
+        : Str.get($r('app.string.main_direct_connect'));
     } else if (!this.isOnline) {
-      this.statusText = this.state === ComputerState.UNKNOWN ? '检测中…' : Str.get($r('app.string.main_offline'));
+      this.statusText = this.state === ComputerState.UNKNOWN
+        ? Str.get($r('app.string.main_checking'))
+        : Str.get($r('app.string.main_offline'));
     } else if (!this.isPaired) {
       this.statusText = Str.get($r('app.string.main_not_paired'));
     } else if (this.isGaming) {

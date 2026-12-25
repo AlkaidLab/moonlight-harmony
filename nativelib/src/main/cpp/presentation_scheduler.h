@@ -42,7 +42,8 @@ class PtsPresentationScheduler {
 public:
     void Configure(double fps);
     void Reset();
-    PresentationPlan PlanFrame(int64_t ptsUs, int64_t decodedAtNs);
+    PresentationPlan PlanFrame(int64_t ptsUs, int64_t decodedAtNs,
+                               bool refreshAnchor = false);
 
     int64_t GetInitialLeadNs() const { return initialLeadNs_; }
     int64_t GetSubmitLeadNs() const { return submitLeadNs_; }

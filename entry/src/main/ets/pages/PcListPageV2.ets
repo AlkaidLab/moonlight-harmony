@@ -61,7 +61,6 @@ struct PcListPageV2 {
   @State currentPin: string = '';
   @State pairingComputerName: string = '';
   @State backgroundImageUrl: string = '';
-  @State showAboutDialog: boolean = false;
   @State isLandscape: boolean = false;  // 横屏检测
   @State screenWidth: number = 0;       // 屏幕宽度
   @State canScanQrCode: boolean = true; // 当前设备是否支持系统扫码
@@ -113,6 +112,7 @@ struct PcListPageV2 {
   private optionPickerDialogController: CustomDialogController | null = null;
   private confirmDialogController: CustomDialogController | null = null;
   private infoDialogController: CustomDialogController | null = null;
+  private aboutDialogController: CustomDialogController | null = null;
 
   /**
    * 显示确认弹窗
@@ -147,6 +147,19 @@ struct PcListPageV2 {
       backgroundColor: Color.Transparent
     });
     this.infoDialogController.open();
+  }
+
+  /**
+   * 显示关于弹窗
+   */
+  private showAboutDialog(): void {
+    this.aboutDialogController = new CustomDialogController({
+      builder: AboutDialogView(),
+      alignment: DialogAlignment.Center,
+      customStyle: true,
+      backgroundColor: Color.Transparent
+    });
+    this.aboutDialogController.open();
   }
 
   aboutToAppear(): void {
@@ -533,7 +546,7 @@ struct PcListPageV2 {
             onlineCount: this.viewModel.onlineCount,
             totalCount: this.viewModel.computerCount,
             showScanImport: this.canScanQrCode,
-            onAboutClick: () => { this.showAboutDialog = true; },
+            onAboutClick: () => { this.showAboutDialog(); },
             onScanImport: () => { this.scanAndImportKeys(); },
             onSettingsClick: () => { AppNav.push('SettingsPageV2'); }
           } as TitleBarConfig
@@ -563,13 +576,6 @@ struct PcListPageV2 {
           pin: this.currentPin,
           computerName: this.pairingComputerName,
           onClose: () => { this.showPinDialog = false; }
-        })
-      }
-
-      // 关于对话框
-      if (this.showAboutDialog) {
-        AboutDialogView({
-          onClose: () => { this.showAboutDialog = false; }
         })
       }
     }
@@ -626,12 +632,12 @@ struct PcListPageV2 {
           .fillColor(AppColors.Primary)
           .margin({ bottom: AppSpacing.Small })
 
-        Text('连接电脑')
+        Text(Str.get($r('app.string.main_get_started')))
           .fontSize(AppSizes.FontHeadline)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
 
-        Text('在同一局域网的电脑上启动 Sunshine，等待自动发现，或输入 IP 地址手动添加。')
+        Text(Str.get($r('app.string.main_get_started_desc')))
           .fontSize(AppSizes.FontBody)
           .lineHeight(22)
           .fontColor(AppColors.TextSecondary)

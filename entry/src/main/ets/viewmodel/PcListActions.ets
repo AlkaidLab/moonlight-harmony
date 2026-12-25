@@ -109,22 +109,22 @@ export class PcListActions {
       }
       if (result.state !== 'enrolled') {
         this.ui.showInfoDialog({
-          title: '暂时无法开通异地直连',
-          content: result.message ?? '请确认主机已运行支持异地直连的 Sunshine'
+          title: Str.get($r('app.string.main_direct_enroll_unavailable')),
+          content: result.message ?? Str.get($r('app.string.main_direct_enroll_check_host'))
         });
         return;
       }
     }
-    ToastQueue.show({ message: '正在建立异地直连…', duration: 1500 });
+    ToastQueue.show({ message: Str.get($r('app.string.main_direct_connecting')), duration: 1500 });
     try {
       await EasyTierDirectService.getInstance().openDirect(computerInfo, context, (message) => {
         ToastQueue.show({ message: message, duration: 1200 });
       });
-      ToastQueue.show({ message: '异地直连已就绪', duration: 1200 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_ready')), duration: 1200 });
       AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
     } catch (err) {
       this.ui.showInfoDialog({
-        title: '暂时连不上这台主机',
+        title: Str.get($r('app.string.main_direct_connect_failed_title')),
         content: (err as Error).message
       });
     }
@@ -134,9 +134,9 @@ export class PcListActions {
   async disconnectDirect(computer: ObservableComputer): Promise<void> {
     try {
       await EasyTierDirectService.getInstance().disconnect(computer.uuid);
-      ToastQueue.show({ message: '已断开异地直连' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_disconnected')) });
     } catch (err) {
-      ToastQueue.show({ message: '停止直连失败，请重试' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_stop_failed')) });
     }
   }
 
@@ -403,12 +403,12 @@ export class PcListActions {
       return;
     }
     if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      ToastQueue.show({ message: Str.get($r('app.string.main_direct_enrolled')), duration: 2500 });
       return;
     }
     if (result.state === 'failed') {
       ToastQueue.show({
-        message: `异地直连开通失败: ${result.message ?? '未知错误'}`,
+        message: Str.get($r('app.string.main_direct_enroll_failed_reason'), result.message ?? Str.get($r('app.string.main_unknown_error'))),
         duration: 2500
       });
     }
@@ -417,14 +417,14 @@ export class PcListActions {
 
   private showEnrollmentApprovalDialog(code: string, retry: () => void): void {
     this.ui.showConfirmDialog({
-      title: '允许此设备异地直连',
-      message: `请在 Sunshine 确认一次，核对码 ${code}。开通前请保持同一局域网。`,
+      title: Str.get($r('app.string.main_direct_approval_title')),
+      message: Str.get($r('app.string.main_direct_approval_msg'), code),
       confirmButton: {
-        text: '我已完成授权',
+        text: Str.get($r('app.string.main_direct_approval_confirm')),
         onClick: retry
       },
       cancelButton: {
-        text: '稍后',
+        text: Str.get($r('app.string.main_direct_approval_later')),
         onClick: () => {
         }
       }

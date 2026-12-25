@@ -625,11 +625,30 @@ function loadBackupService(f) {
     OVERLAY_PADDING_KEY: 'padding', OVERLAY_FONT_SIZE_KEY: 'font_size',
     preferences: { getPreferences: async () => { throw new Error('no shortcut preferences expected'); } },
     ComputerManager: { getInstance: () => f.manager },
-    SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
+    SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets', USB_DUALSENSE_MIC: 'settings_usb_dualsense_mic' },
     SettingsMigration: { runAfterImport: async () => {} },
     Logger: QUIET
   }, ['SettingsBackupService']).SettingsBackupService;
 }
+
+test('backup cannot export or restore DualSense microphone consent', async () => {
+  const f = await fixture();
+  const key = 'settings_usb_dualsense_mic';
+  const backup = loadBackupService(f);
+  f.rawPrefs.getAll = async () => Object.fromEntries(f.prefs);
+  f.prefs.set(key, true);
+  f.prefs.set('flag', true);
+  const exported = JSON.parse(await backup.exportAll());
+  assert.equal(exported.settings.flag, true);
+  assert.equal(Object.hasOwn(exported.settings, key), false);
+  for (const enabled of [true, 'true']) {
+    f.prefs.set(key, true);
+    const settings = { flag: false, [key]: enabled };
+    assert.equal(await backup.importAll(JSON.stringify({ version: 2, settings })), 1);
+    assert.equal(f.prefs.has(key), false);
+    assert.equal(f.prefs.get('flag'), false);
+  }
+});
 
 test('importing a backup that has no USB subnets is not cut short by a failing subnets write after the clear', async () => {
   const f = await fixture();

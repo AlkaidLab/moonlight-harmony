@@ -282,6 +282,7 @@ napi_value MoonBridge_IsVsyncEnabled(napi_env env, napi_callback_info info);
  * @param enabled boolean
  */
 napi_value MoonBridge_SetHostPacedPresentationEnabled(napi_env env, napi_callback_info info);
+napi_value MoonBridge_SetTimestampImmediateFrames(napi_env env, napi_callback_info info);
 
 // =============================================================================
 // 音频设置

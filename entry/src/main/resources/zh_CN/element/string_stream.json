@@ -218,11 +218,11 @@
     },
     {
       "name": "stream_key_capture",
-      "value": "反劫持"
+      "value": "直通开"
     },
     {
       "name": "stream_key_capture_off",
-      "value": "已关闭"
+      "value": "直通关"
     },
     {
       "name": "stream_more_settings",
@@ -630,19 +630,19 @@
     },
     {
       "name": "stream_key_capture_unsupported",
-      "value": "当前设备不支持按键反劫持（需 API 13+）"
+      "value": "当前设备不支持串流按键直通（需 API 13+）"
     },
     {
       "name": "stream_key_capture_enabled",
-      "value": "按键反劫持已开启，物理按键将转发主机"
+      "value": "串流按键直通已开启，物理按键将转发主机"
     },
     {
       "name": "stream_key_capture_stop_failed",
-      "value": "按键反劫持关闭失败，可再次点击重试"
+      "value": "串流按键直通关闭失败，可再次点击重试"
     },
     {
       "name": "stream_key_capture_disabled",
-      "value": "按键反劫持已关闭，手柄 Home 键恢复系统处理"
+      "value": "串流按键直通已关闭，手柄 Home 键恢复系统处理"
     },
     {
       "name": "stream_setting_save_failed",
@@ -678,7 +678,7 @@
     },
     {
       "name": "stream_key_capture_help_failed",
-      "value": "反劫持停止失败，暂无法打开快捷键帮助"
+      "value": "按键直通停止失败，暂无法打开快捷键帮助"
     },
     {
       "name": "stream_hotkeys_title",
@@ -1438,11 +1438,11 @@
     },
     {
       "name": "stream_report_phone_nits",
-      "value": "手机 SDR 白点 %1$s nit · 峰值 %2$s nit"
+      "value": "手机 SDR 白点 %1$s · 估算峰值 %2$s"
     },
     {
       "name": "stream_report_host_nits",
-      "value": "主机上报峰值 %1$s nit"
+      "value": "主机上报峰值 %1$s"
     },
     {
       "name": "stream_report_tips",
@@ -1826,7 +1826,7 @@
     },
     {
       "name": "stream_key_capture_failed",
-      "value": "按键反劫持启动失败：蓝牙手柄 Home 键可能导致退出（需系统级签名）"
+      "value": "串流按键直通启动失败：蓝牙手柄 Home 键可能导致退出（需系统级签名）"
     },
     {
       "name": "stream_press_again",
@@ -2195,6 +2195,138 @@
     {
       "name": "stream_pc_keyboard",
       "value": "PC 键盘"
+    },
+    {
+      "name": "stream_report_client_not_reported",
+      "value": "客户端未上报亮度"
+    },
+    {
+      "name": "stream_report_client_nits",
+      "value": "客户端请求峰值 %1$s · 满帧 %2$s"
+    },
+    {
+      "name": "stream_usbfwd_mic_allowed",
+      "value": "已允许主机读取 DualSense 麦克风"
+    },
+    {
+      "name": "stream_usbfwd_mount_incomplete",
+      "value": "主机未完成 USB 挂载"
+    },
+    {
+      "name": "stream_brightness_diag",
+      "value": "亮度诊断"
+    },
+    {
+      "name": "stream_brightness_on",
+      "value": "开启"
+    },
+    {
+      "name": "stream_brightness_off",
+      "value": "关闭"
+    },
+    {
+      "name": "stream_brightness_need_api22",
+      "value": "需要支持亮度查询的系统（API 22+）"
+    },
+    {
+      "name": "stream_brightness_no_window",
+      "value": "无法获取当前窗口"
+    },
+    {
+      "name": "stream_brightness_invalid",
+      "value": "屏幕亮度读数无效"
+    },
+    {
+      "name": "stream_brightness_unavailable",
+      "value": "当前屏幕暂时无法提供亮度信息"
+    },
+    {
+      "name": "stream_brightness_copied",
+      "value": "已复制亮度记录（CSV）"
+    },
+    {
+      "name": "stream_brightness_copy_failed",
+      "value": "复制失败"
+    },
+    {
+      "name": "stream_brightness_boost_on",
+      "value": "已开启本机 HDR 屏幕增亮"
+    },
+    {
+      "name": "stream_brightness_overlay_slider",
+      "value": "亮度条 %1$s   SDR %2$s nit"
+    },
+    {
+      "name": "stream_brightness_overlay_current",
+      "value": "当前 ×%1$s   %2$s nit"
+    },
+    {
+      "name": "stream_brightness_overlay_max",
+      "value": "最大 ×%1$s   %2$s nit"
+    },
+    {
+      "name": "stream_brightness_live",
+      "value": "实时采样"
+    },
+    {
+      "name": "stream_brightness_last_stream",
+      "value": "最近串流"
+    },
+    {
+      "name": "stream_brightness_archived_peak",
+      "value": "串流最后一次采样 · SDR × 最大余量"
+    },
+    {
+      "name": "stream_brightness_live_peak",
+      "value": "SDR × 最大余量"
+    },
+    {
+      "name": "stream_brightness_range_label",
+      "value": "最低–最高 · 波动幅度"
+    },
+    {
+      "name": "stream_brightness_slider_pos",
+      "value": "亮度条位置"
+    },
+    {
+      "name": "stream_brightness_sdr",
+      "value": "SDR 亮度"
+    },
+    {
+      "name": "stream_brightness_cur_headroom",
+      "value": "当前余量"
+    },
+    {
+      "name": "stream_brightness_max_headroom",
+      "value": "最大余量"
+    },
+    {
+      "name": "stream_brightness_sdr_x_cur",
+      "value": "SDR × 当前余量"
+    },
+    {
+      "name": "stream_brightness_screen",
+      "value": "屏幕 %1$s"
+    },
+    {
+      "name": "stream_brightness_samples",
+      "value": "%1$s 次采样"
+    },
+    {
+      "name": "stream_brightness_resample",
+      "value": "重新采样"
+    },
+    {
+      "name": "stream_brightness_copy_csv",
+      "value": "复制 CSV"
+    },
+    {
+      "name": "stream_brightness_tip1",
+      "value": "建议先关闭自动亮度和「本机 HDR 屏幕增亮」，再拖动系统亮度条，每档停留几秒。波动幅度为最高值相对最低值的增幅。亮度条位置需 API 26 支持，未提供时显示 —。"
+    },
+    {
+      "name": "stream_brightness_tip2",
+      "value": "串流时可在游戏菜单打开「亮度诊断」。每秒约采样 4 次，CSV 保留最近 2400 条。记录仅在内存中保存，乘积用于对比，不能直接认定为面板峰值。"
     }
   ]
 }

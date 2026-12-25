@@ -25,6 +25,7 @@ import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import { validateEasyTierConfiguration } from './EasyTierConfig';
 import { EasyTierConfiguration, EasyTierEnrollmentRecord } from './EasyTierTypes';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 const TAG = '[EasyTierEnroll]';
 const MAX_RESPONSE_BYTES = 4096;
@@ -165,20 +166,20 @@ export class EasyTierEnrollmentClient {
     clientCertPath: string, clientKeyPath: string, lanAddress: string, httpsPort: number,
     allowHostKeyChange: boolean): Promise<EnrollmentProtocolResult> {
     if (!hostUuid || !serverCertBase64 || !lanAddress) {
-      return failed('缺少主机身份');
+      return failed(Str.get($r('app.string.main_et_missing_host_id')));
     }
     if (!Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535) {
-      return failed('HTTPS 端口无效');
+      return failed(Str.get($r('app.string.main_et_https_port_invalid')));
     }
 
     let identity: EasyTierEnrollmentRecord | null = null;
     try {
       identity = await EasyTierEnrollmentStore.prepareIdentity(hostUuid, serverCertBase64, clientCertPem);
     } catch (err) {
-      return failed(`设备身份创建失败: ${(err as Error).message}`);
+      return failed(Str.get($r('app.string.main_et_device_id_failed_reason'), (err as Error).message));
     }
     if (!identity) {
-      return failed('设备身份创建失败');
+      return failed(Str.get($r('app.string.main_et_device_id_failed')));
     }
 
     const session = EasyTierEnrollmentClient.createSession(serverCertBase64, clientCertPath, clientKeyPath);
@@ -195,18 +196,18 @@ export class EasyTierEnrollmentClient {
         return failed(challenge.message);
       }
       if (challenge.kind !== 'challenge') {
-        return failed('开通挑战响应类型错误');
+        return failed(Str.get($r('app.string.main_et_challenge_type_error')));
       }
       if (!allowHostKeyChange && challenge.approvalVersion !== '1') {
         // 老 Sunshine 不带审批版本头；非重新配对的场景不允许静默接受新主机公钥。
-        return unsupported('主机 Sunshine 版本不支持异地直连，请升级 Sunshine');
+        return unsupported(Str.get($r('app.string.main_et_sunshine_upgrade')));
       }
 
       const proof = EasyTierBridge.createProof(challenge.body.challenge,
         challenge.body.hostEphemeralPublicKey, identity.devicePrivateKeyHex,
         identity.clientPublicKeyHex);
       if (!proof) {
-        return failed('开通证明计算失败');
+        return failed(Str.get($r('app.string.main_et_proof_failed')));
       }
       const request = JSON.stringify({
         version: 1,
@@ -225,7 +226,7 @@ export class EasyTierEnrollmentClient {
         return failed(complete.message);
       }
       if (complete.kind !== 'complete') {
-        return failed('开通配置响应类型错误');
+        return failed(Str.get($r('app.string.main_et_config_type_error')));
       }
 
       const config: EasyTierConfiguration = {
@@ -238,18 +239,18 @@ export class EasyTierEnrollmentClient {
         discoveryBackupPeers: complete.body.backupPeers
       };
       if (!validateEasyTierConfiguration(config)) {
-        return failed('主机下发的 EasyTier 配置无效');
+        return failed(Str.get($r('app.string.main_et_host_config_invalid')));
       }
       if (!allowHostKeyChange && identity.configuration.hostPublicKeyHex &&
         complete.body.hostPublicKeyHex !== identity.configuration.hostPublicKeyHex) {
-        return failed('主机 EasyTier 身份已变化，请重新配对');
+        return failed(Str.get($r('app.string.main_et_host_key_changed')));
       }
       try {
         const record = await EasyTierEnrollmentStore.activate(hostUuid, serverCertBase64,
           clientCertPem, identity.clientPublicKeyHex, identity.devicePrivateKeyHex, config);
         return enrolled(record);
       } catch (err) {
-        return failed(`保存开通记录失败: ${(err as Error).message}`);
+        return failed(Str.get($r('app.string.main_et_save_failed'), (err as Error).message));
       }
     } catch (err) {
       Logger.error('EasyTierEnrollmentClient', `${TAG} 开通请求异常`, err);
@@ -324,7 +325,7 @@ export class EasyTierEnrollmentClient {
     const response = await session.fetch(request);
     const text = response.body ? StringUtil.arrayBufferToString(response.body) : '';
     if (text.length > MAX_RESPONSE_BYTES) {
-      return postFailed('开通响应过大');
+      return postFailed(Str.get($r('app.string.main_et_response_too_large')));
     }
     if (response.statusCode === 409) {
       const code = EasyTierEnrollmentClient.headerValue(response.headers,
@@ -332,28 +333,28 @@ export class EasyTierEnrollmentClient {
       if (/^[0-9a-f]{8}$/.test(code)) {
         return postApproval(code);
       }
-      return postFailed('主机要求确认，但确认码无效');
+      return postFailed(Str.get($r('app.string.main_et_invalid_approval_code')));
     }
     if (response.statusCode === 403 || response.statusCode === 404 ||
       response.statusCode === 503) {
-      return postUnsupported('主机不支持异地直连或已拒绝开通');
+      return postUnsupported(Str.get($r('app.string.main_et_unsupported_or_denied')));
     }
     if (response.statusCode !== 200) {
-      return postFailed(`开通请求失败: HTTP ${response.statusCode}`);
+      return postFailed(Str.get($r('app.string.main_et_http_error'), response.statusCode));
     }
     if (action === 'challenge') {
       const approvalVersion = EasyTierEnrollmentClient.headerValue(response.headers,
         'X-EasyTier-Enrollment-Approval');
       const parsed = EasyTierEnrollmentClient.parseChallenge(text);
       if (!parsed) {
-        return postFailed('开通挑战响应无效');
+        return postFailed(Str.get($r('app.string.main_et_challenge_invalid')));
       }
       return postChallenge(approvalVersion, parsed);
     }
     const parsed = EasyTierEnrollmentClient.parseComplete(text,
       EasyTierEnrollmentClient.headerValues(response.headers, 'X-EasyTier-Discovery-Peer'));
     if (!parsed) {
-      return postFailed('开通配置响应无效');
+      return postFailed(Str.get($r('app.string.main_et_config_invalid_resp')));
     }
     return postComplete(parsed);
   }
