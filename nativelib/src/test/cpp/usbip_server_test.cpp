@@ -127,6 +127,10 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
                 m->address[0] = 1;
                 m->address[7] = n;
                 std::memcpy(m->address + 28, &sensor, sizeof(sensor));
+                if (n == 2001) m->address[1] = 127;
+                if (n == 2003) m->address[6] = 255;
+                if (n == 2005) m->address[33] = 1;
+                if (n == 2007) m->address[37] = 2;
                 m->address[8] = n < 1000 && n % 3 == 2 ? 0x20 : 0x00;
                 m->transferedLength = 64;
                 return 0;
@@ -474,6 +478,17 @@ int main() {
             require(read32(reply.data() + 4) == req->seq && read32(reply.data() + 24) == 3840, "bad batch reply");
         }
         require(played == std::vector<uint8_t>({6, 8, 9}), "haptic order or content changed");
+    });
+    test("slow polling retains transient sticks, triggers and touches", [] {
+        struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
+        g_liveSequence = 2000;
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
+        require(f.submit(1, 4, 64).size() == 64, "missing initial report");
+        usleep(24000);
+        for (unsigned n = 2001; n <= 2008; ++n) {
+            auto report = f.submit(1, 4, 64);
+            require(report.size() == 64 && report[7] == uint8_t(n), "lost transient input");
+        }
     });
     test("slow continuous polling skips stale motion", [] {
         struct Reset { ~Reset() { g_liveSequence = 0; } } reset;

@@ -2822,6 +2822,7 @@ struct SettingsPageV2 {
               {
                 title: '还原默认设置',
                 subtitle: '清除所有自定义设置，恢复出厂默认值',
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 type: 'action',
                 action: () => {
                   this.confirmResetSettings();
@@ -3821,6 +3822,7 @@ struct SettingsPageV2 {
    * 确认还原默认设置
    */
   private confirmResetSettings(): void {
+    if (this.isLoading || this.usbDualSenseMicSaving) return;
     try {
       this.getUIContext().getPromptAction().showDialog({
         title: '还原默认设置',
@@ -3831,6 +3833,11 @@ struct SettingsPageV2 {
         ]
       }).then(async (result) => {
         if (result.index === 0) {
+          if (this.isLoading || this.usbDualSenseMicSaving) {
+            this.showToast('设置处理中，请稍后重试');
+            return;
+          }
+          this.isLoading = true;
           const appearanceWasReady = this.appearanceSettingsReady;
           try {
             const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -3842,9 +3849,10 @@ struct SettingsPageV2 {
             await this.appearanceSettingsWriter.replacePreferences((): Promise<void> =>
               ComputerManager.getInstance().getUsbTetherMonitor().withSubnetsReplaced(
                 (): Promise<void> => PreferencesUtil.clear(context), ''), appearance);
-            this.loadSettings();
+            await this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {
+            this.isLoading = false;
             this.appearanceSettingsReady = appearanceWasReady;
             this.showToast('还原失败，请重试');
           }
