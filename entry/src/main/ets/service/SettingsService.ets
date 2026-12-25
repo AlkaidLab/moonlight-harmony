@@ -347,6 +347,24 @@ interface Resolution {
  * 设置服务单例
  */
 export class SettingsService {
+  // Legacy backups may contain strings. Some Preferences implementations
+  // return the supplied default on a type mismatch.
+  static async readDualSenseMic(): Promise<boolean | undefined> {
+    try {
+      const key = SettingsKeys.USB_DUALSENSE_MIC;
+      const stored = await PreferencesUtil.getStrict<string | boolean>(key, '');
+      if (stored === true || stored === 'true') return true;
+      if (stored === false || stored === 'false') return false;
+      if (stored === '') {
+        const flag = await PreferencesUtil.getStrict<boolean>(key, false);
+        if (typeof flag === 'boolean') return flag;
+      }
+    } catch (error) {
+      Logger.error('SettingsService', '读取 DualSense 麦克风直通设置失败', error);
+    }
+    return undefined;
+  }
+
   private static instance: SettingsService | null = null;
 
   private constructor() {}
@@ -877,7 +895,7 @@ export class SettingsService {
       forceUsbDriverOnly: await this.getBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false),
       ddkHighSpeedPolling: await this.getBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false),
       usbForwardingEnabled: await this.getBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false),
-      usbDualSenseMic: await this.getBoolean(SettingsKeys.USB_DUALSENSE_MIC, false),
+      usbDualSenseMic: (await SettingsService.readDualSenseMic()) === true,
 
       // 体感助手
       gyroAssistEnabled: await this.getBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false),

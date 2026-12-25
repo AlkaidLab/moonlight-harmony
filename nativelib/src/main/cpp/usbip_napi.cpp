@@ -186,6 +186,28 @@ struct IsoEvent {
     std::shared_ptr<IsoRequest> cancel; // cancellation survives removal from the queue
 };
 
+// A deferred JS select may outlive the native wait. Check the same
+// monotonic deadline immediately before touching the USB interface.
+napi_value canSelectIso(napi_env env, napi_callback_info info) {
+    void *raw = nullptr;
+    size_t argc = 0;
+    if (napi_get_cb_info(env, info, &argc, nullptr, nullptr, &raw) != napi_ok || !raw) return nullptr;
+    auto req = static_cast<IsoTicket *>(raw)->lock();
+    napi_value result;
+    return napi_get_boolean(env, req && req->CanSelect(), &result) == napi_ok ? result : nullptr;
+}
+
+bool bindIsoCallback(napi_env env, const std::shared_ptr<IsoRequest> &req, const char *name,
+                     napi_callback callback, napi_value *result) {
+    auto ticket = std::make_unique<IsoTicket>(req);
+    if (napi_create_function(env, name, NAPI_AUTO_LENGTH, callback, ticket.get(), result) != napi_ok ||
+        napi_add_finalizer(env, *result, ticket.get(), [](napi_env, void *p, void *) {
+            delete static_cast<IsoTicket *>(p);
+        }, nullptr, nullptr) != napi_ok) return false;
+    ticket.release();
+    return true;
+}
+
 void isoOnJs(napi_env env, napi_value callback, void *, void *raw) {
     std::unique_ptr<IsoEvent> event(static_cast<IsoEvent *>(raw));
     auto req = event->ticket.lock();
@@ -208,15 +230,14 @@ void isoOnJs(napi_env env, napi_value callback, void *, void *raw) {
     setFieldInt(env, obj, "setting", req->setting);
     setFieldInt(env, obj, "packets", req->packets);
     napi_set_named_property(env, obj, "data", bytes);
-    auto ticket = std::make_unique<IsoTicket>(req);
-    if (napi_create_function(env, "completeIso", NAPI_AUTO_LENGTH, completeIso, ticket.get(), &done) != napi_ok ||
-        napi_add_finalizer(env, done, ticket.get(), [](napi_env, void *p, void *) {
-            delete static_cast<IsoTicket *>(p);
-        }, nullptr, nullptr) != napi_ok) {
+    napi_value guard;
+    if (!bindIsoCallback(env, req, "completeIso", completeIso, &done) ||
+        (req->op == IsoRequest::Select &&
+         (!bindIsoCallback(env, req, "canSelect", canSelectIso, &guard) ||
+          napi_set_named_property(env, obj, "canSelect", guard) != napi_ok))) {
         req->Complete(-5);
         return;
     }
-    ticket.release();
     napi_get_undefined(env, &receiver);
     napi_value argv[] = {obj, done};
     if (napi_call_function(env, receiver, callback, 2, argv, nullptr) != napi_ok) req->Complete(-5);

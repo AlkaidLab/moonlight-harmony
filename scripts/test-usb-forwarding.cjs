@@ -99,11 +99,21 @@ function audioFixture() {
     handler = cb;
     return true;
   };
-  const dispatch = (op, seq = 1, setting = 1) => handler({
+  const dispatch = (op, seq = 1, setting = 1, canSelect = () => true) => handler({
+    canSelect,
     op, seq, setting, endpoint: 1, packets: 2, data: new Uint8Array(384).fill(seq)
   }, (status, packets) => replies.push([seq, status, ...new Int32Array(packets)]));
   return { ...f, pending, events, replies, dispatch };
 }
+
+test('expired select cannot change the device alternate', async () => {
+  const f = audioFixture();
+  await f.beginTunnel();
+  f.dispatch('select', 7, 1, () => false);
+  assert.deepEqual(f.replies, [[7, -5]]);
+  assert.ok(!f.events.includes('alt 1'));
+  f.service.endStreamForwarding();
+});
 
 test('DualSense claims one audio interface and returns per-packet results', async () => {
   const f = audioFixture();
@@ -120,6 +130,25 @@ test('DualSense claims one audio interface and returns per-packet results', asyn
   assert.deepEqual(f.events, ['claim 1', 'bind 1-3 1', 'alt 1', 'submit', 'alt 0', 'release 1', 'close']);
 });
 
+test('microphone page and forwarding read typed preferences and legacy strings consistently', async () => {
+  const source = require('node:fs').readFileSync(require('node:path').resolve(
+    __dirname, '../entry/src/main/ets/service/SettingsService.ets'), 'utf8');
+  const method = source.match(/^  static async readDualSenseMic[\s\S]*?^  }/m)[0];
+  const js = stripTypes('class Service {\n' + method + '\n}');
+  let cached;
+  const service = require('node:vm').runInNewContext(js + '\nService', {
+    SettingsKeys: { USB_DUALSENSE_MIC: 'mic' }, Logger: { error() {} },
+    PreferencesUtil: { async getStrict(key, fallback) {
+      if (cached === null) throw Error('read failed');
+      return typeof cached === typeof fallback ? cached : fallback;
+    } }
+  });
+  for (const value of [true, false, 'true', 'false', undefined, null]) {
+    cached = value;
+    assert.equal(await service.readDualSenseMic(), value === null ? undefined : value === true || value === 'true');
+  }
+});
+
 test('microphone toggle retains its saved state on write failure and allows retry', async () => {
   const source = require('node:fs').readFileSync(require('node:path').resolve(
     __dirname, '../entry/src/main/ets/pages/SettingsPageV2.ets'), 'utf8');
@@ -127,11 +156,15 @@ test('microphone toggle retains its saved state on write failure and allows retr
   const js = stripTypes('class Page {\n' + methods.join('\n') + '\n}');
   const writes = [];
   let backups = 0;
+  let cached = true;
   const page = require('node:vm').runInNewContext(js + '\nnew Page()', {
     SettingsKeys: { USB_DUALSENSE_MIC: 'mic' },
+    SettingsService: { async readDualSenseMic() { return cached; } },
     PreferencesUtil: { async put(key, value) {
       writes.push([key, value]);
       if (writes.length === 1) throw Error('write failed');
+      cached = value;
+      if (writes.length === 3) throw Error('flush failed');
     } },
     SettingsBackupService: { scheduleAutoSave() { backups++; } },
     Logger: { error() {} }
@@ -155,6 +188,10 @@ test('microphone toggle retains its saved state on write failure and allows retr
   await page.toggleDualSenseMic();
   assert.equal(page.usbDualSenseMic, false);
   assert.deepEqual(writes, [['mic', false], ['mic', false]]);
+  assert.equal(backups, 1);
+  page.usbDualSenseMic = cached = true;
+  await page.toggleDualSenseMic();
+  assert.equal(page.usbDualSenseMic, false);
   assert.equal(backups, 1);
 });
 
@@ -250,7 +287,7 @@ test('microphone capture cannot opt into playback acknowledgement', () => {
   let handler;
   const bridge = { bindIso(id, iface, cb) { handler = cb; return true; } };
   const mic = f.UsbIsoTransferService.open(f.pad, {}, '1-3', 1, bridge, () => true);
-  handler({ op: 'select', seq: 0, setting: 1 }, () => {});
+  handler({ op: 'select', seq: 0, setting: 1, canSelect: () => true }, () => {});
   handler({ op: 'submit', endpoint: 130, packets: 10, seq: 1, data: new Uint8Array(3840) },
     (rc) => f.replies.push(rc));
   assert.equal(f.replies.length, 0);

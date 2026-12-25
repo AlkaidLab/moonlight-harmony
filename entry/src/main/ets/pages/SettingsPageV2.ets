@@ -41,7 +41,7 @@ import { DialogCloseButton } from '../components/dialogs/DialogCloseButton';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { InputInterceptorService } from '../service/input/InputInterceptorService';
 import { GamepadManager } from '../service/input/GamepadManager';
-import { SettingsKeys, UiSettings } from '../service/SettingsService';
+import { SettingsKeys, SettingsService, UiSettings } from '../service/SettingsService';
 import { AppearanceSettingsWriter, OverlayAppearanceValues } from '../service/OverlayAppearanceSettings';
 import { loadChangelog, ChangelogEntry, ChangeItem, getChangeTypeConfig } from '../common/Changelog';
 import { InlineSegmentPicker } from '../components/InlineSegmentPicker';
@@ -642,13 +642,7 @@ struct SettingsPageV2 {
       this.forceUsbDriverOnly = await this.loadBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
       this.ddkHighSpeedPolling = await this.loadBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false);
       this.usbForwardingEnabled = await this.loadBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false);
-      try {
-        const mic = await PreferencesUtil.getStrict<boolean>(SettingsKeys.USB_DUALSENSE_MIC, false);
-        if (typeof mic === 'boolean') this.usbDualSenseMic = mic;
-        else if (String(mic) === 'true' || String(mic) === 'false') this.usbDualSenseMic = String(mic) === 'true';
-      } catch (e) {
-        Logger.error('SettingsPageV2', '读取 DualSense 麦克风直通设置失败', e);
-      }
+      this.usbDualSenseMic = await SettingsService.readDualSenseMic();
       
       // 输入 - 屏幕控制器
       this.enableOnscreenControls = await this.loadBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
@@ -829,6 +823,9 @@ struct SettingsPageV2 {
       }
       if (await this.saveSetting(SettingsKeys.USB_DUALSENSE_MIC, enabled)) {
         this.usbDualSenseMic = enabled;
+      } else {
+        // put() may have changed the live cache before flush() failed.
+        this.usbDualSenseMic = await SettingsService.readDualSenseMic();
       }
     } finally {
       this.usbDualSenseMicSaving = false;
@@ -3852,6 +3849,7 @@ struct SettingsPageV2 {
             await this.loadSettings();
             this.showToast('已还原默认设置');
           } catch (e) {
+            this.usbDualSenseMic = await SettingsService.readDualSenseMic();
             this.isLoading = false;
             this.appearanceSettingsReady = appearanceWasReady;
             this.showToast('还原失败，请重试');

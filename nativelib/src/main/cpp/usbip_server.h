@@ -33,6 +33,7 @@
 #define USBIP_SERVER_H
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -120,6 +121,10 @@ struct DeviceInfo {
 struct IsoRequest {
     enum Op { Select, Submit, Cancel, Release };
     Op op = Submit;
+    std::chrono::steady_clock::time_point deadline;
+    bool CanSelect() const {
+        return op == Select && !done.load() && std::chrono::steady_clock::now() < deadline;
+    }
     uint32_t seq = 0;
     uint8_t endpoint = 0;
     uint8_t setting = 0;

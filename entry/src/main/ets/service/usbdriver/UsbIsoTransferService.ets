@@ -3,6 +3,7 @@ import { Logger } from '../../common/Logger';
 
 export interface IsoCommand {
   op: string;
+  canSelect?: () => boolean;
   seq: number;
   setting: number;
   endpoint: number;
@@ -133,6 +134,10 @@ export class UsbIsoTransferService {
           id: this.base.id, clazz: this.base.clazz, subClass: this.base.subClass, protocol: this.base.protocol,
           name: this.base.name, alternateSetting: cmd.setting, endpoints: []
         };
+        if (!cmd.canSelect || !cmd.canSelect()) {
+          done(-5);
+          return;
+        }
         const ok = usbManager.setInterface(this.pipe, setting) === 0;
         if (ok) {
           this.selected = cmd.setting;

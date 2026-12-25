@@ -202,9 +202,10 @@ int importWithListener(const std::shared_ptr<usbip::DdkApi> &ddk, uint64_t sessi
 }
 
 struct Fixture {
-    usbip::Server server{mockDdk()};
+    usbip::Server server;
     int fd = -1;
-    explicit Fixture(usbip::IsoDispatch bridge = {}, int32_t claimStatus = 0, usbip::IsoDispatch mic = {}) {
+    explicit Fixture(usbip::IsoDispatch bridge = {}, int32_t claimStatus = 0, usbip::IsoDispatch mic = {},
+                     std::shared_ptr<usbip::DdkApi> api = mockDdk()) : server(api) {
         g_claimStatus.store(claimStatus);
         std::string error;
         const int port = server.Start(&error);
@@ -374,6 +375,33 @@ int main() {
             std::cout << "FAIL " << name << ": " << e.what() << '\n';
         }
     };
+    auto expectSelectFailure = [](Fixture &f, uint8_t iface, uint8_t alt) {
+        f.sendSubmit(87, 0, 0, 0, {1, 11, alt, 0, iface, 0, 0, 0});
+        std::array<uint8_t, 48> reply{};
+        recvBytes(f.fd, reply.data(), reply.size());
+        require(read32(reply.data()) == 3 && read32(reply.data() + 4) == 87 &&
+                static_cast<int32_t>(read32(reply.data() + 20)) == -5, "expected failed SET_INTERFACE");
+        // A duplicate reply would be consumed in place of this HID response.
+        require(f.submit(1, 4, 64).size() == 2, "HID route lost after failed select");
+    };
+    test("unknown alternate does not reach DDK control write", [&](Fixture &f) {
+        expectSelectFailure(f, 1, 9);
+    });
+    test("DDK selector and control fallback both fail", [&] {
+        auto api = mockDdk();
+        api->SelectInterfaceSetting = [](uint64_t, uint8_t) -> int32_t { return -1; };
+        Fixture f({}, 0, {}, api);
+        expectSelectFailure(f, 2, 1);
+    });
+    test("failed bridge select leaves ISO disabled", [&] {
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &r) {
+            r->Complete(r->op == usbip::IsoRequest::Select ? -5 : 0);
+            return true;
+        });
+        expectSelectFailure(f, 1, 1);
+        f.sendAudio(88);
+        f.audioReply(88, -5);
+    });
     test("DDK control writes select alternates without a selector", [](Fixture &f) {
         f.selectAudio(1);
         f.selectAudio(0);
@@ -488,6 +516,9 @@ int main() {
         for (unsigned n = 2001; n <= 2008; ++n) {
             auto report = f.submit(1, 4, 64);
             require(report.size() == 64 && report[7] == uint8_t(n), "lost transient input");
+            require(report[1] == (n == 2001 ? 127 : 0) && report[6] == (n == 2003 ? 255 : 0) &&
+                    report[33] == (n == 2005 ? 1 : 0) && report[37] == (n == 2007 ? 2 : 0),
+                    "transient field changed");
         }
     });
     test("slow continuous polling skips stale motion", [] {
