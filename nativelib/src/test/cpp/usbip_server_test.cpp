@@ -394,13 +394,30 @@ int main() {
         expectSelectFailure(f, 2, 1);
     });
     test("failed bridge select leaves ISO disabled", [&] {
-        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &r) {
+        std::atomic<unsigned> submissions{0};
+        Fixture f([&](const std::shared_ptr<usbip::IsoRequest> &r) {
+            if (r->op == usbip::IsoRequest::Submit) ++submissions;
             r->Complete(r->op == usbip::IsoRequest::Select ? -5 : 0);
             return true;
         });
         expectSelectFailure(f, 1, 1);
         f.sendAudio(88);
         f.audioReply(88, -5);
+        require(submissions.load() == 0, "audio dispatched after failed alternate selection");
+    });
+    test("playback binding preserves DDK control fallback for HID", [] {
+        auto api = mockDdk();
+        api->SendControlWriteRequest = [](uint64_t h, const UsbControlRequestSetup *s,
+                                         uint32_t, const uint8_t *, uint32_t len) -> int32_t {
+            return h == 103 && s->bmRequestType == 1 && s->bRequest == 11 &&
+                   s->wIndex == 3 && s->wValue == 0 && !len ? 0 : -1;
+        };
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &r) {
+            r->Complete(-5);
+            return true;
+        }, 0, {}, api);
+        f.submit(0, 0, 0, {1, 11, 0, 0, 3, 0, 0, 0});
+        require(f.submit(1, 4, 64).size() == 2, "lost DDK-owned HID route");
     });
     test("DDK control writes select alternates without a selector", [](Fixture &f) {
         f.selectAudio(1);

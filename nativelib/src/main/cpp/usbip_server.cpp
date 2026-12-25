@@ -1425,10 +1425,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                         if (owner == handles.end()) return sendRetSubmit(seqnum, kUsbErrIo, 0);
                         const bool selected = ddk_->SelectInterfaceSetting &&
                                               ddk_->SelectInterfaceSetting(owner->second, alt->altSetting) == 0;
-                        // Preserve the legacy control write only for DDK-only devices.
+                        // Ownership is per interface. An unrelated ISO binding must not
+                        // suppress the legacy fallback for a DDK-owned interface.
                         uint8_t unused = 0;
-                        if (!selected && (iso || mic || ddk_->SendControlWriteRequest(owner->second, &setup,
-                                kControlTimeoutMs, &unused, 0) != 0)) return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                        if (!selected && ddk_->SendControlWriteRequest(owner->second, &setup,
+                                kControlTimeoutMs, &unused, 0) != 0) return sendRetSubmit(seqnum, kUsbErrIo, 0);
                     }
                     active[alt->number] = &*alt;
                     rebuildRoutes();
