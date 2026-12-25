@@ -91,6 +91,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
     };
     ddk->SendControlWriteRequest = [](uint64_t h, const UsbControlRequestSetup *s,
                                      uint32_t, const uint8_t *data, uint32_t len) -> int32_t {
+        if (h == 101 && s->bmRequestType == 1 && s->bRequest == 11 && s->wIndex == 1 && !len) return 0;
         return h == 103 && s->bmRequestType == 0x21 && s->bRequest == 9 &&
                s->wValue == 0x0205 && s->wIndex == 3 && s->wLength == 2 &&
                len == 2 && data[0] == 5 && data[1] == 0xaa ? 0 : -1;
@@ -126,7 +127,7 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
                 m->address[0] = 1;
                 m->address[7] = n;
                 std::memcpy(m->address + 28, &sensor, sizeof(sensor));
-                m->address[8] = n % 3 == 2 ? 0x20 : 0x00;
+                m->address[8] = n < 1000 && n % 3 == 2 ? 0x20 : 0x00;
                 m->transferedLength = 64;
                 return 0;
             }
@@ -369,6 +370,10 @@ int main() {
             std::cout << "FAIL " << name << ": " << e.what() << '\n';
         }
     };
+    test("DDK control writes select alternates without a selector", [](Fixture &f) {
+        f.selectAudio(1);
+        f.selectAudio(0);
+    });
     test("DualSense continuous ISO OUT, alternate settings and HID interleaving", [] {
         const auto claims = g_audioClaims.load();
         std::atomic<unsigned> transfers{0};
@@ -469,6 +474,16 @@ int main() {
             require(read32(reply.data() + 4) == req->seq && read32(reply.data() + 24) == 3840, "bad batch reply");
         }
         require(played == std::vector<uint8_t>({6, 8, 9}), "haptic order or content changed");
+    });
+    test("slow continuous polling skips stale motion", [] {
+        struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
+        g_liveSequence = 1000;
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
+        const auto first = f.submit(1, 4, 64);
+        usleep(24000);
+        const auto next = f.submit(1, 4, 64);
+        require(first.size() == 64 && next.size() == 64 &&
+                uint8_t(next[7] - first[7]) > 1, "replayed stale motion");
     });
     test("DualSense live reports keep button edges, stop on idle and discard stale input", [] {
         struct Reset { ~Reset() { g_liveSequence = 0; } } reset;

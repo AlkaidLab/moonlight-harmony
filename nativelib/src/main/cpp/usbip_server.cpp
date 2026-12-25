@@ -375,7 +375,19 @@ public:
         demand = now;
         cv.notify_all();
         // Keep servicing ISO and UNLINK while overlapping transfers finish.
-        if (!cv.wait_for(lock, microseconds(400), [&] { return Available(); })) return kDdkTimeout;
+        const auto deadline = now + microseconds(400);
+        for (;;) {
+            if (!cv.wait_until(lock, deadline, [&] { return Available(); })) return kDdkTimeout;
+            const auto &head = samples.front();
+            // Only retire ordered, stale motion. Compare to the last delivered
+            // state so even a one-report press and its release survive backlog.
+            if (!head.Full() || !previous.Full() ||
+                std::memcmp(head.data + 8, previous.data + 8, 3) != 0 ||
+                Clock::now() - head.captured <= milliseconds(12)) break;
+            samples.pop_front();
+            cv.notify_all();
+            if (Clock::now() >= deadline) return kDdkTimeout;
+        }
         const auto sample = samples.front();
         samples.pop_front();
         cv.notify_all();
@@ -1392,8 +1404,11 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                         [&](const DeviceInterface &entry) {
                             return entry.number == setup.wIndex && entry.altSetting == setup.wValue;
                         });
-                    if (alt == device.settings.end()) return sendRetSubmit(seqnum, kUsbErrIo, 0);
-                    if ((iso && alt->number == device.isoOutInterface) || (mic && alt->number == device.isoInInterface)) {
+                    const bool bridged = (iso && setup.wIndex == device.isoOutInterface) ||
+                                         (mic && setup.wIndex == device.isoInInterface);
+                    if (setup.wIndex > 255 || setup.wValue > 255 ||
+                        (alt == device.settings.end() && (iso || mic))) return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                    if (bridged) {
                         auto &queue = alt->number == device.isoOutInterface ? audio : capture;
                         if (!queue.Drain()) return false;
                         auto change = std::make_shared<IsoRequest>();
@@ -1403,14 +1418,19 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                         if (!queue.disabled && !waitForIso(queue.dispatch, change, running_)) queue.disabled = true;
                         if (queue.disabled || change->status != 0) return sendRetSubmit(seqnum, kUsbErrIo, 0);
                     } else {
-                        const auto owner = handles.find(alt->number);
-                        if (owner == handles.end() || !ddk_->SelectInterfaceSetting ||
-                            ddk_->SelectInterfaceSetting(owner->second, alt->altSetting) != 0) {
-                            return sendRetSubmit(seqnum, kUsbErrIo, 0);
-                        }
+                        const auto owner = handles.find(static_cast<uint8_t>(setup.wIndex));
+                        if (owner == handles.end()) return sendRetSubmit(seqnum, kUsbErrIo, 0);
+                        const bool selected = alt != device.settings.end() && ddk_->SelectInterfaceSetting &&
+                                              ddk_->SelectInterfaceSetting(owner->second, alt->altSetting) == 0;
+                        // Preserve the legacy control write only for DDK-only devices.
+                        uint8_t unused = 0;
+                        if (!selected && (iso || mic || ddk_->SendControlWriteRequest(owner->second, &setup,
+                                kControlTimeoutMs, &unused, 0) != 0)) return sendRetSubmit(seqnum, kUsbErrIo, 0);
                     }
-                    active[alt->number] = &*alt;
-                    rebuildRoutes();
+                    if (alt != device.settings.end()) {
+                        active[alt->number] = &*alt;
+                        rebuildRoutes();
+                    }
                     return sendRetSubmit(seqnum, 0, 0);
                 }
                 // Windows sends CLEAR_FEATURE(ENDPOINT_HALT) during audio

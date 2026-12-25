@@ -236,7 +236,7 @@ struct SettingsPageV2 {
   @State forceUsbDriverOnly: boolean = false;  // 强制纯 USB 驱动模式
   @State ddkHighSpeedPolling: boolean = false;  // USB 驱动高速轮询
   @State usbForwardingEnabled: boolean = false;  // USB/IP 反向隧道转发
-  @State usbDualSenseMic: boolean = false;
+  @State usbDualSenseMic: boolean | undefined = undefined;
   @State usbDualSenseMicSaving: boolean = false;
   
   // 输入 - 屏幕控制器
@@ -561,6 +561,8 @@ struct SettingsPageV2 {
   }
 
   private async loadSettings(): Promise<void> {
+    this.isLoading = true;
+    this.usbDualSenseMic = undefined;
     try {
       // 视频设置
       this.resolution = await PreferencesUtil.get<string>(SettingsKeys.RESOLUTION, '1080p');
@@ -640,7 +642,13 @@ struct SettingsPageV2 {
       this.forceUsbDriverOnly = await this.loadBoolean(SettingsKeys.FORCE_USB_DRIVER_ONLY, false);
       this.ddkHighSpeedPolling = await this.loadBoolean(SettingsKeys.DDK_HIGH_SPEED_POLLING, false);
       this.usbForwardingEnabled = await this.loadBoolean(SettingsKeys.USB_FORWARDING_ENABLED, false);
-      this.usbDualSenseMic = await this.loadBoolean(SettingsKeys.USB_DUALSENSE_MIC, false);
+      try {
+        const mic = await PreferencesUtil.getStrict<boolean>(SettingsKeys.USB_DUALSENSE_MIC, false);
+        if (typeof mic === 'boolean') this.usbDualSenseMic = mic;
+        else if (String(mic) === 'true' || String(mic) === 'false') this.usbDualSenseMic = String(mic) === 'true';
+      } catch (e) {
+        Logger.error('SettingsPageV2', '读取 DualSense 麦克风直通设置失败', e);
+      }
       
       // 输入 - 屏幕控制器
       this.enableOnscreenControls = await this.loadBoolean(SettingsKeys.ENABLE_ONSCREEN_CONTROLS, false);
@@ -801,7 +809,7 @@ struct SettingsPageV2 {
   }
 
   private async toggleDualSenseMic(): Promise<void> {
-    if (this.usbDualSenseMicSaving) return;
+    if (this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving) return;
     this.usbDualSenseMicSaving = true;
     try {
       const enabled = !this.usbDualSenseMic;
@@ -2040,10 +2048,11 @@ struct SettingsPageV2 {
               },
               {
                 title: 'DualSense 麦克风直通（实验）',
-                subtitle: '开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。',
-                type: 'toggle',
+                subtitle: this.isLoading ? '正在读取设置…' : this.usbDualSenseMic === undefined ?
+                  '无法读取麦克风状态，请重新打开设置页重试。' : '开启后，USB 直通的电脑可以读取手柄麦克风声音。需要 API 18 及以上，下次连接时生效。',
+                type: this.isLoading || this.usbDualSenseMic === undefined ? 'action' : 'toggle',
                 value: this.usbDualSenseMic,
-                disabled: this.usbDualSenseMicSaving,
+                disabled: this.isLoading || this.usbDualSenseMic === undefined || this.usbDualSenseMicSaving,
                 action: () => { this.toggleDualSenseMic(); }
               },
               {

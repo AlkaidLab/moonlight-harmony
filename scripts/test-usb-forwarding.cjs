@@ -137,6 +137,13 @@ test('microphone toggle retains its saved state on write failure and allows retr
     Logger: { error() {} }
   });
   page.showToast = () => {};
+  page.isLoading = true;
+  page.usbDualSenseMic = true;
+  await page.toggleDualSenseMic();
+  page.isLoading = false;
+  page.usbDualSenseMic = undefined;
+  await page.toggleDualSenseMic();
+  assert.equal(writes.length, 0);
   page.usbDualSenseMic = true;
   const first = page.toggleDualSenseMic();
   assert.equal(page.usbDualSenseMicSaving, true);
