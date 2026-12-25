@@ -21,7 +21,8 @@ the actual NAPI boundary or measures USB scheduling latency.
 Coverage:
 
 - DualSense live input, button changes, stopping after idle and resuming
-  without replaying an expired report.
+  without replaying an expired report. Mix 64/128 byte requests across 600
+  reports with delayed one-report presses and sensor/sequence wraparound.
 - DualSense-style audio streaming on alternate setting 1, 64 pipelined OUT
   transfers interleaved with HID, CLEAR_FEATURE(ENDPOINT_HALT), partial completions and per-packet errors.
 - Four in-flight transfers, FIFO replies after out-of-order completions,
@@ -57,7 +58,8 @@ Coverage:
    input together for at least one minute. An import alone proves neither.
 3. Cancel a queued silent batch and check that the following vibration still plays.
    Cancel a queued vibration and verify it does not play. After a move has been
-   dispatched, neither participant should report successful cancellation.
+   dispatched, both transfers must return RET_SUBMIT before their respective
+   RET_UNLINK(-ENOENT), including when hardware completion times out.
    Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no

@@ -179,6 +179,19 @@ struct IsoUrb {
     bool pipeline = false;
     bool hasHaptics = false;
     bool committed = false;
+    std::vector<uint32_t> lateUnlinks;
+    bool Finish(int fd, int32_t status) {
+        if (!Reply(fd, status)) return false;
+        // A committed transfer must reach the importer before RET_UNLINK.
+        for (uint32_t seq : lateUnlinks) {
+            std::vector<uint8_t> ret(kPduHeaderSize, 0);
+            storeU32(ret.data(), kCmdOffset, kRetUnlink);
+            storeU32(ret.data(), kSeqnumOffset, seq);
+            storeI32(ret.data(), kFlagsOrUnlinkTargetOffset, kUsbErrNoent);
+            if (!writeVec(fd, ret)) return false;
+        }
+        return true;
+    }
     std::shared_ptr<IsoRequest> request = std::make_shared<IsoRequest>();
     std::vector<uint8_t> reply;
     std::chrono::steady_clock::time_point deadline;
@@ -251,100 +264,136 @@ struct IsoUrb {
     }
 };
 
-// Pipeline short URBs to keep the device scheduled during JS/IPC latency.
-// Replies remain FIFO. Cancellation retires a ticket, never a whole endpoint.
-// Avoid a full USB polling delay on each host interrupt round trip.
-// Keep only the latest sample while the host is polling. Stop replacing
-// the slot at a button edge, on a short/error report or after host idle.
+// Each DDK request owns a separate mapping. A completion cannot overtake an
+// overlapping read: wait until both readers have crossed its capture time,
+// or the sensor sequence proves that this is the immediate successor.
 class PadReader {
     using Clock = std::chrono::steady_clock;
+    struct Sample {
+        uint8_t data[64]{};
+        uint32_t sensor = 0;
+        Clock::time_point captured;
+        size_t length = 0;
+        int32_t status = 0;
+        bool Full() const { return !status && length == sizeof(data) && data[0] == 1; }
+    };
     std::mutex mutex;
     std::condition_variable cv;
-    // One DDK reader preserves wire order even for a one-report button press.
-    // Multiple host requests can still wait independently of this thread.
-    std::thread worker;
-    bool held = false;
-    bool first = true;
-    bool stop = false, ready = false, edge = false;
-    uint8_t sample[64]{};
-    size_t length = 0;
-    int32_t status = 0;
-    Clock::time_point timestamp, demand;
+    std::thread workers[2];
+    Clock::time_point started[2]{Clock::time_point::max(), Clock::time_point::max()};
+    Clock::time_point demand{};
+    unsigned generation = 0;
+    std::deque<Sample> samples;
+    Sample previous;
+    bool stop = false;
+    static constexpr size_t kCapacity = 12;
 
-    void Run(DdkApi &api, UsbRequestPipe pipe, UsbDeviceMemMap *raw) {
+    static bool Before(const Sample &a, const Sample &b) {
+        if (a.sensor != b.sensor) return int32_t(a.sensor - b.sensor) < 0;
+        return int8_t(a.data[7] - b.data[7]) < 0;
+    }
+
+    bool Available() const {
+        if (samples.empty()) return false;
+        const auto &s = samples.front();
+        if (s.Full() && previous.Full() && uint8_t(s.data[7] - previous.data[7]) == 1 &&
+            int32_t(s.sensor - previous.sensor) > 0) return true;
+        return s.captured < std::min(started[0], started[1]);
+    }
+
+    void Run(DdkApi &api, UsbRequestPipe pipe, UsbDeviceMemMap *raw, unsigned index) {
         using namespace std::chrono;
         std::unique_ptr<UsbDeviceMemMap, decltype(api.DestroyDeviceMemMap)> map(raw, api.DestroyDeviceMemMap);
         pipe.timeout = 32;
         std::unique_lock<std::mutex> lock(mutex);
         while (!stop) {
+            cv.wait(lock, [&] {
+                return stop || (samples.size() < kCapacity - 1 &&
+                    Clock::now() - demand < milliseconds(32) &&
+                    (samples.empty() || samples.back().Full()));
+            });
+            if (stop) break;
+            started[index] = Clock::now();
+            const auto epoch = generation;
             lock.unlock();
             raw->offset = 0;
-            raw->bufferLength = sizeof(sample);
+            raw->bufferLength = 64;
             raw->transferedLength = 0;
-            const auto rc = api.SendPipeRequest(&pipe, raw);
-            const auto captured = Clock::now();
+            Sample s;
+            s.status = api.SendPipeRequest(&pipe, raw);
+            s.captured = Clock::now();
+            s.length = s.status ? 0 : raw->transferedLength;
+            if (s.length && s.length <= sizeof(s.data)) std::memcpy(s.data, raw->address, s.length);
+            if (s.Full()) std::memcpy(&s.sensor, s.data + 28, sizeof(s.sensor));
             lock.lock();
+            started[index] = Clock::time_point::max();
             if (stop) break;
-            const bool full = !rc && raw->transferedLength == sizeof(sample) && raw->address[0] == 1;
-            edge = full && std::memcmp(sample + 8, raw->address + 8, 3) != 0;
-            status = rc;
-            length = rc ? 0 : raw->transferedLength;
-            if (length && length <= sizeof(sample)) std::memcpy(sample, raw->address, length);
-            timestamp = captured;
-            ready = true;
-            cv.notify_all();
-            if (first || !full || edge || timestamp - demand >= milliseconds(32)) {
-                first = false;
-                held = true;
-                cv.wait(lock, [&] { return stop || !held; });
+            if (epoch != generation) {
+                cv.notify_all();
+                continue;
             }
+            auto pos = samples.end();
+            if (s.Full()) {
+                while (pos != samples.begin() && (pos - 1)->Full() && Before(s, *(pos - 1))) --pos;
+            }
+            samples.insert(pos, s);
+            cv.notify_all();
         }
     }
 
 public:
     ~PadReader() {
-        if (!worker.joinable()) return;
         {
             std::lock_guard<std::mutex> lock(mutex);
             stop = true;
         }
         cv.notify_all();
-        worker.join();
+        for (auto &worker : workers) if (worker.joinable()) worker.join();
     }
 
     int32_t Read(DdkApi &api, uint64_t device, UsbRequestPipe pipe, UsbDeviceMemMap *out) {
         using namespace std::chrono;
         std::unique_lock<std::mutex> lock(mutex);
-        if (!worker.joinable()) {
-            UsbDeviceMemMap *raw = nullptr;
-            if (api.CreateDeviceMemMap(device, sizeof(sample), &raw)) return api.SendPipeRequest(&pipe, out);
-            if (!raw || !raw->address || raw->size != sizeof(sample)) {
-                if (raw) api.DestroyDeviceMemMap(raw);
-                return api.SendPipeRequest(&pipe, out);
+        if (!workers[0].joinable()) {
+            for (unsigned i = 0; i < 2; ++i) {
+                UsbDeviceMemMap *raw = nullptr;
+                if (api.CreateDeviceMemMap(device, 64, &raw)) break;
+                if (!raw || !raw->address || raw->size != 64) {
+                    if (raw) api.DestroyDeviceMemMap(raw);
+                    break;
+                }
+                workers[i] = std::thread(&PadReader::Run, this, std::ref(api), pipe, raw, i);
             }
-            worker = std::thread(&PadReader::Run, this, std::ref(api), pipe, raw);
+            if (!workers[0].joinable()) return api.SendPipeRequest(&pipe, out);
         }
-        demand = Clock::now();
-        if (ready && demand - timestamp > milliseconds(edge ? 32 : 12)) {
-            ready = held = false;
-            cv.notify_all();
+        const auto now = Clock::now();
+        if (now - demand >= milliseconds(32)) {
+            ++generation;
+            samples.clear();
+            previous = {};
         }
-        // Yield while the DDK blocks, so submit/unlink and ISO callbacks keep moving.
-        if (!cv.wait_for(lock, microseconds(500), [&] { return ready; })) return kDdkTimeout;
-        out->transferedLength = length;
-        if (length <= sizeof(sample)) std::memcpy(out->address, sample, length);
-        ready = held = false;
+        demand = now;
         cv.notify_all();
-        return status;
+        // Keep servicing ISO and UNLINK while overlapping transfers finish.
+        if (!cv.wait_for(lock, microseconds(400), [&] { return Available(); })) return kDdkTimeout;
+        const auto sample = samples.front();
+        samples.pop_front();
+        cv.notify_all();
+        if (sample.length > sizeof(sample.data)) return -1;
+        out->transferedLength = sample.length;
+        std::memcpy(out->address, sample.data, sample.length);
+        previous = sample;
+        return sample.status;
     }
 };
 
+// Pipeline short URBs to keep the device scheduled during JS/IPC latency.
+// Replies remain FIFO. Cancellation retires a ticket, never a whole endpoint.
 struct IsoQueue {
     int fd;
     IsoDispatch dispatch;
     std::deque<IsoUrb> pending;
     bool disabled = false;
-    size_t highWater = 0;
     static constexpr size_t kWindow = 4;
     static constexpr size_t kCapacity = 16;
     using Clock = std::chrono::steady_clock;
@@ -355,9 +404,10 @@ struct IsoQueue {
         using namespace std::chrono;
         if (!pipeline) return kWindow;
         const auto now = Clock::now();
-        if (pending.size() <= 3 || now - lastCompletion > microseconds(12500))
-            recoverUntil = now + milliseconds(180);
-        return now < recoverUntil || now - lastCompletion >= microseconds(5800) ? 3 : 2;
+        // Leave silent batches editable until late in the frame. Keep three
+        // posted across a real underrun, but do not extend recovery on each poll.
+        if (pending.size() <= 3 || now < recoverUntil) return 3;
+        return now - lastCompletion >= microseconds(7600) ? 3 : 2;
     }
 
     // 48 kHz stereo speakers and two signed 16-bit actuator channels.
@@ -419,21 +469,26 @@ struct IsoQueue {
     bool Drain() {
         CancelAll();
         while (!pending.empty()) {
-            if (!pending.front().Reply(fd, kUsbErrConnreset)) return false;
+            if (!pending.front().Finish(fd, kUsbErrConnreset)) return false;
             pending.pop_front();
         }
         return true;
     }
 
-    bool Unlink(uint32_t target) {
+    enum class UnlinkResult { Absent, Cancelled, Deferred, Overflow };
+    UnlinkResult Unlink(uint32_t target, uint32_t seq) {
         for (auto it = pending.begin(); it != pending.end(); ++it) {
             if (it->request->seq != target) continue;
-            if (it->committed) return false;
+            if (it->committed) {
+                if (it->lateUnlinks.size() >= kCapacity) return UnlinkResult::Overflow;
+                it->lateUnlinks.push_back(seq);
+                return UnlinkResult::Deferred;
+            }
             Cancel(*it);
             pending.erase(it);
-            return true;
+            return UnlinkResult::Cancelled;
         }
-        return false;
+        return UnlinkResult::Absent;
     }
 
     bool Pump() {
@@ -442,7 +497,7 @@ struct IsoQueue {
             auto &urb = pending.front();
             auto &req = urb.request;
             const char *failure = nullptr;
-            if (!disabled) {
+            if (!disabled && !(urb.pipeline && req->done.load())) {
                 size_t depth = 0;
                 for (auto &next : pending) {
                     if (++depth > Window(next.pipeline)) break;
@@ -469,10 +524,10 @@ struct IsoQueue {
             }
             if (urb.pipeline && !disabled) {
                 const auto now = steady_clock::now();
-                if (now - lastCompletion > microseconds(12200)) recoverUntil = now + milliseconds(180);
+                if (now - lastCompletion > microseconds(12500)) recoverUntil = now + milliseconds(60);
                 lastCompletion = now;
             }
-            if (!urb.Reply(fd, disabled ? kUsbErrIo : req->status)) return false;
+            if (!urb.Finish(fd, disabled ? kUsbErrIo : req->status)) return false;
             pending.pop_front();
         }
         return true;
@@ -1318,11 +1373,6 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
                     readU32(pdu + kSetupOffset) == 0x44533501 && readU32(pdu + kSetupOffset + 4) == 0)
                     queue.ClassifyHaptics(urb);
                 queue.pending.push_back(std::move(urb));
-                if (queue.pending.size() > queue.highWater) {
-                    queue.highWater = queue.pending.size();
-                    LOGI("[%{public}s] ISO ep=%{public}u depth=%{public}u", LOG_TAG,
-                         endpoint, static_cast<unsigned>(queue.highWater));
-                }
                 return queue.Pump();
             }
 
@@ -1485,7 +1535,14 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
         if (cmd == kCmdUnlink) {
             // Payload field at [20] names the URB to unlink.
             const uint32_t target = readU32(pdu + kFlagsOrUnlinkTargetOffset);
-            if (audio.Unlink(target) || capture.Unlink(target)) return sendRetUnlink(seqnum, kUsbErrConnreset);
+            for (IsoQueue *queue : {&audio, &capture}) {
+                switch (queue->Unlink(target, seqnum)) {
+                    case IsoQueue::UnlinkResult::Absent: break;
+                    case IsoQueue::UnlinkResult::Cancelled: return sendRetUnlink(seqnum, kUsbErrConnreset);
+                    case IsoQueue::UnlinkResult::Deferred: return true;
+                    case IsoQueue::UnlinkResult::Overflow: return false;
+                }
+            }
             for (auto it = pendingIn.begin(); it != pendingIn.end(); ++it) {
                 if (it->seqnum == target) {
                     // Still pending (no RET_SUBMIT sent): report it as

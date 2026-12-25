@@ -118,12 +118,15 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
         }
         if (p->endpoint == 0x84 && p->interfaceHandle == 103) {
             if (g_liveSequence && m->size == 64) {
-                usleep(2000);
                 const unsigned n = g_liveSequence++;
+                // Delay the one-report press past its release. Cross the sensor clock wrap.
+                usleep(n % 3 == 2 ? 5000 : 1000);
+                const uint32_t sensor = uint32_t(n - 3) * 12000;
                 std::memset(m->address, 0, 64);
                 m->address[0] = 1;
                 m->address[7] = n;
-                m->address[8] = n == 2 ? 0x20 : 0x00;
+                std::memcpy(m->address + 28, &sensor, sizeof(sensor));
+                m->address[8] = n % 3 == 2 ? 0x20 : 0x00;
                 m->transferedLength = 64;
                 return 0;
             }
@@ -263,15 +266,22 @@ struct Fixture {
         }
         sendBytes(fd, bytes.data(), bytes.size());
     }
-    void unlink(uint32_t seq, int32_t expected = -104) {
+    void sendUnlink(uint32_t seq) {
         std::array<uint8_t, 48> data{};
         be32(data.data(), 2);
         be32(data.data() + 4, 1000 + seq);
         be32(data.data() + 20, seq);
         sendBytes(fd, data.data(), data.size());
+    }
+    void expectUnlink(uint32_t seq, int32_t expected) {
+        std::array<uint8_t, 48> data{};
         recvBytes(fd, data.data(), data.size());
         require(read32(data.data()) == 4 && read32(data.data() + 4) == 1000 + seq &&
                 static_cast<int32_t>(read32(data.data() + 20)) == expected, "bad ISO unlink reply");
+    }
+    void unlink(uint32_t seq, int32_t expected = -104) {
+        sendUnlink(seq);
+        expectUnlink(seq, expected);
     }
     void sendSubmit(uint32_t seqnum, uint32_t direction, uint32_t ep, uint32_t length,
                     std::array<uint8_t, 8> setup = {}, uint32_t packets = 0xffffffff) {
@@ -421,10 +431,44 @@ int main() {
                 require(req->data[i] == expected, "wrong speaker or haptic content");
             }
             if (!cancel) {
-                f.unlink(4, -2);
-                f.unlink(5, -2);
+                f.sendUnlink(4);
+                f.sendUnlink(5);
+                // Uncompleted transfers time out together. A late UNLINK must
+                // never precede its target, even on the failure path.
+                for (unsigned i = 2; i <= 5; ++i) {
+                    recvBytes(f.fd, reply.data(), reply.size());
+                    require(read32(reply.data() + 4) == i && read32(reply.data()) == 3, "submit order");
+                    if (i >= 4) f.expectUnlink(i, -2);
+                }
             }
         }
+    });
+    test("tagged bursts preserve speakers and every non-silent haptic batch", [] {
+        using Request = std::shared_ptr<usbip::IsoRequest>;
+        std::array<std::promise<Request>, 10> pending;
+        Fixture f([&](const Request &r) {
+            if (r->op == usbip::IsoRequest::Select) r->Complete(0);
+            if (r->op == usbip::IsoRequest::Submit) pending.at(r->seq - 1).set_value(r);
+            return true;
+        });
+        f.selectAudio(1);
+        for (unsigned n = 1; n <= 10; ++n) f.sendHaptics(n, n == 6 || n == 8 || n == 9 ? n : 0);
+        require(f.submit(1, 4, 64).size() == 2, "HID barrier failed");
+        std::vector<uint8_t> played;
+        for (auto &promise : pending) {
+            auto ready = promise.get_future();
+            require(ready.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "transfer stalled");
+            auto req = ready.get();
+            uint8_t actuator = req->data.at(4);
+            if (actuator) played.push_back(actuator);
+            for (size_t i = 0; i < req->data.size(); ++i)
+                require(req->data[i] == (i % 8 < 4 ? req->seq : actuator), "haptic or speaker corruption");
+            req->Complete(0, std::vector<int32_t>(10, 384));
+            std::array<uint8_t, 208> reply{};
+            recvBytes(f.fd, reply.data(), reply.size());
+            require(read32(reply.data() + 4) == req->seq && read32(reply.data() + 24) == 3840, "bad batch reply");
+        }
+        require(played == std::vector<uint8_t>({6, 8, 9}), "haptic order or content changed");
     });
     test("DualSense live reports keep button edges, stop on idle and discard stale input", [] {
         struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
@@ -436,11 +480,16 @@ int main() {
             return data;
         };
         require(read()[8] == 0 && read(128)[8] == 0x20 && read()[8] == 0, "button edge lost");
+        for (unsigned n = 4; n <= 600; ++n) {
+            auto data = read(n % 2 ? 64 : 128);
+            require(data[7] == uint8_t(n), "out-of-order sequence or dropped report");
+            require(data[8] == (n % 3 == 2 ? 0x20 : 0), "short press lost");
+        }
         usleep(80000);
         const unsigned next = g_liveSequence;
         usleep(20000);
         require(next == g_liveSequence, "polling continued without demand");
-        require(read()[7] >= next, "stale data after idle");
+        require(uint8_t(read()[7] - next) < 8, "stale data after idle");
     });
     test("mixed claim failure retries the same import without ISO", [] {
         std::atomic<unsigned> releases{0};

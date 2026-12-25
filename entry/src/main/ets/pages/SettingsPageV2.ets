@@ -108,6 +108,7 @@ interface PickerConfig {
  */
 interface SettingItem {
   title: string;
+  wrapDescription?: boolean;
   subtitle?: string;
   tooltip?: string;
   type: 'toggle' | 'select' | 'input' | 'action' | 'slider' | 'segment' | 'grid' | 'overlayPreview';
@@ -2024,6 +2025,7 @@ struct SettingsPageV2 {
               },
               {
                 title: 'USB 直通主机（实验）',
+                wrapDescription: true,
                 subtitle: '开启后，串流开始时自动直通一个 OTG 手柄。串流中也可手动选择 U 盘或其他 USB 外设，每次一台。需 Sunshine 开启 USB 转发，Windows 主机需安装 usbip-win2 驱动。双端支持时自动优化 DualSense，触觉可能提前并改变静默间隔，断线可能丢失已确认的触觉',
                 type: 'toggle',
                 value: this.usbForwardingEnabled,
@@ -3409,8 +3411,11 @@ struct SettingsPageV2 {
         }
       }
       .width('100%')
-      .height(item.type === 'slider' ? 70 : 60)
-      .padding({ left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium })
+      .constraintSize({ minHeight: item.type === 'slider' ? 70 : 60 })
+      .padding({
+        left: item.isRemoteChild ? AppSpacing.Medium + 16 : AppSpacing.Medium, right: AppSpacing.Medium,
+        top: item.wrapDescription ? AppSpacing.Small : 0, bottom: item.wrapDescription ? AppSpacing.Small : 0
+      })
       .backgroundColor(item.isRemoteChild ? AppColors.SurfaceDark : Color.Transparent)
       .focusable(!item.disabled)
       .focusOnTouch(true)
