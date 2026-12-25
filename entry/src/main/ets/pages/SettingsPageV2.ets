@@ -2806,13 +2806,21 @@ struct SettingsPageV2 {
               } as SettingItem,
               {
                 title: '导入设置',
-                subtitle: '从备份文件恢复全部设置（需重启应用）',
+                subtitle: '从备份恢复设置，手柄麦克风直通需重新开启（需重启应用）',
                 type: 'action',
+                disabled: this.isLoading || this.usbDualSenseMicSaving,
                 action: async () => {
-                  if (await SettingsBackupService.importFromFile()) {
-                    // 其余设置项重启后才生效；USB 网段这里顺手重读，否则副标题和输入框里还是导入前的列表，
-                    // 再保存一次就把导入的网段盖掉
-                    await this.loadUsbSubnetsText();
+                  if (this.isLoading || this.usbDualSenseMicSaving) return;
+                  this.usbDualSenseMicSaving = true;
+                  try {
+                    if (await SettingsBackupService.importFromFile()) {
+                      // 避免再次编辑时用导入前的网段覆盖新列表。
+                      await this.loadUsbSubnetsText();
+                    }
+                  } finally {
+                    // 导入也可能在清空旧值后失败，始终以当前偏好为准。
+                    this.usbDualSenseMic = await SettingsService.readDualSenseMic();
+                    this.usbDualSenseMicSaving = false;
                   }
                 }
               } as SettingItem,
