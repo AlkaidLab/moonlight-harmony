@@ -20,10 +20,11 @@ import { OptionPickerDialogConfig, OptionItem } from './dialogs/OptionPickerDial
 import { Logger } from '../common/Logger';
 import { ToastQueue } from '../utils/ToastQueue';
 import { UsbForwardingService } from '../service/usbdriver/UsbForwardingService';
-import { getTouchModeMenuTitle, TOUCH_MODE_MENU_OPTIONS } from './TouchModeMenuOptions';
+import { getTouchModeMenuOptions, getTouchModeMenuTitle } from './TouchModeMenuOptions';
 
 // VirtualKey 统一定义在 CustomKeyTypes 中，此处 re-export 保持向后兼容
 import { VirtualKey } from '../service/customkey/CustomKeyTypes';
+import { Str } from '../common/Str';
 export { VirtualKey } from '../service/customkey/CustomKeyTypes';
 
 /**
@@ -83,11 +84,11 @@ export class StreamMenuManager {
    */
   getPerformanceOverlayStatus(): string {
     if (!this.viewModel.showOverlay) {
-      return '当前: 关闭';
+      return Str.get($r('app.string.stream_overlay_off'));
     } else if (this.viewModel.overlayState.config.isLocked) {
-      return '当前: 固定显示';
+      return Str.get($r('app.string.stream_overlay_pinned'));
     } else {
-      return '当前: 悬浮显示';
+      return Str.get($r('app.string.stream_overlay_floating'));
     }
   }
 
@@ -98,20 +99,20 @@ export class StreamMenuManager {
     const status = UsbForwardingService.getInstance().getStatus();
     switch (status.phase) {
       case 'disabled':
-        return '手柄自动直通已关闭，可手动选择设备';
+        return Str.get($r('app.string.stream_usb_auto_off'));
       case 'no-device':
-        return '请选择 USB 设备';
+        return Str.get($r('app.string.stream_usb_choose'));
       case 'starting':
-        return `连接中: ${status.deviceName}`;
+        return Str.get($r('app.string.stream_usb_connecting'), status.deviceName);
       case 'ready':
-        return `已直通: ${status.deviceName}`;
+        return Str.get($r('app.string.stream_usb_ready'), status.deviceName);
       case 'error': {
         const brief = status.message.length > 36
           ? `${status.message.substring(0, 36)}…` : status.message;
-        return `失败: ${brief}`;
+        return Str.get($r('app.string.stream_usb_error'), brief);
       }
       default:
-        return '请选择 USB 设备';
+        return Str.get($r('app.string.stream_usb_choose'));
     }
   }
 
@@ -122,8 +123,8 @@ export class StreamMenuManager {
     let subtitle = this.getUsbForwardingStatusLine();
     if (phase === 'ready' || phase === 'starting') {
       options.push({
-        title: '停止直通',
-        subtitle: '使用 U 盘时，请先在主机上安全弹出',
+        title: Str.get($r('app.string.stream_usb_stop')),
+        subtitle: Str.get($r('app.string.stream_usb_stop_desc')),
         value: 'stop'
       });
     } else {
@@ -138,21 +139,21 @@ export class StreamMenuManager {
         });
       }
       if (options.length === 0) {
-        subtitle = '没有可用的 USB 设备，连接后请重新打开';
+        subtitle = Str.get($r('app.string.stream_usb_none'));
       }
     }
     return {
-      title: 'USB 直通主机',
+      title: Str.get($r('app.string.stream_usb_title')),
       subtitle: subtitle,
       options: options,
       onSelect: (option: OptionItem): void => {
         if (option.value === 'stop') {
           service.stopForwardingFromMenu();
-          this.showToast('已停止 USB 直通');
+          this.showToast(Str.get($r('app.string.stream_usb_stopped')));
           return;
         }
         service.startForwardingFromMenu(option.value as string).catch((err: Error): void => {
-          this.showToast(`USB 直通失败：${err.message}`);
+          this.showToast(Str.get($r('app.string.stream_usb_failed'), err.message));
         });
       }
     };
@@ -164,65 +165,65 @@ export class StreamMenuManager {
   getStreamMenuConfig(): OptionPickerDialogConfig {
     const options: OptionItem[] = [
       {
-        title: '🎮 继续游戏',
-        subtitle: '关闭此菜单，继续串流',
+        title: Str.get($r('app.string.stream_menu_continue')),
+        subtitle: Str.get($r('app.string.stream_menu_continue_desc')),
         value: 'resume'
       },
       {
-        title: '⎋ 发送 ESC',
-        subtitle: '向远程发送 ESC 键',
+        title: Str.get($r('app.string.stream_menu_esc')),
+        subtitle: Str.get($r('app.string.stream_menu_esc_desc')),
         value: 'send_esc'
       },
       {
-        title: '⊞ 发送 Win',
-        subtitle: '打开/关闭 Windows 开始菜单',
+        title: Str.get($r('app.string.stream_menu_win')),
+        subtitle: Str.get($r('app.string.stream_menu_win_desc')),
         value: 'send_win'
       },
       {
-        title: '🌈 切换 HDR',
-        subtitle: '发送 Win+Alt+B 切换 HDR',
+        title: Str.get($r('app.string.stream_menu_hdr')),
+        subtitle: Str.get($r('app.string.stream_menu_hdr_desc')),
         value: 'toggle_hdr'
       },
       {
-        title: '⌨️ 打开主机键盘',
-        subtitle: '发送 Win+Ctrl+O 呼出系统键盘',
+        title: Str.get($r('app.string.stream_menu_osk')),
+        subtitle: Str.get($r('app.string.stream_menu_osk_desc')),
         value: 'host_keyboard'
       },
       {
-        title: `👆 切换触摸模式`,
-        subtitle: `当前: ${this.getTouchModeName()}`,
+        title: Str.get($r('app.string.stream_menu_touch')),
+        subtitle: Str.get($r('app.string.stream_now'), this.getTouchModeName()),
         value: 'touch_mode'
       },
       {
-        title: this.viewModel.showOverlay ? '📊 隐藏性能监控' : '📊 显示性能监控',
+        title: this.viewModel.showOverlay ? Str.get($r('app.string.stream_menu_overlay_hide')) : Str.get($r('app.string.stream_menu_overlay_show')),
         subtitle: this.getPerformanceOverlayStatus(),
         value: 'toggle_overlay'
       },
       {
-        title: this.viewModel.showController ? '🎮 隐藏虚拟按键' : '🎮 显示虚拟按键',
-        subtitle: '切换屏幕虚拟控制器',
+        title: this.viewModel.showController ? Str.get($r('app.string.stream_menu_controller_hide')) : Str.get($r('app.string.stream_menu_controller_show')),
+        subtitle: Str.get($r('app.string.stream_menu_controller_desc')),
         value: 'toggle_controller'
       },
       {
-        title: '🔌 USB 直通主机',
+        title: Str.get($r('app.string.stream_menu_usb')),
         subtitle: this.getUsbForwardingStatusLine(),
         value: 'usb_forwarding'
       },
       {
-        title: '🔌 断开连接',
-        subtitle: '结束串流但保持游戏运行',
+        title: Str.get($r('app.string.stream_menu_disconnect')),
+        subtitle: Str.get($r('app.string.stream_menu_disconnect_desc')),
         value: 'disconnect'
       },
       {
-        title: '🚪 退出游戏',
-        subtitle: '关闭远程游戏并返回',
+        title: Str.get($r('app.string.stream_menu_quit')),
+        subtitle: Str.get($r('app.string.stream_menu_quit_desc')),
         value: 'quit_game'
       }
     ];
 
     return {
-      title: '🍥 串流菜单',
-      subtitle: '按返回键可再次打开此菜单',
+      title: Str.get($r('app.string.stream_menu_title')),
+      subtitle: Str.get($r('app.string.stream_menu_desc')),
       options: options,
       selectedValue: '',
       onSelect: (option: OptionItem) => {
@@ -243,19 +244,19 @@ export class StreamMenuManager {
         break;
       case 'send_esc':
         session?.sendKeys([VirtualKey.VK_ESCAPE]);
-        this.showToast('已发送 ESC');
+        this.showToast(Str.get($r('app.string.stream_sent_esc')));
         break;
       case 'send_win':
         session?.sendKeys([VirtualKey.VK_LWIN]);
-        this.showToast('已发送 Win');
+        this.showToast(Str.get($r('app.string.stream_sent_win')));
         break;
       case 'toggle_hdr':
         session?.sendKeys([VirtualKey.VK_LWIN, VirtualKey.VK_MENU, VirtualKey.VK_B]);
-        this.showToast('已发送 Win+Alt+B');
+        this.showToast(Str.get($r('app.string.stream_sent_hdr')));
         break;
       case 'host_keyboard':
         session?.sendKeys([VirtualKey.VK_LWIN, VirtualKey.VK_CONTROL, VirtualKey.VK_O]);
-        this.showToast('已发送 Win+Ctrl+O');
+        this.showToast(Str.get($r('app.string.stream_sent_osk')));
         break;
       case 'touch_mode':
         this.callbacks.onShowTouchModeMenu();
@@ -284,7 +285,7 @@ export class StreamMenuManager {
   getTouchModeMenuConfig(): OptionPickerDialogConfig {
     const currentMode = this.viewModel.touchMode;
 
-    const options: OptionItem[] = TOUCH_MODE_MENU_OPTIONS.map((mode): OptionItem => {
+    const options: OptionItem[] = getTouchModeMenuOptions().map((mode): OptionItem => {
       return {
         title: currentMode === mode.key ? '✓ ' + mode.title : '  ' + mode.title,
         subtitle: mode.subtitle,
@@ -292,14 +293,14 @@ export class StreamMenuManager {
       };
     });
     options.push({
-        title: '🖱️ 切换远程鼠标指针',
-        subtitle: '发送 Ctrl+Alt+Shift+N 切换鼠标',
+        title: Str.get($r('app.string.stream_menu_cursor')),
+        subtitle: Str.get($r('app.string.stream_menu_cursor_desc')),
         value: 'toggle_remote_mouse'
       });
 
     return {
-      title: '👆 选择触摸模式',
-      subtitle: `当前: ${this.getTouchModeName()}`,
+      title: Str.get($r('app.string.stream_menu_touch_choose')),
+      subtitle: Str.get($r('app.string.stream_now'), this.getTouchModeName()),
       options: options,
       selectedValue: this.viewModel.touchMode,
       onSelect: (option: OptionItem) => {
@@ -315,10 +316,10 @@ export class StreamMenuManager {
     if (option.value === 'toggle_remote_mouse') {
       const session = this.getSession();
       session?.sendKeys([VirtualKey.VK_CONTROL, VirtualKey.VK_MENU, VirtualKey.VK_SHIFT, VirtualKey.VK_N]);
-      this.showToast('已发送切换远程鼠标指针');
+      this.showToast(Str.get($r('app.string.stream_sent_cursor')));
     } else {
       this.callbacks.onTouchModeChanged(option.value as string);
-      this.showToast(`已切换到${this.getTouchModeName()}`);
+      this.showToast(Str.get($r('app.string.stream_switched_to_mode'), this.getTouchModeName()));
     }
   }
 }

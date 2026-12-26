@@ -5,6 +5,11 @@ const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 const { AppearanceSettingsWriter, OVERLAY_PADDING_KEY } = loadArkTsModule(
   'entry/src/main/ets/service/OverlayAppearanceSettings.ets',
   { PreferencesUtil: {} }, ['AppearanceSettingsWriter', 'OVERLAY_PADDING_KEY']);
+const settingValueIds = loadArkTsModule('entry/src/main/ets/model/SettingValueIds.ets', {}, [
+  'AudioConfigIds', 'AudioVibrationSceneIds', 'FpsValues', 'GridPositionIds', 'MigratedValueKeys',
+  'PerfOverlayOrientationIds', 'ScreenCombinationModeIds', 'VibrationModeIds', 'VideoFormatIds',
+  'normalizeSettingValue'
+]);
 function name(key) { return key === OVERLAY_PADDING_KEY ? 'padding' : 'font'; }
 
 function deferred() {
@@ -22,7 +27,7 @@ function attach(writer, failures) {
 function displayService(writer, logger = {}) {
   const { SettingsService } = loadArkTsModule('entry/src/main/ets/service/SettingsService.ets', {
     PreferencesUtil: {}, AppearanceSettingsWriter: { getInstance: () => writer }, Logger: logger,
-    OVERLAY_PADDING_KEY, OVERLAY_FONT_SIZE_KEY: 'font'
+    OVERLAY_PADDING_KEY, OVERLAY_FONT_SIZE_KEY: 'font', ...settingValueIds
   }, ['SettingsService']);
   const service = SettingsService.getInstance();
   service.getString = service.getNumber = service.getBoolean = async (key, fallback) => fallback;
@@ -266,6 +271,10 @@ test('backup import restores files and shortcuts when appearance reads fail afte
   const order = [];
   const originalClear = prefs.clear.bind(prefs);
   prefs.clear = async () => { order.push('clear'); await originalClear(); };
+  const logger = { info() {}, warn() {}, error() {} };
+  const { SettingsMigration } = loadArkTsModule('entry/src/main/ets/service/SettingsMigration.ets', {
+    PreferencesUtil: prefsUtil, Logger: logger, ...settingValueIds
+  }, ['SettingsMigration']);
   const { SettingsBackupService } = loadArkTsModule('entry/src/main/ets/service/SettingsBackupService.ets', {
     PreferencesUtil: prefsUtil,
     AppearanceSettingsWriter: ProductionWriter,
@@ -288,7 +297,8 @@ test('backup import restores files and shortcuts when appearance reads fail afte
       })
     },
     SettingsKeys: { USB_TETHER_SUBNETS: 'settings_usb_tether_subnets' },
-    Logger: { info() {}, warn() {}, error() {} }
+    SettingsMigration,
+    Logger: logger
   }, ['SettingsBackupService']);
   SettingsBackupService.writeFileText = (path, content) => files.push([path, content]);
   const backup = { version: 2, settings: { flag: true }, clientCert: 'cert', clientKey: 'key',
@@ -303,6 +313,33 @@ test('backup import restores files and shortcuts when appearance reads fail afte
   assert.equal(shortcutFlushed, true);
   assert.equal(writer.snapshot().padding, 12);
   assert.equal(writer.snapshot().fontSize, 12);
+});
+
+test('settings migration commits its version only after every setting is converted', async () => {
+  const values = { settings_video_format: '自动', settings_audio_config: '5.1 环绕' };
+  let failingKey = 'settings_video_format';
+  const { SettingsMigration } = loadArkTsModule('entry/src/main/ets/service/SettingsMigration.ets', {
+    PreferencesUtil: {
+      get: async (key, fallback) => values[key] ?? fallback,
+      getStrict: async (key, fallback) => {
+        if (key === failingKey) throw new Error('read failed');
+        return values[key] ?? fallback;
+      },
+      put: async (key, value) => { values[key] = value; }
+    },
+    Logger: { info() {}, warn() {}, error() {} },
+    ...settingValueIds
+  }, ['SettingsMigration']);
+
+  await SettingsMigration.run();
+  assert.equal(values.settings_audio_config, 'surround51', 'one failure does not block the other settings');
+  assert.equal(values.settings_schema_version, undefined);
+
+  failingKey = '';
+  await SettingsMigration.run();
+  assert.equal(values.settings_video_format, 'auto');
+  assert.equal(values.settings_audio_config, 'surround51');
+  assert.equal(values.settings_schema_version, 1);
 });
 
 test('a replacement started during loading is awaited and read again', async () => {

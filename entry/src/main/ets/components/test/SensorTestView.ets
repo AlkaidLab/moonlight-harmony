@@ -16,6 +16,7 @@
 
 import { DeviceSensorService, LI_MOTION_TYPE_ACCEL, LI_MOTION_TYPE_GYRO } from '../../service/input/DeviceSensorService';
 import { AppColors } from '../../common/Theme';
+import { Str } from '../../common/Str';
 
 // @Builder 按引用传参接口
 interface AxisBarParams {
@@ -101,7 +102,7 @@ export struct SensorTestView {
   private internalAccelMaxAbs: number = 0;
 
   aboutToAppear(): void {
-    this.addLog('传感器测试视图初始化');
+    this.addLog(Str.get($r('app.string.misc_sensor_init')));
     this.checkAvailability();
     this.startRefreshTimer();
   }
@@ -114,10 +115,10 @@ export struct SensorTestView {
   private checkAvailability(): void {
     this.gyroAvailable = this.sensorService.hasGyroscope();
     this.accelAvailable = this.sensorService.hasAccelerometer();
-    this.addLog(`陀螺仪: ${this.gyroAvailable ? '可用' : '不可用'}`);
-    this.addLog(`加速度计: ${this.accelAvailable ? '可用' : '不可用'}`);
+    this.addLog(Str.get($r('app.string.misc_gyroscope')) + ': ' + (this.gyroAvailable ? Str.get($r('app.string.misc_available')) : Str.get($r('app.string.misc_unavailable'))));
+    this.addLog(Str.get($r('app.string.misc_accelerometer')) + ': ' + (this.accelAvailable ? Str.get($r('app.string.misc_available')) : Str.get($r('app.string.misc_unavailable'))));
     this.deviceRotation = this.sensorService.getCurrentRotation();
-    this.addLog(`屏幕方向: ${this.deviceRotation}°`);
+    this.addLog(Str.get($r('app.string.misc_orientation')) + `: ${this.deviceRotation}°`);
   }
 
   private startRefreshTimer(): void {
@@ -169,7 +170,7 @@ export struct SensorTestView {
    */
   private startGyroTest(): void {
     if (!this.gyroAvailable) {
-      this.addLog('错误: 设备没有陀螺仪传感器');
+      this.addLog(Str.get($r('app.string.misc_sensor_no_gyro')));
       return;
     }
 
@@ -201,7 +202,7 @@ export struct SensorTestView {
     this.sensorService.setControllerNumber(0);
     this.sensorService.setMotionEventState(LI_MOTION_TYPE_GYRO, this.testReportRateHz);
     this.gyroActive = true;
-    this.addLog(`陀螺仪测试启动: ${this.testReportRateHz}Hz`);
+    this.addLog(Str.get($r('app.string.misc_sensor_gyro_started'), this.testReportRateHz));
   }
 
   /**
@@ -210,7 +211,7 @@ export struct SensorTestView {
   private stopGyroTest(): void {
     this.sensorService.setMotionEventState(LI_MOTION_TYPE_GYRO, 0);
     this.gyroActive = false;
-    this.addLog('陀螺仪测试停止');
+    this.addLog(Str.get($r('app.string.misc_sensor_gyro_stopped')));
   }
 
   /**
@@ -218,7 +219,7 @@ export struct SensorTestView {
    */
   private startAccelTest(): void {
     if (!this.accelAvailable) {
-      this.addLog('错误: 设备没有加速度计传感器');
+      this.addLog(Str.get($r('app.string.misc_sensor_no_accel')));
       return;
     }
 
@@ -250,7 +251,7 @@ export struct SensorTestView {
     this.sensorService.setControllerNumber(0);
     this.sensorService.setMotionEventState(LI_MOTION_TYPE_ACCEL, this.testReportRateHz);
     this.accelActive = true;
-    this.addLog(`加速度计测试启动: ${this.testReportRateHz}Hz`);
+    this.addLog(Str.get($r('app.string.misc_sensor_accel_started'), this.testReportRateHz));
   }
 
   /**
@@ -259,7 +260,7 @@ export struct SensorTestView {
   private stopAccelTest(): void {
     this.sensorService.setMotionEventState(LI_MOTION_TYPE_ACCEL, 0);
     this.accelActive = false;
-    this.addLog('加速度计测试停止');
+    this.addLog(Str.get($r('app.string.misc_sensor_accel_stopped')));
   }
 
   /**
@@ -270,7 +271,7 @@ export struct SensorTestView {
     this.sensorService.setDataCallback(null);
     this.gyroActive = false;
     this.accelActive = false;
-    this.addLog('所有传感器测试停止');
+    this.addLog(Str.get($r('app.string.misc_sensor_all_stopped')));
   }
 
   /**
@@ -290,7 +291,7 @@ export struct SensorTestView {
     this.gyroCountAtLastCalc = 0;
     this.accelCountAtLastCalc = 0;
     this.lastRateCalcTime = Date.now();
-    this.addLog('统计数据已重置');
+    this.addLog(Str.get($r('app.string.misc_sensor_stats_reset')));
   }
 
   addLog(message: string): void {
@@ -337,7 +338,7 @@ export struct SensorTestView {
   @Builder
   buildAvailabilitySection() {
     Column({ space: 8 }) {
-      Text('传感器可用性')
+      Text(Str.get($r('app.string.misc_sensor_availability')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
@@ -352,12 +353,12 @@ export struct SensorTestView {
               ? (this.gyroActive ? '#4CAF50' : '#FFC107')
               : '#F44336')
           Column({ space: 2 }) {
-            Text('陀螺仪')
+            Text(Str.get($r('app.string.misc_gyroscope')))
               .fontSize(14)
               .fontColor(AppColors.TextPrimary)
             Text(this.gyroAvailable
-              ? (this.gyroActive ? '采集中' : '可用')
-              : '不可用')
+              ? (this.gyroActive ? Str.get($r('app.string.misc_sampling')) : Str.get($r('app.string.misc_available')))
+              : Str.get($r('app.string.misc_unavailable')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
           }
@@ -371,12 +372,12 @@ export struct SensorTestView {
               ? (this.accelActive ? '#4CAF50' : '#FFC107')
               : '#F44336')
           Column({ space: 2 }) {
-            Text('加速度计')
+            Text(Str.get($r('app.string.misc_accelerometer')))
               .fontSize(14)
               .fontColor(AppColors.TextPrimary)
             Text(this.accelAvailable
-              ? (this.accelActive ? '采集中' : '可用')
-              : '不可用')
+              ? (this.accelActive ? Str.get($r('app.string.misc_sampling')) : Str.get($r('app.string.misc_available')))
+              : Str.get($r('app.string.misc_unavailable')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
           }
@@ -388,7 +389,7 @@ export struct SensorTestView {
             .height(12)
             .fill('#2196F3')
           Column({ space: 2 }) {
-            Text('屏幕方向')
+            Text(Str.get($r('app.string.misc_orientation')))
               .fontSize(14)
               .fontColor(AppColors.TextPrimary)
             Text(`${this.deviceRotation}°`)
@@ -409,7 +410,7 @@ export struct SensorTestView {
   @Builder
   buildControlSection() {
     Column({ space: 12 }) {
-      Text('测试控制')
+      Text(Str.get($r('app.string.misc_test_controls')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
@@ -417,7 +418,7 @@ export struct SensorTestView {
 
       // 频率选择
       Row({ space: 8 }) {
-        Text('采样频率:')
+        Text(Str.get($r('app.string.misc_sample_rate')))
           .fontSize(13)
           .fontColor(AppColors.TextSecondary)
 
@@ -429,7 +430,7 @@ export struct SensorTestView {
 
       // 操作按钮
       Row({ space: 8 }) {
-        Button(this.gyroActive ? '停止陀螺仪' : '启动陀螺仪')
+        Button(this.gyroActive ? Str.get($r('app.string.misc_stop_gyro')) : Str.get($r('app.string.misc_start_gyro')))
           .onClick(() => {
             if (this.gyroActive) {
               this.stopGyroTest();
@@ -445,7 +446,7 @@ export struct SensorTestView {
           .borderRadius(18)
           .enabled(this.gyroAvailable)
 
-        Button(this.accelActive ? '停止加速度计' : '启动加速度计')
+        Button(this.accelActive ? Str.get($r('app.string.misc_stop_accel')) : Str.get($r('app.string.misc_start_accel')))
           .onClick(() => {
             if (this.accelActive) {
               this.stopAccelTest();
@@ -461,7 +462,7 @@ export struct SensorTestView {
           .borderRadius(18)
           .enabled(this.accelAvailable)
 
-        Button('全部停止')
+        Button(Str.get($r('app.string.misc_stop_all')))
           .onClick(() => {
             this.stopAllTests();
           })
@@ -478,7 +479,7 @@ export struct SensorTestView {
 
       // 重置统计
       Row() {
-        Button('重置统计')
+        Button(Str.get($r('app.string.misc_reset_stats')))
           .onClick(() => {
             this.resetStats();
           })
@@ -489,7 +490,7 @@ export struct SensorTestView {
           .padding({ left: 14, right: 14 })
           .borderRadius(18)
 
-        Button('刷新可用性')
+        Button(Str.get($r('app.string.misc_refresh_availability')))
           .onClick(() => {
             this.checkAvailability();
           })
@@ -518,15 +519,15 @@ export struct SensorTestView {
       .borderRadius(14)
       .onClick(() => {
         this.testReportRateHz = rate;
-        this.addLog(`采样频率设置为 ${rate}Hz`);
+        this.addLog(Str.get($r('app.string.misc_sensor_rate_set'), rate));
         // 如果当前正在采集，重新以新频率启动
         if (this.gyroActive) {
           this.sensorService.setMotionEventState(LI_MOTION_TYPE_GYRO, rate);
-          this.addLog(`陀螺仪重新启动: ${rate}Hz`);
+          this.addLog(Str.get($r('app.string.misc_sensor_gyro_restarted'), rate));
         }
         if (this.accelActive) {
           this.sensorService.setMotionEventState(LI_MOTION_TYPE_ACCEL, rate);
-          this.addLog(`加速度计重新启动: ${rate}Hz`);
+          this.addLog(Str.get($r('app.string.misc_sensor_accel_restarted'), rate));
         }
       })
   }
@@ -535,7 +536,7 @@ export struct SensorTestView {
   buildGyroDataSection() {
     Column({ space: 8 }) {
       Row() {
-        Text('陀螞仪数据')
+        Text(Str.get($r('app.string.misc_gyro_data')))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -550,7 +551,7 @@ export struct SensorTestView {
       .width('100%')
 
       if (!this.gyroActive && this.gyroDataCount === 0) {
-        Text('点击"启动陀螺仪"开始采集\n单位: deg/s (已从 rad/s 转换)')
+        Text(Str.get($r('app.string.misc_gyro_hint')))
           .fontSize(12)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
@@ -606,7 +607,7 @@ export struct SensorTestView {
   buildAccelDataSection() {
     Column({ space: 8 }) {
       Row() {
-        Text('加速度计数据')
+        Text(Str.get($r('app.string.misc_accel_data')))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -621,7 +622,7 @@ export struct SensorTestView {
       .width('100%')
 
       if (!this.accelActive && this.accelDataCount === 0) {
-        Text('点击"启动加速度计"开始采集\n单位: m/s²')
+        Text(Str.get($r('app.string.misc_accel_hint')))
           .fontSize(12)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
@@ -670,7 +671,7 @@ export struct SensorTestView {
         Row({ space: 4 }) {
           Image($r('app.media.ic_lightbulb'))
             .width(11).height(11).fillColor(AppColors.TextTertiary)
-          Text(`合加速度: ${this.formatValue(Math.sqrt(this.accelX * this.accelX + this.accelY * this.accelY + this.accelZ * this.accelZ))} m/s² (静止时约 9.8)`)
+          Text(Str.get($r('app.string.misc_accel_total'), this.formatValue(Math.sqrt(this.accelX * this.accelX + this.accelY * this.accelY + this.accelZ * this.accelZ))))
             .fontSize(11)
             .fontColor(AppColors.TextTertiary)
         }
@@ -728,22 +729,22 @@ export struct SensorTestView {
   @Builder
   buildOrientationSection() {
     Column({ space: 8 }) {
-      Text('设备方向校正')
+      Text(Str.get($r('app.string.misc_orientation_fix')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
         .width('100%')
 
       Row({ space: 16 }) {
-        this.buildOrientationIndicator(0, '竖屏')
-        this.buildOrientationIndicator(90, '横屏↺')
-        this.buildOrientationIndicator(180, '倒竖屏')
-        this.buildOrientationIndicator(270, '横屏↻')
+        this.buildOrientationIndicator(0, Str.get($r('app.string.misc_portrait')))
+        this.buildOrientationIndicator(90, Str.get($r('app.string.misc_landscape_left')))
+        this.buildOrientationIndicator(180, Str.get($r('app.string.misc_portrait_inverted')))
+        this.buildOrientationIndicator(270, Str.get($r('app.string.misc_landscape_right')))
       }
       .width('100%')
       .justifyContent(FlexAlign.SpaceEvenly)
 
-      Text('传感器数据会根据当前屏幕方向自动校正坐标轴\n确保不同握持姿势下数据方向一致')
+      Text(Str.get($r('app.string.misc_orientation_hint')))
         .fontSize(11)
         .fontColor(AppColors.TextTertiary)
         .textAlign(TextAlign.Center)
@@ -767,7 +768,7 @@ export struct SensorTestView {
         .fontColor(this.deviceRotation === rotation ? AppColors.Primary : AppColors.TextTertiary)
         .fontWeight(this.deviceRotation === rotation ? FontWeight.Bold : FontWeight.Normal)
       if (this.deviceRotation === rotation) {
-        Text('当前')
+        Text(Str.get($r('app.string.misc_current')))
           .fontSize(10)
           .fontColor(AppColors.Primary)
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -780,7 +781,7 @@ export struct SensorTestView {
   @Builder
   buildStatsSection() {
     Column({ space: 8 }) {
-      Text('统计信息')
+      Text(Str.get($r('app.string.misc_statistics')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
@@ -789,12 +790,12 @@ export struct SensorTestView {
       Row({ space: 0 }) {
         // 陀螺仪统计
         Column({ space: 4 }) {
-          Text('陀螺仪')
+          Text(Str.get($r('app.string.misc_gyroscope')))
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.TextPrimary)
           Row({ space: 4 }) {
-            Text('采样数:')
+            Text(Str.get($r('app.string.misc_stat_samples')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.gyroDataCount}`)
@@ -803,7 +804,7 @@ export struct SensorTestView {
               .fontFamily('monospace')
           }
           Row({ space: 4 }) {
-            Text('有效频率:')
+            Text(Str.get($r('app.string.misc_stat_rate')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.gyroEffectiveRate} Hz`)
@@ -812,7 +813,7 @@ export struct SensorTestView {
               .fontFamily('monospace')
           }
           Row({ space: 4 }) {
-            Text('峰值:')
+            Text(Str.get($r('app.string.misc_stat_peak')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.gyroMaxAbs.toFixed(1)} °/s`)
@@ -833,12 +834,12 @@ export struct SensorTestView {
 
         // 加速度计统计
         Column({ space: 4 }) {
-          Text('加速度计')
+          Text(Str.get($r('app.string.misc_accelerometer')))
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.TextPrimary)
           Row({ space: 4 }) {
-            Text('采样数:')
+            Text(Str.get($r('app.string.misc_stat_samples')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.accelDataCount}`)
@@ -847,7 +848,7 @@ export struct SensorTestView {
               .fontFamily('monospace')
           }
           Row({ space: 4 }) {
-            Text('有效频率:')
+            Text(Str.get($r('app.string.misc_stat_rate')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.accelEffectiveRate} Hz`)
@@ -856,7 +857,7 @@ export struct SensorTestView {
               .fontFamily('monospace')
           }
           Row({ space: 4 }) {
-            Text('峰值:')
+            Text(Str.get($r('app.string.misc_stat_peak')))
               .fontSize(11)
               .fontColor(AppColors.TextSecondary)
             Text(`${this.accelMaxAbs.toFixed(1)} m/s²`)
@@ -880,7 +881,7 @@ export struct SensorTestView {
   @Builder
   buildLogSection() {
     Column({ space: 8 }) {
-      Text('日志')
+      Text(Str.get($r('app.string.misc_log')))
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)

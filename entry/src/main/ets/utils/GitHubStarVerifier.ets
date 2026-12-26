@@ -14,6 +14,7 @@ import {
   GITHUB_STAR_REPO_OWNER
 } from '../config/GitHubOAuthConfig';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 type JsonPrimitive = string | number | boolean | null | undefined;
 type JsonMap = Record<string, JsonPrimitive>;
@@ -154,17 +155,17 @@ export class GitHubStarVerifier {
           )
         );
       case 'expired_token':
-        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, 'GitHub 授权码已过期');
+        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, Str.get($r('app.string.main_gh_code_expired')));
       case 'access_denied':
-        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, 'GitHub 授权已取消');
+        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, Str.get($r('app.string.main_gh_canceled')));
       case 'device_flow_disabled':
-        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, '当前 OAuth App 未启用 Device Flow');
+        return new GitHubTokenPollResult(GitHubTokenPollStatus.FAILED, undefined, undefined, Str.get($r('app.string.main_gh_no_device_flow')));
       default:
         return new GitHubTokenPollResult(
           GitHubTokenPollStatus.FAILED,
           undefined,
           undefined,
-          GitHubStarVerifier.errorMessage(response.body, `GitHub 授权失败 (${response.statusCode}${error ? ', ' + error : ''})`)
+          GitHubStarVerifier.errorMessage(response.body, Str.get($r('app.string.main_gh_failed_code'), response.statusCode.toString() + (error ? ', ' + error : '')))
         );
     }
   }
@@ -190,11 +191,11 @@ export class GitHubStarVerifier {
       case 404:
         return new GitHubStarCheck(false, login);
       case 401:
-        throw new Error('GitHub 授权已失效');
+        throw new Error(Str.get($r('app.string.main_gh_invalid')));
       case 403:
-        throw new Error(GitHubStarVerifier.errorMessage(response.body, 'GitHub 拒绝了 Star 检查请求'));
+        throw new Error(GitHubStarVerifier.errorMessage(response.body, Str.get($r('app.string.main_gh_star_refused'))));
       default:
-        throw new Error(GitHubStarVerifier.errorMessage(response.body, `GitHub Star 检查失败 (${response.statusCode})`));
+        throw new Error(GitHubStarVerifier.errorMessage(response.body, Str.get($r('app.string.main_gh_star_failed'), response.statusCode)));
     }
   }
 
@@ -252,7 +253,7 @@ export class GitHubStarVerifier {
 
   private static ensureConfigured(): void {
     if (!GitHubStarVerifier.isConfigured()) {
-      throw new Error('GitHub OAuth Client ID 未配置');
+      throw new Error(Str.get($r('app.string.main_gh_no_client_id')));
     }
   }
 

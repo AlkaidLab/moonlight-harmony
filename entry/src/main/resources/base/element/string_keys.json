@@ -1,0 +1,1080 @@
+{
+  "string": [
+    {
+      "name": "keys_ai_unavailable",
+      "value": "AI suggestions are unavailable"
+    },
+    {
+      "name": "keys_add",
+      "value": "Add"
+    },
+    {
+      "name": "keys_delete_group",
+      "value": "Delete group"
+    },
+    {
+      "name": "keys_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "keys_copy_group",
+      "value": "Copy group"
+    },
+    {
+      "name": "keys_copy",
+      "value": "Copy"
+    },
+    {
+      "name": "keys_properties",
+      "value": "Properties"
+    },
+    {
+      "name": "keys_snap",
+      "value": "Snap"
+    },
+    {
+      "name": "keys_colors",
+      "value": "Colors"
+    },
+    {
+      "name": "keys_share",
+      "value": "Share"
+    },
+    {
+      "name": "keys_profiles",
+      "value": "Profiles"
+    },
+    {
+      "name": "keys_done",
+      "value": "Done"
+    },
+    {
+      "name": "keys_look_added",
+      "value": "Look area added. Drag to resize it, and set its sensitivity in Properties"
+    },
+    {
+      "name": "keys_menu_added",
+      "value": "Edit the menu items and how it closes. When you finish editing, tap it to open the menu"
+    },
+    {
+      "name": "keys_group_copied",
+      "value": "Group copied (%1$s keys)"
+    },
+    {
+      "name": "keys_key_copied",
+      "value": "Key copied"
+    },
+    {
+      "name": "keys_honeycomb_added",
+      "value": "Honeycomb group added (%1$s keys)"
+    },
+    {
+      "name": "keys_log_init",
+      "value": "[init] Connecting to the LLM engine…"
+    },
+    {
+      "name": "keys_log_tls",
+      "value": "[conn] TLS handshake complete ✓"
+    },
+    {
+      "name": "keys_log_db",
+      "value": "[game] Loading the game index…"
+    },
+    {
+      "name": "keys_log_match",
+      "value": "[game] Match: \"%1$s\" → analyzing controls"
+    },
+    {
+      "name": "keys_log_scan",
+      "value": "[scan] Scanning key maps (keyboard/mouse/gamepad)"
+    },
+    {
+      "name": "keys_log_screen",
+      "value": "[scan] Checking aspect ratio → computing safe area"
+    },
+    {
+      "name": "keys_log_graph",
+      "value": "[gen]  Building the key graph…"
+    },
+    {
+      "name": "keys_log_plan",
+      "value": "[gen]  Placing sticks, triggers and bumpers"
+    },
+    {
+      "name": "keys_log_spacing",
+      "value": "[opt]  Optimizing key spacing (min: 48dp)"
+    },
+    {
+      "name": "keys_log_touch",
+      "value": "[opt]  Tuning touch target density"
+    },
+    {
+      "name": "keys_log_wait",
+      "value": "[llm]  Waiting for the engine…"
+    },
+    {
+      "name": "keys_log_tokens",
+      "value": "[llm]  Decoding tokens…"
+    },
+    {
+      "name": "keys_log_json",
+      "value": "[llm]  Parsing the JSON layout…"
+    },
+    {
+      "name": "keys_log_done",
+      "value": "[done] Layout ready — %1$s keys ✓"
+    },
+    {
+      "name": "keys_ai_empty",
+      "value": "The AI didn't return a usable layout"
+    },
+    {
+      "name": "keys_unknown_error",
+      "value": "Unknown error"
+    },
+    {
+      "name": "keys_ai_bad_format",
+      "value": "The AI returned an unexpected format. Try again"
+    },
+    {
+      "name": "keys_ai_timeout",
+      "value": "The connection timed out. Check the network connection to your PC"
+    },
+    {
+      "name": "keys_ai_no_connection",
+      "value": "Couldn't connect to the PC. Check that Sunshine is running"
+    },
+    {
+      "name": "keys_ai_unknown_error",
+      "value": "Unknown error. Try again"
+    },
+    {
+      "name": "keys_ai_applied_named",
+      "value": "AI layout applied. The profile is now named \"%1$s\""
+    },
+    {
+      "name": "keys_ai_applied",
+      "value": "AI layout applied"
+    },
+    {
+      "name": "keys_ai_appended",
+      "value": "%1$s keys added"
+    },
+    {
+      "name": "keys_edit_hint",
+      "value": "Tap to select | Hold for properties | Drag to move"
+    },
+    {
+      "name": "keys_theme_applied",
+      "value": "\"%1$s\" colors applied"
+    },
+    {
+      "name": "keys_too_dark",
+      "value": "The picture is too dark. Choose a theme yourself"
+    },
+    {
+      "name": "keys_sample_failed",
+      "value": "Couldn't pick colors from the screen. Choose a theme yourself"
+    },
+    {
+      "name": "keys_switched_to",
+      "value": "Switched to: %1$s"
+    },
+    {
+      "name": "keys_profile_n",
+      "value": "Profile %1$s"
+    },
+    {
+      "name": "keys_profile_created",
+      "value": "Created: %1$s"
+    },
+    {
+      "name": "keys_profile_copy",
+      "value": "%1$s (copy)"
+    },
+    {
+      "name": "keys_profile_copy_n",
+      "value": "%1$s (copy %2$s)"
+    },
+    {
+      "name": "keys_profile_copied_as",
+      "value": "Copied as: %1$s"
+    },
+    {
+      "name": "keys_profile_keep_one",
+      "value": "Keep at least one profile"
+    },
+    {
+      "name": "keys_profile_deleted",
+      "value": "Deleted %1$s"
+    },
+    {
+      "name": "keys_profile_exists",
+      "value": "A profile with this name already exists"
+    },
+    {
+      "name": "keys_profile_only_one",
+      "value": "There is only one profile"
+    },
+    {
+      "name": "keys_profiles_title",
+      "value": "Profiles"
+    },
+    {
+      "name": "keys_profile_new",
+      "value": "New"
+    },
+    {
+      "name": "keys_profile_duplicate",
+      "value": "Copy current"
+    },
+    {
+      "name": "keys_profile_hint",
+      "value": "Hold the current profile to rename it, or another one to delete it"
+    },
+    {
+      "name": "keys_copied",
+      "value": "Copied to clipboard"
+    },
+    {
+      "name": "keys_copy_failed",
+      "value": "Couldn't copy"
+    },
+    {
+      "name": "keys_share_desc",
+      "value": "%1$s custom keys"
+    },
+    {
+      "name": "keys_share_failed",
+      "value": "Couldn't share"
+    },
+    {
+      "name": "keys_share_card_title",
+      "value": "Crown custom key layout"
+    },
+    {
+      "name": "keys_keys_unit",
+      "value": "keys"
+    },
+    {
+      "name": "keys_share_card_hint",
+      "value": "Open %1$s and scan to import"
+    },
+    {
+      "name": "keys_clipboard_denied",
+      "value": "Clipboard permission denied"
+    },
+    {
+      "name": "keys_clipboard_empty",
+      "value": "The clipboard is empty"
+    },
+    {
+      "name": "keys_clipboard_failed",
+      "value": "Couldn't read the clipboard"
+    },
+    {
+      "name": "keys_scan_use_clipboard",
+      "value": "%1$s. Import from the clipboard instead"
+    },
+    {
+      "name": "keys_scan_canceled",
+      "value": "Scan canceled or failed"
+    },
+    {
+      "name": "keys_invalid_data",
+      "value": "Invalid layout data"
+    },
+    {
+      "name": "keys_imported",
+      "value": "Imported \"%1$s\" (%2$s keys)"
+    },
+    {
+      "name": "keys_merged",
+      "value": "Merged %1$s keys"
+    },
+    {
+      "name": "keys_empty_title",
+      "value": "No custom keys yet"
+    },
+    {
+      "name": "keys_empty_desc",
+      "value": "Tap Add below to create your first key"
+    },
+    {
+      "name": "keys_add_key",
+      "value": "Add key"
+    },
+    {
+      "name": "keys_smart_colors",
+      "value": "Smart colors"
+    },
+    {
+      "name": "keys_sample_title",
+      "value": "Pick colors from the screen"
+    },
+    {
+      "name": "keys_sample_desc",
+      "value": "Captures the picture and applies its main colors to all keys"
+    },
+    {
+      "name": "keys_sample_busy",
+      "value": "Analyzing the picture…"
+    },
+    {
+      "name": "keys_sample_button",
+      "value": "Capture colors"
+    },
+    {
+      "name": "keys_sample_last",
+      "value": "Last capture"
+    },
+    {
+      "name": "keys_theme_presets",
+      "value": "Preset themes"
+    },
+    {
+      "name": "keys_theme_hint",
+      "value": "Colors apply to all keys. Use Undo to go back"
+    },
+    {
+      "name": "keys_share_import",
+      "value": "Share / import"
+    },
+    {
+      "name": "keys_import_profile",
+      "value": "Profile: %1$s"
+    },
+    {
+      "name": "keys_import_count",
+      "value": "Contains %1$s keys"
+    },
+    {
+      "name": "keys_import_replace",
+      "value": "Replace"
+    },
+    {
+      "name": "keys_import_merge",
+      "value": "Merge"
+    },
+    {
+      "name": "keys_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "keys_qr_title",
+      "value": "QR code of this profile"
+    },
+    {
+      "name": "keys_qr_too_many",
+      "value": "Too many keys"
+    },
+    {
+      "name": "keys_qr_too_large",
+      "value": "Exceeds QR code capacity"
+    },
+    {
+      "name": "keys_qr_use_clipboard",
+      "value": "Share through the clipboard"
+    },
+    {
+      "name": "keys_qr_failed",
+      "value": "Couldn't create the QR code"
+    },
+    {
+      "name": "keys_qr_stats",
+      "value": "%1$s keys · QR %2$s characters"
+    },
+    {
+      "name": "keys_import_title",
+      "value": "Import profile"
+    },
+    {
+      "name": "keys_import_scan",
+      "value": "Scan"
+    },
+    {
+      "name": "keys_import_clipboard",
+      "value": "From clipboard"
+    },
+    {
+      "name": "keys_import_scan_hint_1",
+      "value": "Scan the profile QR code"
+    },
+    {
+      "name": "keys_import_scan_hint_2",
+      "value": "shown on another device"
+    },
+    {
+      "name": "keys_import_clip_hint_1",
+      "value": "On this device, import"
+    },
+    {
+      "name": "keys_import_clip_hint_2",
+      "value": "through the clipboard"
+    },
+    {
+      "name": "keys_hex_row3",
+      "value": "⬡ Row of 3"
+    },
+    {
+      "name": "keys_hex_honeycomb7",
+      "value": "⬡ Honeycomb 7"
+    },
+    {
+      "name": "keys_hex_2rows",
+      "value": "⬡ 2 offset rows"
+    },
+    {
+      "name": "keys_ai_title",
+      "value": "✨ AI key suggestions"
+    },
+    {
+      "name": "keys_ai_placeholder",
+      "value": "Game name, e.g. Genshin Impact, GTA V"
+    },
+    {
+      "name": "keys_ai_generate",
+      "value": "Generate"
+    },
+    {
+      "name": "keys_ai_replace",
+      "value": "Replace layout"
+    },
+    {
+      "name": "keys_ai_append",
+      "value": "Add to layout"
+    },
+    {
+      "name": "keys_props_menu",
+      "value": "Quick menu properties"
+    },
+    {
+      "name": "keys_props_look",
+      "value": "Look area properties"
+    },
+    {
+      "name": "keys_props_key",
+      "value": "Key properties"
+    },
+    {
+      "name": "keys_prop_label",
+      "value": "Label"
+    },
+    {
+      "name": "keys_prop_icon",
+      "value": "Icon"
+    },
+    {
+      "name": "keys_icon_change",
+      "value": "Change"
+    },
+    {
+      "name": "keys_icon_set",
+      "value": "Set icon"
+    },
+    {
+      "name": "keys_icon_clear",
+      "value": "Clear"
+    },
+    {
+      "name": "keys_prop_value",
+      "value": "Key value"
+    },
+    {
+      "name": "keys_collapse",
+      "value": "Collapse"
+    },
+    {
+      "name": "keys_change",
+      "value": "Change"
+    },
+    {
+      "name": "keys_after_run",
+      "value": "After use"
+    },
+    {
+      "name": "keys_auto_close_on",
+      "value": "Close ✓"
+    },
+    {
+      "name": "keys_auto_close",
+      "value": "Close"
+    },
+    {
+      "name": "keys_keep_open_on",
+      "value": "Keep open ✓"
+    },
+    {
+      "name": "keys_keep_open",
+      "value": "Keep open"
+    },
+    {
+      "name": "keys_menu_hint",
+      "value": "You can move and style the menu button on its own. Menu items are single taps and work alongside your other keys."
+    },
+    {
+      "name": "keys_prop_width",
+      "value": "Width"
+    },
+    {
+      "name": "keys_prop_height",
+      "value": "Height"
+    },
+    {
+      "name": "keys_prop_opacity",
+      "value": "Opacity"
+    },
+    {
+      "name": "keys_prop_font",
+      "value": "Text"
+    },
+    {
+      "name": "keys_prop_border",
+      "value": "Border"
+    },
+    {
+      "name": "keys_prop_radius",
+      "value": "Corner"
+    },
+    {
+      "name": "keys_prop_nudge",
+      "value": "Nudge"
+    },
+    {
+      "name": "keys_shape_rect",
+      "value": "Square"
+    },
+    {
+      "name": "keys_shape_circle",
+      "value": "Round"
+    },
+    {
+      "name": "keys_behavior_tap",
+      "value": "Tap"
+    },
+    {
+      "name": "keys_behavior_toggle",
+      "value": "Toggle"
+    },
+    {
+      "name": "keys_prop_bg",
+      "value": "Fill"
+    },
+    {
+      "name": "keys_prop_text_color",
+      "value": "Text color"
+    },
+    {
+      "name": "keys_prop_pressed",
+      "value": "Pressed"
+    },
+    {
+      "name": "keys_prop_haptic",
+      "value": "Vibration"
+    },
+    {
+      "name": "keys_prop_layer",
+      "value": "Z-order"
+    },
+    {
+      "name": "keys_layer_down",
+      "value": "↓ Back"
+    },
+    {
+      "name": "keys_layer_up",
+      "value": "↑ Forward"
+    },
+    {
+      "name": "keys_menu_items",
+      "value": "Menu items"
+    },
+    {
+      "name": "keys_wheel_segments",
+      "value": "Wheel sections"
+    },
+    {
+      "name": "keys_edit_short",
+      "value": "Edit"
+    },
+    {
+      "name": "keys_custom_combo",
+      "value": "Custom key combination / sequence"
+    },
+    {
+      "name": "keys_look_hint",
+      "value": "Swiping only turns the view. Taps, holds and double taps don't click. Other fingers can press keys at the same time."
+    },
+    {
+      "name": "keys_look_custom_hint",
+      "value": "Custom area: drag the area, or the handle at its bottom right, to move or resize it. Choosing the left or right half restores the full half."
+    },
+    {
+      "name": "keys_look_half_hint",
+      "value": "The left and right halves follow the picture size. Choose Custom area to set your own range."
+    },
+    {
+      "name": "keys_look_left",
+      "value": "Left half"
+    },
+    {
+      "name": "keys_look_right",
+      "value": "Right half"
+    },
+    {
+      "name": "keys_look_custom",
+      "value": "Custom area"
+    },
+    {
+      "name": "keys_sensitivity",
+      "value": "Sensitivity"
+    },
+    {
+      "name": "keys_sensitivity_scale",
+      "value": "0.1x slow · 1.5x default · 5.0x fast"
+    },
+    {
+      "name": "keys_invert_y",
+      "value": "Invert Y axis"
+    },
+    {
+      "name": "keys_none",
+      "value": "None"
+    },
+    {
+      "name": "keys_haptic_light",
+      "value": "Light"
+    },
+    {
+      "name": "keys_haptic_medium",
+      "value": "Medium"
+    },
+    {
+      "name": "keys_haptic_heavy",
+      "value": "Strong"
+    },
+    {
+      "name": "keys_icon_crosshair",
+      "value": "Crosshair"
+    },
+    {
+      "name": "keys_icon_sword",
+      "value": "Weapon"
+    },
+    {
+      "name": "keys_icon_shield",
+      "value": "Shield"
+    },
+    {
+      "name": "keys_icon_heart",
+      "value": "Health"
+    },
+    {
+      "name": "keys_icon_star",
+      "value": "Skill"
+    },
+    {
+      "name": "keys_icon_lightning",
+      "value": "Lightning"
+    },
+    {
+      "name": "keys_icon_eye",
+      "value": "View"
+    },
+    {
+      "name": "keys_icon_map_pin",
+      "value": "Marker"
+    },
+    {
+      "name": "keys_bag",
+      "value": "Bag"
+    },
+    {
+      "name": "keys_icon_crown",
+      "value": "Crown"
+    },
+    {
+      "name": "keys_gamepad",
+      "value": "Controller"
+    },
+    {
+      "name": "keys_keyboard",
+      "value": "Keyboard"
+    },
+    {
+      "name": "keys_mouse",
+      "value": "Mouse"
+    },
+    {
+      "name": "keys_icon_touch",
+      "value": "Touch"
+    },
+    {
+      "name": "keys_icon_settings",
+      "value": "Settings"
+    },
+    {
+      "name": "keys_icon_play",
+      "value": "Play"
+    },
+    {
+      "name": "keys_icon_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "keys_icon_loop",
+      "value": "Loop"
+    },
+    {
+      "name": "keys_icon_list",
+      "value": "List"
+    },
+    {
+      "name": "keys_icon_hide",
+      "value": "Hide"
+    },
+    {
+      "name": "keys_icon_bulb",
+      "value": "Bulb"
+    },
+    {
+      "name": "keys_icon_scan",
+      "value": "Scan"
+    },
+    {
+      "name": "keys_icon_mic",
+      "value": "Mic"
+    },
+    {
+      "name": "keys_icon_audio",
+      "value": "Audio"
+    },
+    {
+      "name": "keys_panel_close_after",
+      "value": "Closes after use"
+    },
+    {
+      "name": "keys_panel_close_a11y",
+      "value": "The menu closes after use. Tap to keep it open"
+    },
+    {
+      "name": "keys_panel_keep_a11y",
+      "value": "The menu stays open. Tap to close it after use"
+    },
+    {
+      "name": "keys_panel_close",
+      "value": "Close quick menu"
+    },
+    {
+      "name": "keys_panel_empty",
+      "value": "No menu items. Add some in edit mode"
+    },
+    {
+      "name": "keys_panel_auto_hint",
+      "value": "Closes automatically after use"
+    },
+    {
+      "name": "keys_panel_keep_hint",
+      "value": "Stays open · Tap the menu button or Close to dismiss"
+    },
+    {
+      "name": "keys_profile_exported",
+      "value": "Profile \"%1$s\" exported"
+    },
+    {
+      "name": "keys_export_failed",
+      "value": "Export failed"
+    },
+    {
+      "name": "keys_profile_imported",
+      "value": "Profile \"%1$s\" imported"
+    },
+    {
+      "name": "keys_import_invalid",
+      "value": "Import failed: invalid profile file"
+    },
+    {
+      "name": "keys_import_failed",
+      "value": "Import failed"
+    },
+    {
+      "name": "keys_default_profile",
+      "value": "Default"
+    },
+    {
+      "name": "keys_save_failed",
+      "value": "Couldn't save the profile. This change may be lost after a restart"
+    },
+    {
+      "name": "keys_load_failed",
+      "value": "Couldn't read your profiles. Changes won't be saved for now, to protect the original data"
+    },
+    {
+      "name": "keys_theme_ice",
+      "value": "Ice"
+    },
+    {
+      "name": "keys_theme_night",
+      "value": "Night"
+    },
+    {
+      "name": "keys_theme_emerald",
+      "value": "Emerald"
+    },
+    {
+      "name": "keys_theme_flame",
+      "value": "Flame"
+    },
+    {
+      "name": "keys_theme_gold",
+      "value": "Gold"
+    },
+    {
+      "name": "keys_theme_violet",
+      "value": "Violet"
+    },
+    {
+      "name": "keys_theme_orange",
+      "value": "Orange"
+    },
+    {
+      "name": "keys_theme_sakura",
+      "value": "Sakura"
+    },
+    {
+      "name": "keys_theme_cyan",
+      "value": "Cyan"
+    },
+    {
+      "name": "keys_theme_bronze",
+      "value": "Bronze"
+    },
+    {
+      "name": "keys_theme_white",
+      "value": "White"
+    },
+    {
+      "name": "keys_theme_invisible",
+      "value": "Invisible"
+    },
+    {
+      "name": "keys_theme_smart",
+      "value": "Smart"
+    },
+    {
+      "name": "keys_gamepad_n",
+      "value": "Controller 0x%1$s"
+    },
+    {
+      "name": "keys_mouse_left",
+      "value": "Left mouse button"
+    },
+    {
+      "name": "keys_mouse_middle",
+      "value": "Middle mouse button"
+    },
+    {
+      "name": "keys_mouse_right",
+      "value": "Right mouse button"
+    },
+    {
+      "name": "keys_mouse_side1",
+      "value": "Side button 1"
+    },
+    {
+      "name": "keys_mouse_side2",
+      "value": "Side button 2"
+    },
+    {
+      "name": "keys_mouse_n",
+      "value": "Mouse %1$s"
+    },
+    {
+      "name": "keys_wheel_up",
+      "value": "Wheel↑"
+    },
+    {
+      "name": "keys_wheel_down",
+      "value": "Wheel↓"
+    },
+    {
+      "name": "keys_look_area",
+      "value": "Look area"
+    },
+    {
+      "name": "keys_stick_left",
+      "value": "Left stick"
+    },
+    {
+      "name": "keys_stick_right",
+      "value": "Right stick"
+    },
+    {
+      "name": "keys_stick_hidden",
+      "value": "%1$s (hidden)"
+    },
+    {
+      "name": "keys_dpad",
+      "value": "D-pad"
+    },
+    {
+      "name": "keys_wheel_n",
+      "value": "Wheel (%1$s)"
+    },
+    {
+      "name": "keys_menu_n",
+      "value": "Quick menu (%1$s)"
+    },
+    {
+      "name": "keys_digital_stick_n",
+      "value": "Digital stick (%1$s)"
+    },
+    {
+      "name": "keys_ime",
+      "value": "Input method"
+    },
+    {
+      "name": "keys_mouse_mode",
+      "value": "Mouse mode"
+    },
+    {
+      "name": "keys_switch_profile",
+      "value": "Switch profile"
+    },
+    {
+      "name": "keys_menu",
+      "value": "Menu"
+    },
+    {
+      "name": "keys_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "keys_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "keys_cat_common",
+      "value": "Common"
+    },
+    {
+      "name": "keys_cat_function",
+      "value": "Function"
+    },
+    {
+      "name": "keys_left_button",
+      "value": "Left click"
+    },
+    {
+      "name": "keys_middle_button",
+      "value": "Middle click"
+    },
+    {
+      "name": "keys_right_button",
+      "value": "Right click"
+    },
+    {
+      "name": "keys_stick_left_hidden",
+      "value": "Hidden left stick"
+    },
+    {
+      "name": "keys_stick_right_hidden",
+      "value": "Hidden right stick"
+    },
+    {
+      "name": "keys_cat_arrows",
+      "value": "Arrows"
+    },
+    {
+      "name": "keys_cat_letters",
+      "value": "Letters"
+    },
+    {
+      "name": "keys_cat_numbers",
+      "value": "Numbers"
+    },
+    {
+      "name": "keys_cat_symbols",
+      "value": "Symbols"
+    },
+    {
+      "name": "keys_cat_special",
+      "value": "Special"
+    },
+    {
+      "name": "keys_hide_keys",
+      "value": "Hide keys"
+    },
+    {
+      "name": "keys_cat_shortcut",
+      "value": "Shortcuts"
+    },
+    {
+      "name": "keys_sleep",
+      "value": "Sleep"
+    },
+    {
+      "name": "keys_cat_group",
+      "value": "Key groups"
+    },
+    {
+      "name": "keys_quick_menu",
+      "value": "Quick menu"
+    },
+    {
+      "name": "keys_item_map",
+      "value": "Map"
+    },
+    {
+      "name": "keys_item_quests",
+      "value": "Quests"
+    },
+    {
+      "name": "keys_item_character",
+      "value": "Character"
+    },
+    {
+      "name": "keys_item_system",
+      "value": "System"
+    },
+    {
+      "name": "keys_digital_stick",
+      "value": "Digital stick"
+    },
+    {
+      "name": "keys_wheel_skills",
+      "value": "Skill wheel"
+    },
+    {
+      "name": "keys_wheel_abxy",
+      "value": "ABXY wheel"
+    },
+    {
+      "name": "keys_wheel_wasd",
+      "value": "WASD wheel"
+    },
+    {
+      "name": "keys_stick_wasd",
+      "value": "WASD stick"
+    },
+    {
+      "name": "keys_stick_arrows",
+      "value": "Arrow key stick"
+    },
+    {
+      "name": "keys_stick_dpad",
+      "value": "D-pad stick"
+    },
+    {
+      "name": "keys_ai_prompt_load_failed",
+      "value": "Couldn't load the AI prompt file: %1$s"
+    },
+    {
+      "name": "keys_ai_prompt",
+      "value": "Create a touch key layout for the game \"%1$s\". Write every label and the description in English."
+    },
+    {
+      "name": "keys_ai_no_keys",
+      "value": "The AI response is invalid: the keys array is missing"
+    }
+  ]
+}

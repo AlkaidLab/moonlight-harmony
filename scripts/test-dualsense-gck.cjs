@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
-const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
+const { loadArkTsModule, Str } = require('./test-helpers/load-arkts.cjs');
+const $r = name => name.replace('app.string.', '');
 const root = 'entry/src/main/ets/service/input/';
 const types = loadArkTsModule(root + 'GamepadTypes.ets', {},
   ['AxisType', 'ButtonCode', 'DeviceBusType', 'ProductId', 'VendorId']);
@@ -72,7 +73,7 @@ function keyHandler(file, bindings) {
   const text = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', root, file), 'utf8');
   const method = text.match(/^  (?:private )?handleKeyEvent\([\s\S]*?^  }/m)[0];
   const js = require('node:module').stripTypeScriptTypes('class Handler {\n' + method + '\n}');
-  return require('node:vm').runInNewContext(js + '\nHandler.prototype.handleKeyEvent', bindings);
+  return require('node:vm').runInNewContext(js + '\nHandler.prototype.handleKeyEvent', { Str, $r, ...bindings });
 }
 function testKeyEvents() {
   const ids = [];
@@ -106,7 +107,7 @@ function testKeyEvents() {
   const stop = page.match(/^  private stopMonitoring\([\s\S]*?^  }/m)[0];
   const js = require('node:module').stripTypeScriptTypes('class Page {\n' + stop + '\n}');
   const stopListening = require('node:vm').runInNewContext(js + '\nPage.prototype.stopMonitoring', {
-    ControllerInputState: class { buttons = 0; }
+    Str, $r, ControllerInputState: class { buttons = 0; }
   });
   Object.assign(view, { isMonitoring: true, internalState: { buttons: 32 }, restoreGamepadManagerCallbacks() {} });
   stopListening.call(view);

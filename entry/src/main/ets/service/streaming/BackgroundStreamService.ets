@@ -31,6 +31,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { image } from '@kit.ImageKit';
 import { Logger } from '../../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
+import { Str } from '../../common/Str';
 
 const TAG = '[BackgroundStreamService]';
 const BACKGROUND_PLAY_MODE_ENABLE = 0; // avSession.BackgroundPlayMode.ENABLE_BACKGROUND_PLAY (API 24+)
@@ -218,7 +219,7 @@ export class BackgroundStreamService {
     } catch (err) {
       const error = err as BusinessError;
       Logger.error('BackgroundStreamService', `${TAG} 创建 AVSession 失败: code=${error.code}, msg=${error.message}`);
-      throw new Error(`创建 AVSession 失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_avsession_failed'), error.message));
     }
   }
 
@@ -294,7 +295,7 @@ export class BackgroundStreamService {
     } catch (err) {
       const error = err as BusinessError;
       Logger.error('BackgroundStreamService', `${TAG} 启动长时任务失败: code=${error.code}, msg=${error.message}`);
-      throw new Error(`启动长时任务失败: ${error.message}`);
+      throw new Error(Str.get($r('app.string.stream_background_failed'), error.message));
     }
   }
 
@@ -311,7 +312,7 @@ export class BackgroundStreamService {
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
           normal: {
-            title: `${APP_NAME} · 串流中`,
+            title: Str.get($r('app.string.stream_notification_title'), APP_NAME),
             text: this.gameName,
           }
         },

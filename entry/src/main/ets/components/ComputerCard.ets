@@ -11,6 +11,7 @@
 import { ObservableComputer } from '../viewmodel/ComputerViewModel';
 import { formatDisplayAddress, isUsbActiveConnection, NvHttpHost } from '../model/ComputerInfo';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows, StatusColors } from '../common/Theme';
+import { Str } from '../common/Str';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
 /**
@@ -311,9 +312,9 @@ export struct ComputerCard {
   /** 状态文本颜色复用状态指示点颜色 */
   private probeStatusText(): string {
     if (!this.computer.isOnline) {
-      if (this.computer.probeState === 'ready') return '可直连';
-      if (this.computer.probeState === 'checking') return 'P2P 探测中…';
-      if (this.computer.probeState === 'failed') return 'P2P 暂不可达';
+      if (this.computer.probeState === 'ready') return Str.get($r('app.string.main_p2p_ready'));
+      if (this.computer.probeState === 'checking') return Str.get($r('app.string.main_p2p_checking'));
+      if (this.computer.probeState === 'failed') return Str.get($r('app.string.main_p2p_failed'));
     }
     return this.computer.statusText;
   }

@@ -12,6 +12,7 @@ import {
   CLIPBOARD_BLOB_MAX_BYTES
 } from './ClipboardSyncConfig'
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 
 const TAG = 'ClipboardSyncService'
@@ -119,7 +120,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to setup pasteboard listener: ${message}`)
-      this.observer?.onError?.(`无法监听剪贴板：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_listen_failed'), message))
     }
   }
 
@@ -181,13 +182,13 @@ export class ClipboardSyncService implements ClipboardSyncListener {
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to read local clipboard: ${message}`)
-      this.observer?.onError?.(`读取本地剪贴板失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_read_failed'), message))
     }
   }
 
   private async sendTextPayload(text: string): Promise<void> {
     const payload = StringUtil.stringToUint8Array(text)
-    await this.sendPayloadOrBlob(ClipboardWireFrame.KIND_TEXT, CLIPBOARD_TEXT_MIME, payload, '文本')
+    await this.sendPayloadOrBlob(ClipboardWireFrame.KIND_TEXT, CLIPBOARD_TEXT_MIME, payload, Str.get($r('app.string.stream_cb_text')))
   }
 
   private tryGetPrimaryText(pasteData: pasteboard.PasteData, recordCount: number): string {
@@ -244,11 +245,11 @@ export class ClipboardSyncService implements ClipboardSyncListener {
         return
       }
 
-      await this.sendPayloadOrBlob(ClipboardWireFrame.KIND_PNG, CLIPBOARD_PNG_MIME, payload, '图片')
+      await this.sendPayloadOrBlob(ClipboardWireFrame.KIND_PNG, CLIPBOARD_PNG_MIME, payload, Str.get($r('app.string.stream_cb_image')))
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to encode clipboard image: ${message}`)
-      this.observer?.onError?.(`读取本地剪贴板图片失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_read_image_failed'), message))
     } finally {
       if (packer) {
         packer.release()
@@ -268,7 +269,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
 
     if (!this.blobTransport) {
       logWarn(`Clipboard ${displayName} payload size=${payload.length} exceeds limit and blob transport is unavailable`)
-      this.observer?.onError?.(`剪贴板${displayName}过大，已跳过同步`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_too_large'), displayName))
       return
     }
 
@@ -277,7 +278,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       const refPayload = ClipboardWireFrame.buildRefPayload(ref)
       if (refPayload.length > MAX_CLIPBOARD_FRAME_BYTES) {
         logWarn(`Clipboard REF payload size=${refPayload.length} exceeds limit, dropping`)
-        this.observer?.onError?.(`剪贴板${displayName}引用过大，已跳过同步`)
+        this.observer?.onError?.(Str.get($r('app.string.stream_cb_ref_too_large'), displayName))
         return
       }
 
@@ -286,7 +287,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to upload clipboard ${displayName} blob: ${message}`)
-      this.observer?.onError?.(`上传剪贴板${displayName}失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_upload_failed'), displayName, message))
     }
   }
 
@@ -316,7 +317,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       }
       const message = formatError(err as Object)
       logError(`Failed to set local clipboard pixelmap: ${message}`)
-      this.observer?.onError?.(`写入本地剪贴板图片失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_write_image_failed'), message))
     }
   }
 
@@ -337,7 +338,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to send clipboard data: ${message}`)
-      this.observer?.onError?.(`发送剪贴板失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_send_failed'), message))
     }
   }
 
@@ -412,14 +413,14 @@ export class ClipboardSyncService implements ClipboardSyncListener {
   private async downloadClipboardBlob(ref: ClipboardBlobRef): Promise<Uint8Array | null> {
     if (!this.blobTransport) {
       logWarn(`Clipboard blob transport unavailable for ref id=${ref.id}`)
-      this.observer?.onError?.('当前会话未配置剪贴板大文件传输')
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_no_blob')))
       return null
     }
 
     // Reject before download if the host advertises an oversized blob.
     if (ref.size > CLIPBOARD_BLOB_MAX_BYTES) {
       logWarn(`Clipboard blob too large id=${ref.id} advertised=${ref.size} max=${CLIPBOARD_BLOB_MAX_BYTES}`)
-      this.observer?.onError?.(`远端剪贴板内容过大（${ref.size} 字节，上限 ${CLIPBOARD_BLOB_MAX_BYTES}）`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_remote_too_large'), ref.size, CLIPBOARD_BLOB_MAX_BYTES))
       return null
     }
 
@@ -429,20 +430,20 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       // to hand a multi-hundred-MiB buffer to the PNG/text decoder.
       if (data.length > CLIPBOARD_BLOB_MAX_BYTES) {
         logWarn(`Clipboard blob payload exceeds cap id=${ref.id} actual=${data.length} max=${CLIPBOARD_BLOB_MAX_BYTES}`)
-        this.observer?.onError?.(`远端剪贴板内容超出大小上限（${data.length} 字节）`)
+        this.observer?.onError?.(Str.get($r('app.string.stream_cb_remote_over_limit'), data.length))
         return null
       }
       // Hard fail on size mismatch: an honest server must report accurate size.
       if (ref.size > 0 && data.length !== ref.size) {
         logWarn(`Clipboard blob size mismatch id=${ref.id} expected=${ref.size} actual=${data.length}`)
-        this.observer?.onError?.(`远端剪贴板内容大小不一致（声明 ${ref.size}，实际 ${data.length}）`)
+        this.observer?.onError?.(Str.get($r('app.string.stream_cb_remote_mismatch'), ref.size, data.length))
         return null
       }
       return data
     } catch (err) {
       const message = formatError(err as Object)
       logError(`Failed to download clipboard blob id=${ref.id}: ${message}`)
-      this.observer?.onError?.(`下载远端剪贴板内容失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_download_failed'), message))
       return null
     }
   }
@@ -467,7 +468,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       }
       const message = formatError(err as Object)
       logError(`Failed to set local clipboard text (${source}): ${message}`)
-      this.observer?.onError?.(`写入本地剪贴板失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_write_failed'), message))
     }
   }
 
@@ -488,7 +489,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       }
       const message = formatError(err as Object)
       logError(`Failed to set local clipboard image (${source}): ${message}`)
-      this.observer?.onError?.(`写入本地剪贴板图片失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_write_image_failed'), message))
     }
   }
 
@@ -504,7 +505,7 @@ export class ClipboardSyncService implements ClipboardSyncListener {
       }
       const message = formatError(err as Object)
       logError(`Failed to set local clipboard text: ${message}`)
-      this.observer?.onError?.(`写入本地剪贴板失败：${message}`)
+      this.observer?.onError?.(Str.get($r('app.string.stream_cb_write_failed'), message))
     }
   }
 

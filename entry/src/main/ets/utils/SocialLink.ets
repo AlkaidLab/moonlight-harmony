@@ -11,6 +11,7 @@
 import { bundleManager, common, OpenLinkOptions } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 import { ToastQueue } from './ToastQueue';
 
 export interface SocialLink {
@@ -59,6 +60,6 @@ export async function openSocialLink(link: SocialLink): Promise<void> {
   try {
     await context.openLink(webUrl, options);
   } catch (_e) {
-    ToastQueue.show({ message: '无法打开链接' });
+    ToastQueue.show({ message: Str.get($r('app.string.main_open_link_failed')) });
   }
 }

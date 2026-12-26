@@ -18,6 +18,7 @@ import { MicrophoneConfig, MicrophoneState, MicrophoneStateListener } from './Mi
 import { MicrophoneStream } from './MicrophoneStream';
 import { SettingsService } from '../SettingsService';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 const TAG = '[MicManager]';
 
@@ -167,7 +168,7 @@ export class MicrophoneManager implements MicrophoneStateListener {
 
     } catch (error) {
       Logger.error('MicrophoneManager', TAG, `初始化麦克风流失败: ${error}`);
-      this.onMicrophoneError(`初始化失败: ${error}`);
+      this.onMicrophoneError(Str.get($r('app.string.stream_mic_init_failed'), error));
       return false;
     }
   }

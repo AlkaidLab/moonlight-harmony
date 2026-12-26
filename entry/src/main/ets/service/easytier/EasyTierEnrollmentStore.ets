@@ -18,6 +18,7 @@ import { CryptoUtil } from '../../utils/CryptoUtil';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { EasyTierBridge } from '../jni/EasyTierBridge';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 import {
   EasyTierConfiguration,
   EasyTierEnrollmentRecord,
@@ -56,7 +57,7 @@ export class EasyTierEnrollmentStore {
       return fileIo.readTextSync(path);
     } catch (err) {
       Logger.error('EasyTierEnrollmentStore', `${TAG} 读取客户端证书失败: ${path}`, err);
-      throw new Error('客户端配对证书不存在，请重新配对');
+      throw new Error(Str.get($r('app.string.main_et_no_client_cert')));
     }
   }
 
@@ -74,7 +75,7 @@ export class EasyTierEnrollmentStore {
   private static pemToBytes(pem: string): Uint8Array {
     const body = pem.replace(/-----(BEGIN|END) CERTIFICATE-----/g, '').replace(/\s+/g, '');
     if (body.length === 0) {
-      throw new Error('证书内容为空');
+      throw new Error(Str.get($r('app.string.main_et_empty_cert')));
     }
     return EasyTierEnrollmentStore.base64ToBytes(body);
   }
@@ -82,7 +83,7 @@ export class EasyTierEnrollmentStore {
   private static async sha256Hex(data: Uint8Array): Promise<string> {
     const digest = await CryptoUtil.sha256(data);
     if (digest.length === 0) {
-      throw new Error('SHA-256 计算失败');
+      throw new Error(Str.get($r('app.string.main_et_sha256_failed')));
     }
     return CryptoUtil.bytesToHex(digest).toLowerCase();
   }
@@ -104,7 +105,7 @@ export class EasyTierEnrollmentStore {
     const raw = await PreferencesUtil.getStrict<string>(STORAGE_KEY, '{}');
     const records = JSON.parse(raw) as Record<string, StoredEasyTierRecord>;
     if (!records || typeof records !== 'object' || Array.isArray(records)) {
-      throw new Error('异地直连开通记录格式错误');
+      throw new Error(Str.get($r('app.string.main_et_record_corrupt')));
     }
     return records;
   }
@@ -213,7 +214,7 @@ export class EasyTierEnrollmentStore {
 
     const generated = EasyTierBridge.generateDeviceKey();
     if (!generated) {
-      throw new Error('生成 EasyTier 设备密钥失败');
+      throw new Error(Str.get($r('app.string.main_et_keygen_failed')));
     }
     const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(generated.privateKeyHex);
     const pending: StoredEasyTierRecord = {
@@ -263,7 +264,7 @@ export class EasyTierEnrollmentStore {
     const records = await EasyTierEnrollmentStore.readAll();
     // /complete 等待期间可能已经取消配对，或重新生成了设备密钥。
     if (!records[key] || records[key].clientPublicKeyHex !== clientPublicKeyHex) {
-      throw new Error('开通身份已失效，请重新开通');
+      throw new Error(Str.get($r('app.string.main_et_identity_expired')));
     }
     const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(devicePrivateKeyHex);
     const stored: StoredEasyTierRecord = {
@@ -321,7 +322,7 @@ export class EasyTierEnrollmentStore {
 
   private static async ensureHuksKey(): Promise<void> {
     if (!canIUse('SystemCapability.Security.Huks.Extension')) {
-      throw new Error('当前设备不支持 HUKS，无法安全保存异地直连凭据');
+      throw new Error(Str.get($r('app.string.main_et_no_huks')));
     }
     try {
       const exists = await huks.isKeyItemExist(HUKS_ALIAS, { properties: [] });
@@ -349,7 +350,7 @@ export class EasyTierEnrollmentStore {
     const plain = CryptoUtil.hexToBytes(privateKeyHex);
     const nonce = CryptoUtil.generateRandomBytes(GCM_NONCE_SIZE);
     if (nonce.length !== GCM_NONCE_SIZE) {
-      throw new Error('生成随机数失败');
+      throw new Error(Str.get($r('app.string.main_et_random_failed')));
     }
     const properties: huks.HuksParam[] = [
       { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
@@ -373,7 +374,7 @@ export class EasyTierEnrollmentStore {
         }
       }
       if (tag === null) {
-        throw new Error('HUKS 未返回 GCM 认证标签');
+        throw new Error(Str.get($r('app.string.main_et_huks_no_tag')));
       }
       const combined = new Uint8Array(out.length + tag.length);
       combined.set(out, 0);
@@ -381,7 +382,7 @@ export class EasyTierEnrollmentStore {
       out = combined;
     }
     if (out.length !== plain.length + GCM_TAG_SIZE) {
-      throw new Error('HUKS 加密结果长度异常');
+      throw new Error(Str.get($r('app.string.main_et_huks_bad_len')));
     }
     const result = new Uint8Array(nonce.length + out.length);
     result.set(nonce, 0);
@@ -394,7 +395,7 @@ export class EasyTierEnrollmentStore {
     await EasyTierEnrollmentStore.ensureHuksKey();
     const blob = CryptoUtil.hexToBytes(encryptedHex);
     if (blob.length < GCM_NONCE_SIZE + GCM_TAG_SIZE + 1) {
-      throw new Error('异地直连凭据损坏');
+      throw new Error(Str.get($r('app.string.main_et_cred_corrupt')));
     }
     const nonce = blob.slice(0, GCM_NONCE_SIZE);
     const cipherWithTag = blob.slice(GCM_NONCE_SIZE);
@@ -413,7 +414,7 @@ export class EasyTierEnrollmentStore {
     const finishResult = await huks.finishSession(initResult.handle, { properties, inData: ciphertext });
     const plain = finishResult.outData as Uint8Array;
     if (plain.length !== 32) {
-      throw new Error('异地直连凭据解密失败');
+      throw new Error(Str.get($r('app.string.main_et_cred_decrypt_failed')));
     }
     return CryptoUtil.bytesToHex(plain).toLowerCase();
   }

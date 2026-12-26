@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 
 const report = loadArkTsModule('entry/src/main/ets/components/StreamSessionReport.ets',
-  { APP_NAME: 'Moonlight', deviceInfo: { sdkApiVersion: 22 }, $r: key => key },
+  { APP_NAME: 'Moonlight', deviceInfo: { sdkApiVersion: 22 } },
   ['StreamReportStats', 'StreamReportConfigSnapshot', 'buildStreamReportDataFromSnapshot',
     'buildStreamDiagnosticsText', 'markStreamReportAiLoading', 'createStreamReportConfigSnapshot']);
 
@@ -27,18 +27,23 @@ for (const [name, mode, current, expected] of [
     assert.ok(data.configLine.endsWith(expected ? 'HDR' : 'SDR'));
     assert.equal(text.includes('hdr-mode:'), expected);
     if (mode === 2) assert.match(text, /hdr-sent: .*peak=1500 nit/);
-    else if (expected) assert.match(text, /hdr-sent: 未上报/);
+    else if (expected) assert.match(text, /hdr-sent: not-reported/);
   });
 }
 
 test('immediate timestamps require developer mode and an explicit opt-in', async () => {
-  const model = loadArkTsModule('entry/src/main/ets/model/StreamConfig.ets', {}, [
+  const valueIds = loadArkTsModule('entry/src/main/ets/model/SettingValueIds.ets', {}, [
+    'AudioConfigIds', 'AudioVibrationSceneIds', 'FpsValues', 'GridPositionIds',
+    'PerfOverlayOrientationIds', 'ScreenCombinationModeIds', 'VibrationModeIds',
+    'VideoFormatIds', 'normalizeSettingValue'
+  ]);
+  const model = loadArkTsModule('entry/src/main/ets/model/StreamConfig.ets', valueIds, [
     'getDefaultStreamConfig', 'getRecommendedBitrate', 'normalizeVideoFecPercentage', 'VIDEO_FEC_HOST',
     'normalizeGameVibrationStrength', 'GAME_VIBRATION_STRENGTH_DEFAULT', 'AudioConfiguration', 'ColorRange',
     'HdrMode', 'RemoteConfig', 'ScreenCombinationMode', 'PerfOverlayOrientation', 'PerfOverlayPosition'
   ]);
   const { SettingsService, SettingsKeys } = loadArkTsModule('entry/src/main/ets/service/SettingsService.ets',
-    { ...model, OVERLAY_PADDING_KEY: 'padding', OVERLAY_FONT_SIZE_KEY: 'font' }, ['SettingsService', 'SettingsKeys']);
+    { ...valueIds, ...model, OVERLAY_PADDING_KEY: 'padding', OVERLAY_FONT_SIZE_KEY: 'font' }, ['SettingsService', 'SettingsKeys']);
   const service = SettingsService.getInstance();
   const saved = new Map();
   service.getString = service.getNumber = service.getBoolean = async (key, fallback) => saved.get(key) ?? fallback;

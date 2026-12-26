@@ -21,6 +21,7 @@ import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import { EnrollmentUiResult } from './EasyTierTypes';
 import { isLanAddress, isIPv6Loopback, isLoopbackIPv4, parseAddressAndPort } from '../../utils/NetHelper';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 const TAG = '[EasyTierEnrollService]';
 
@@ -68,20 +69,20 @@ export class EasyTierEnrollmentService {
   private static async enrollInternal(computer: ComputerInfo, context: common.UIAbilityContext,
     freshPairing: boolean): Promise<EnrollmentUiResult> {
     if (!computer.uuid || computer.pairState !== PairState.PAIRED || !computer.serverCert) {
-      return { state: 'failed', message: '主机尚未完成配对' };
+      return { state: 'failed', message: Str.get($r('app.string.main_et_not_paired')) };
     }
     if (!await EasyTierDirectService.isFeatureEnabled()) {
-      return { state: 'unsupported', message: '异地直连已关闭' };
+      return { state: 'unsupported', message: Str.get($r('app.string.main_et_feature_off')) };
     }
     if (!EasyTierBridge.available()) {
-      return { state: 'unsupported', message: '当前安装包不包含 EasyTier 运行库' };
+      return { state: 'unsupported', message: Str.get($r('app.string.main_et_no_runtime')) };
     }
 
     const lanHost = EasyTierEnrollmentService.selectLanHost(computer);
     if (!lanHost) {
       return {
         state: 'unsupported',
-        message: '只有与主机处于同一局域网时才能开通异地直连'
+        message: Str.get($r('app.string.main_et_lan_required'))
       };
     }
 
@@ -92,7 +93,7 @@ export class EasyTierEnrollmentService {
         ? NvHttp.DEFAULT_HTTPS_PORT : httpPort - 5;
     }
     if (httpsPort < 1 || httpsPort > 65535) {
-      return { state: 'failed', message: '主机 HTTPS 端口无效' };
+      return { state: 'failed', message: Str.get($r('app.string.main_et_invalid_https_port')) };
     }
 
     try {

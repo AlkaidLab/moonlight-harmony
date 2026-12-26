@@ -9,6 +9,7 @@
  */
 
 import { TouchMode } from '../viewmodel/StreamViewModel';
+import { Str } from '../common/Str';
 
 /** Shared labels and descriptions for every touch-mode picker. */
 export interface TouchModeMenuOption {
@@ -17,31 +18,33 @@ export interface TouchModeMenuOption {
   subtitle: string;
 }
 
-export const TOUCH_MODE_MENU_OPTIONS: TouchModeMenuOption[] = [
-  {
-    key: TouchMode.TRACKPAD,
-    title: '触控板',
-    subtitle: '像笔记本触控板一样操作'
-  },
-  {
-    key: TouchMode.DIRECT,
-    title: '多点触控',
-    subtitle: '直接点击屏幕位置'
-  },
-  {
-    key: TouchMode.MOUSE,
-    title: '触摸鼠标',
-    subtitle: '模拟鼠标移动和点击'
-  },
-  {
-    key: TouchMode.DS5_TOUCHPAD_ZONE,
-    title: 'DS5 区域触控板',
-    subtitle: '仅使用屏幕底部区域，区域外保留普通多点触控'
-  }
-];
+export function getTouchModeMenuOptions(): TouchModeMenuOption[] {
+  return [
+    {
+      key: TouchMode.TRACKPAD,
+      title: Str.get($r('app.string.stream_touch_trackpad')),
+      subtitle: Str.get($r('app.string.stream_touch_trackpad_desc'))
+    },
+    {
+      key: TouchMode.DIRECT,
+      title: Str.get($r('app.string.stream_touch_direct')),
+      subtitle: Str.get($r('app.string.stream_touch_direct_desc'))
+    },
+    {
+      key: TouchMode.MOUSE,
+      title: Str.get($r('app.string.stream_touch_mouse')),
+      subtitle: Str.get($r('app.string.stream_touch_mouse_desc'))
+    },
+    {
+      key: TouchMode.DS5_TOUCHPAD_ZONE,
+      title: Str.get($r('app.string.stream_touch_ds5')),
+      subtitle: Str.get($r('app.string.stream_touch_ds5_desc'))
+    }
+  ];
+}
 
 export function getTouchModeMenuTitle(mode: TouchMode): string {
-  for (const option of TOUCH_MODE_MENU_OPTIONS) {
+  for (const option of getTouchModeMenuOptions()) {
     if (option.key === mode) return option.title;
   }
   return mode;

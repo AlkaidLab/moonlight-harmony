@@ -16,6 +16,7 @@ import {
   GitHubTokenPollStatus
 } from '../utils/GitHubStarVerifier';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
+import { Str } from '../common/Str';
 
 export enum DeveloperUnlockStatus {
   REQUESTED = 'requested',
@@ -69,7 +70,7 @@ export class DeveloperUnlockService {
       await DeveloperUnlockService.savePendingDeviceCode(deviceCode);
       return new DeveloperUnlockResult(DeveloperUnlockStatus.REQUESTED, deviceCode);
     } catch (err) {
-      return DeveloperUnlockService.failedResult(err, 'GitHub 授权失败');
+      return DeveloperUnlockService.failedResult(err, Str.get($r('app.string.main_gh_failed')));
     }
   }
 
@@ -77,7 +78,7 @@ export class DeveloperUnlockService {
     const deviceCode = DeveloperUnlockService.pendingDeviceCode ??
       await DeveloperUnlockService.loadPendingDeviceCode();
     if (!deviceCode) {
-      return new DeveloperUnlockResult(DeveloperUnlockStatus.EXPIRED, undefined, undefined, 'GitHub 授权已过期，请重新开始');
+      return new DeveloperUnlockResult(DeveloperUnlockStatus.EXPIRED, undefined, undefined, Str.get($r('app.string.main_gh_expired')));
     }
 
     const nowMs = Date.now();
@@ -91,7 +92,7 @@ export class DeveloperUnlockService {
       return await DeveloperUnlockService.handleTokenPollResult(poll, deviceCode);
     } catch (err) {
       await DeveloperUnlockService.clearPendingDeviceCode();
-      return DeveloperUnlockService.failedResult(err, 'GitHub 授权失败');
+      return DeveloperUnlockService.failedResult(err, Str.get($r('app.string.main_gh_failed')));
     }
   }
 
@@ -157,11 +158,11 @@ export class DeveloperUnlockService {
           DeveloperUnlockStatus.FAILED,
           undefined,
           undefined,
-          poll.message ?? 'GitHub 授权失败'
+          poll.message ?? Str.get($r('app.string.main_gh_failed'))
         );
     }
     await DeveloperUnlockService.clearPendingDeviceCode();
-    return new DeveloperUnlockResult(DeveloperUnlockStatus.FAILED, undefined, undefined, 'GitHub 授权失败');
+    return new DeveloperUnlockResult(DeveloperUnlockStatus.FAILED, undefined, undefined, Str.get($r('app.string.main_gh_failed')));
   }
 
   private static async handleAuthorizedPoll(poll: GitHubTokenPollResult): Promise<DeveloperUnlockResult> {
@@ -171,7 +172,7 @@ export class DeveloperUnlockService {
         DeveloperUnlockStatus.FAILED,
         undefined,
         undefined,
-        'GitHub 未返回 access token'
+        Str.get($r('app.string.main_gh_no_token'))
       );
     }
 

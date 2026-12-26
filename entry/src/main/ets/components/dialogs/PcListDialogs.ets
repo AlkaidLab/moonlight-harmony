@@ -21,6 +21,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
 import { UI } from '../../common/UI';
 import { ToastQueue } from '../../utils/ToastQueue';
+import { Str } from '../../common/Str';
 import { BILIBILI, DOUYIN, HEYBOX, XIAOHONGSHU, openSocialLink } from '../../utils/SocialLink';
 import { DIALOG_CLOSE_BUTTON_SIZE, DialogCloseButton } from './DialogCloseButton';
 
@@ -47,13 +48,13 @@ export struct PinDialogView {
 
       // 对话框
       Column() {
-        Text('配对 PIN 码')
+        Text(Str.get($r('app.string.main_pin_title')))
           .fontSize(AppSizes.FontHeadline)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
           .margin({ bottom: AppSpacing.Medium })
 
-        Text(`请在 ${this.computerName} 上输入以下 PIN 码：`)
+        Text(Str.get($r('app.string.main_pin_msg'), this.computerName))
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .textAlign(TextAlign.Center)
@@ -77,11 +78,11 @@ export struct PinDialogView {
         .width('100%')
         .margin({ bottom: AppSpacing.XLarge })
 
-        Text('正在等待配对完成...')
+        Text(Str.get($r('app.string.main_pin_waiting')))
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextSecondary)
 
-        Button('取消')
+        Button(Str.get($r('app.string.main_cancel')))
           .width('100%')
           .height(44)
           .fontSize(AppSizes.FontBody)
@@ -123,7 +124,7 @@ export struct AboutDialogView {
     Column() {
       // 标题栏（左侧标题 + 右上角关闭按钮）
       Row() {
-        Text('关于我们')
+        Text(Str.get($r('app.string.main_about_title')))
           .fontSize(AppSizes.FontHeadline)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TextPrimary)
@@ -159,29 +160,29 @@ export struct AboutDialogView {
             .fontColor(AppColors.TextSecondary)
             .margin({ bottom: AppSpacing.Large })
 
-          Text('基于 Moonlight 开源项目独立开发的第三方客户端')
+          Text(Str.get($r('app.string.main_about_desc')))
             .fontSize(AppSizes.FontBody)
             .fontColor(AppColors.TextSecondary)
             .textAlign(TextAlign.Center)
             .margin({ bottom: AppSpacing.Small })
 
-          Text('支持 NVIDIA GeForce Experience 和 Sunshine')
+          Text(Str.get($r('app.string.main_about_support')))
             .fontSize(AppSizes.FontCaption)
             .fontColor(AppColors.TextTertiary)
             .textAlign(TextAlign.Center)
             .margin({ bottom: AppSpacing.Large })
 
           // 官方社媒入口
-          this.SectionHeader('关注我们')
+          this.SectionHeader(Str.get($r('app.string.main_about_follow_us')))
 
           Row() {
-            this.IconTile($r('app.media.ic_social_bilibili'), '哔哩哔哩',
+            this.IconTile($r('app.media.ic_social_bilibili'), Str.get($r('app.string.main_social_bilibili')),
               () => { openSocialLink(BILIBILI); }, BILIBILI_COLOR)
-            this.IconTile($r('app.media.ic_social_xiaohongshu'), '小红书',
+            this.IconTile($r('app.media.ic_social_xiaohongshu'), Str.get($r('app.string.main_social_xiaohongshu')),
               () => { openSocialLink(XIAOHONGSHU); })
-            this.IconTile($r('app.media.ic_social_douyin'), '抖音',
+            this.IconTile($r('app.media.ic_social_douyin'), Str.get($r('app.string.main_social_douyin')),
               () => { openSocialLink(DOUYIN); })
-            this.IconTile($r('app.media.ic_social_heybox'), '小黑盒',
+            this.IconTile($r('app.media.ic_social_heybox'), Str.get($r('app.string.main_social_heybox')),
               () => { openSocialLink(HEYBOX); })
           }
           .width('100%')
@@ -191,12 +192,12 @@ export struct AboutDialogView {
           .margin({ bottom: AppSpacing.Large })
 
           // 社区入口
-          this.SectionHeader('联系我们')
+          this.SectionHeader(Str.get($r('app.string.main_about_contact_us')))
 
           Row({ space: AppSpacing.XXXLarge }) {
             this.IconTile($r('app.media.ic_social_github'), 'GitHub',
               () => { AboutDialogView.openUrl(GITHUB_URL); })
-            this.IconTile($r('app.media.ic_social_qq'), 'QQ群',
+            this.IconTile($r('app.media.ic_social_qq'), Str.get($r('app.string.main_social_qq_group')),
               () => { AboutDialogView.copyQQGroupNumber(); })
           }
         }
@@ -272,9 +273,9 @@ export struct AboutDialogView {
   static getVersionInfo(): string {
     try {
       const bundleInfo = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
-      return `版本 ${bundleInfo.versionName} (Build ${bundleInfo.versionCode})`;
+      return Str.get($r('app.string.main_version'), bundleInfo.versionName, bundleInfo.versionCode);
     } catch (_e) {
-      return '版本未知';
+      return Str.get($r('app.string.main_version_unknown'));
     }
   }
 
@@ -285,7 +286,7 @@ export struct AboutDialogView {
       const want: Want = { action: 'ohos.want.action.viewData', uri: url };
       await context.startAbility(want);
     } catch (_e) {
-      ToastQueue.show({ message: '无法打开链接' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_open_link_failed')) });
     }
   }
 
@@ -293,10 +294,10 @@ export struct AboutDialogView {
     try {
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, QQ_GROUP_NUMBER);
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
-      ToastQueue.show({ message: `群号 ${QQ_GROUP_NUMBER} 已复制，请在 QQ 中搜索加入` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_qq_copied'), QQ_GROUP_NUMBER) });
     } catch (_e) {
       // 复制失败降级提示，便于用户手动记录群号
-      ToastQueue.show({ message: `复制失败，请手动记录群号 ${QQ_GROUP_NUMBER}` });
+      ToastQueue.show({ message: Str.get($r('app.string.main_qq_copy_failed'), QQ_GROUP_NUMBER) });
     }
   }
 }

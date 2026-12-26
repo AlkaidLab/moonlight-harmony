@@ -11,6 +11,7 @@
 import { GamepadManager } from './input/GamepadManager';
 import { RUMBLE_MAX } from './input/GamepadTypes';
 import { AudioHapticFrame, AudioHapticFrameFlag } from './AudioHapticFrame';
+import { AudioVibrationSceneIds, VibrationModeIds } from '../model/SettingValueIds';
 
 interface UsbMotorPair {
   low: number;
@@ -36,8 +37,8 @@ export class AudioVibrationService {
 
   private enabled: boolean = false;
   private strength: number = 100;
-  private vibrationMode: string = '自动';
-  private sceneMode: string = '游戏/电影';
+  private vibrationMode: string = VibrationModeIds.AUTO;
+  private sceneMode: string = AudioVibrationSceneIds.GAME_MOVIE;
 
   private isDeviceSourceActive: boolean = false;
   private isUsbSourceActive: boolean = false;
@@ -54,7 +55,7 @@ export class AudioVibrationService {
   private continuousOutputWatchdogEpoch: number = 0;
 
   setSettings(enabled: boolean, strength: number, vibrationMode: string,
-    sceneMode: string = '游戏/电影'): void {
+    sceneMode: string = AudioVibrationSceneIds.GAME_MOVIE): void {
     this.renderEpoch++;
     this.lastRenderedTimestampUs = -1;
     this.enabled = enabled;
@@ -72,15 +73,15 @@ export class AudioVibrationService {
    */
   getSceneModeInt(): number {
     switch (this.sceneMode) {
-      case '音乐/节奏': return 1;
-      case '自动': return 2;
-      case '游戏/电影':
+      case AudioVibrationSceneIds.MUSIC_RHYTHM: return 1;
+      case AudioVibrationSceneIds.AUTO: return 2;
+      case AudioVibrationSceneIds.GAME_MOVIE:
       default: return 0;
     }
   }
 
   getOnsetSensitivity(): number {
-    return this.sceneMode === '音乐/节奏'
+    return this.sceneMode === AudioVibrationSceneIds.MUSIC_RHYTHM
       ? AudioVibrationService.MUSIC_ONSET_SENSITIVITY
       : AudioVibrationService.DEFAULT_ONSET_SENSITIVITY;
   }
@@ -233,10 +234,10 @@ export class AudioVibrationService {
 
   private shouldVibrateDevice(): boolean {
     switch (this.vibrationMode) {
-      case '仅手柄': return false;
-      case '仅设备':
-      case '协同': return true;
-      case '自动':
+      case VibrationModeIds.GAMEPAD_ONLY: return false;
+      case VibrationModeIds.DEVICE_ONLY:
+      case VibrationModeIds.COOP: return true;
+      case VibrationModeIds.AUTO:
       default:
         // Automatic audio haptics may use the gamepad path only when this
         // service can actually drive a USB rumble endpoint. Bluetooth/GCK
@@ -248,10 +249,10 @@ export class AudioVibrationService {
 
   private shouldVibrateGamepad(): boolean {
     switch (this.vibrationMode) {
-      case '仅手柄':
-      case '协同': return true;
-      case '仅设备': return false;
-      case '自动':
+      case VibrationModeIds.GAMEPAD_ONLY:
+      case VibrationModeIds.COOP: return true;
+      case VibrationModeIds.DEVICE_ONLY: return false;
+      case VibrationModeIds.AUTO:
       default:
         return GamepadManager.getInstance().hasUsbControllers();
     }

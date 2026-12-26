@@ -15,6 +15,7 @@ import { Logger } from '../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { PipwReviewIndex, PipwPool, PIPW_MAX_BYTES } from './PipwReviewIndex';
 import { PipwImageLoader, PipwUrlPolicy, PipwDownloadOperation } from './PipwImageLoader';
+import { Str } from '../common/Str';
 
 const URL_KEY = 'settings_background_image_url';
 const TYPE_KEY = 'settings_background_image_type';
@@ -504,12 +505,7 @@ export class BackgroundImageUtil {
   }
   async setDisclaimerAccepted(): Promise<void> { await PreferencesUtil.put(DISCLAIMER_KEY, true); }
   getDisclaimerText(): string {
-    return '背景壁纸功能说明\n\n' +
-      '本应用的背景壁纸来自互联网公开资源（Pipw API），图片版权归原作者所有。\n\n' +
-      '• 本应用仅提供技术链接，不存储、不拥有这些图片的版权\n' +
-      '• 如有侵权，请联系原图片来源方\n' +
-      '• 您可以在设置中随时关闭壁纸功能或切换为其他来源\n\n' +
-      '继续使用即表示您知悉并同意上述条款。';
+    return Str.get($r('app.string.main_wallpaper_disclaimer'));
   }
 
   @SuppressWarnings({ rules: [SuppressWarningsType.PERMISSION] })
@@ -517,11 +513,11 @@ export class BackgroundImageUtil {
     try {
       const data = await this.downloadImageData(imageUrl);
       if (!data) {
-        ToastQueue.show({ message: '当前图片不可保存，请重新加载' });
+        ToastQueue.show({ message: Str.get($r('app.string.main_image_not_savable')) });
         return false;
       }
       const extension = PipwImageLoader.extension(data);
-      ToastQueue.show({ message: '正在保存图片...' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_image_saving')) });
       const helper = photoAccessHelper.getPhotoAccessHelper(context);
       const options: photoAccessHelper.CreateOptions = {
         title: `vv_${Date.now()}_${++this.exportSequence}`,
@@ -530,15 +526,16 @@ export class BackgroundImageUtil {
       const uri = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, extension, options);
       const file = await fileIo.open(uri, fileIo.OpenMode.READ_WRITE);
       try {
-        if (await fileIo.write(file.fd, data) !== data.byteLength) throw new Error('图片写入不完整');
+        if (await fileIo.write(file.fd, data) !== data.byteLength) throw new Error(Str.get($r('app.string.main_image_incomplete')));
       } finally {
         await fileIo.close(file.fd);
       }
-      ToastQueue.show({ message: '图片已保存到相册' });
+      ToastQueue.show({ message: Str.get($r('app.string.main_image_saved')) });
       return true;
     } catch (e) {
       Logger.error('BackgroundImageUtil', '保存图片失败', e);
-      ToastQueue.show({ message: `保存失败: ${(e as Error).message || '未知错误'}` });
+      const reason = (e as Error).message || Str.get($r('app.string.main_unknown_error'));
+      ToastQueue.show({ message: Str.get($r('app.string.main_save_failed'), reason) });
       return false;
     }
   }

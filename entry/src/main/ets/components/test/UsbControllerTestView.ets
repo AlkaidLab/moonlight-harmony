@@ -19,6 +19,7 @@ import { GamepadManager } from '../../service/input/GamepadManager';
 import { AXIS_MAX } from '../../service/input/GamepadTypes';
 import { AppColors } from '../../common/Theme';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 // 手柄状态类
 class ControllerInputState {
@@ -140,7 +141,7 @@ export struct UsbControllerTestView {
   private internalLastInputState: ControllerInputState | null = null;
 
   aboutToAppear(): void {
-    this.addLog('USB 手柄测试视图初始化');
+    this.addLog(Str.get($r('app.string.misc_usb_init')));
     this.checkUsbDevices();
     this.startPollRateTimer();
     this.startUiRefreshTimer();
@@ -220,10 +221,10 @@ export struct UsbControllerTestView {
     // UI 层防御：防止同一设备重复显示
     const exists = this.connectedDevices.some((d: DeviceInfo) => d.vid === controller.getVendorId() && d.pid === controller.getProductId());
     if (exists) {
-      this.addLog(`设备已存在，跳过重复: ${controller.getName()}`);
+      this.addLog(Str.get($r('app.string.misc_usb_duplicate'), controller.getName()));
       return;
     }
-    this.addLog(`设备已连接: ${controller.getName()}`);
+    this.addLog(Str.get($r('app.string.misc_usb_connected'), controller.getName()));
     const deviceInfo = new DeviceInfo();
     deviceInfo.name = controller.getName();
     deviceInfo.vid = controller.getVendorId();
@@ -233,7 +234,7 @@ export struct UsbControllerTestView {
   }
   
   onDeviceRemoved(controller: AbstractController): void {
-    this.addLog(`设备已断开: ${controller.getName()}`);
+    this.addLog(Str.get($r('app.string.misc_usb_disconnected'), controller.getName()));
     this.connectedDevices = [];
   }
 
@@ -241,14 +242,14 @@ export struct UsbControllerTestView {
     try {
       const devices: usbManager.USBDevice[] = usbManager.getDevices();
       this.deviceCount = devices.length;
-      this.addLog(`发现 ${devices.length} 个 USB 设备`);
+      this.addLog(Str.get($r('app.string.misc_usb_found'), devices.length));
 
       for (let i: number = 0; i < devices.length; i++) {
         const device: usbManager.USBDevice = devices[i];
-        this.addLog(`设备 ${i + 1}: VID=0x${device.vendorId.toString(16).toUpperCase()}, PID=0x${device.productId.toString(16).toUpperCase()}`);
+        this.addLog(Str.get($r('app.string.misc_usb_device'), i + 1, device.vendorId.toString(16).toUpperCase(), device.productId.toString(16).toUpperCase()));
       }
     } catch (err) {
-      this.addLog(`检查设备失败: ${err}`);
+      this.addLog(Str.get($r('app.string.misc_usb_check_failed'), err));
     }
   }
 
@@ -263,7 +264,7 @@ export struct UsbControllerTestView {
     this.usbDriverService.setListener(this.listener);
     this.usbDriverService.start();
     this.isRunning = true;
-    this.addLog('USB 驱动服务已启动（测试模式）');
+    this.addLog(Str.get($r('app.string.misc_usb_started')));
   }
 
   private stopDriver(): void {
@@ -293,7 +294,7 @@ export struct UsbControllerTestView {
       this.displayLT = 0;
       this.displayRT = 0;
       this.internalLastInputState = null;
-      this.addLog('USB 驱动测试已停止（已释放设备独占）');
+      this.addLog(Str.get($r('app.string.misc_usb_stopped')));
     }
   }
   
@@ -352,17 +353,17 @@ export struct UsbControllerTestView {
   
   private getPollRateDesc(): string {
     if (this.pollRate >= 500) {
-      return '专业级响应';
+      return Str.get($r('app.string.misc_rate_pro'));
     } else if (this.pollRate >= 250) {
-      return '流畅游戏';
+      return Str.get($r('app.string.misc_rate_smooth'));
     } else if (this.pollRate >= 125) {
-      return '标准响应';
+      return Str.get($r('app.string.misc_rate_standard'));
     } else if (this.pollRate >= 60) {
-      return '可能有延迟';
+      return Str.get($r('app.string.misc_rate_laggy'));
     } else if (this.pollRate > 0) {
-      return '响应较慢';
+      return Str.get($r('app.string.misc_rate_slow'));
     } else {
-      return '等待数据';
+      return Str.get($r('app.string.misc_rate_waiting'));
     }
   }
 
@@ -389,14 +390,14 @@ export struct UsbControllerTestView {
         Column({ space: 10 }) {
           // 标题 + 操作按钮
           Row() {
-            Text('设备状态')
+            Text(Str.get($r('app.string.misc_device_status')))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TextPrimary)
 
             Blank()
 
-            Button(this.isRunning ? '停止' : '启动')
+            Button(this.isRunning ? Str.get($r('app.string.misc_stop')) : Str.get($r('app.string.misc_start')))
               .onClick(() => {
                 if (this.isRunning) {
                   this.stopDriver();
@@ -411,7 +412,7 @@ export struct UsbControllerTestView {
               .padding({ left: 14, right: 14 })
               .borderRadius(15)
 
-            Button('刷新')
+            Button(Str.get($r('app.string.misc_refresh')))
               .onClick(() => {
                 this.checkUsbDevices();
               })
@@ -432,7 +433,7 @@ export struct UsbControllerTestView {
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.TextPrimary)
-              Text('USB 设备')
+              Text(Str.get($r('app.string.misc_usb_devices')))
                 .fontSize(11)
                 .fontColor(AppColors.TextSecondary)
             }
@@ -446,7 +447,7 @@ export struct UsbControllerTestView {
                 .fontSize(20)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.connectedDevices.length > 0 ? AppColors.Success : AppColors.TextTertiary)
-              Text('已连接')
+              Text(Str.get($r('app.string.misc_connected')))
                 .fontSize(11)
                 .fontColor(AppColors.TextSecondary)
             }
@@ -512,12 +513,12 @@ export struct UsbControllerTestView {
           Column({ space: 10 }) {
             // 标题行
             Row() {
-              Text('输入状态')
+              Text(Str.get($r('app.string.misc_input_state')))
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.TextPrimary)
               Blank()
-              Text('实时')
+              Text(Str.get($r('app.string.misc_live')))
                 .fontSize(10)
                 .fontColor(AppColors.Success)
                 .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -688,12 +689,12 @@ export struct UsbControllerTestView {
         // ═══ 日志卡片 ═══
         Column({ space: 8 }) {
           Row() {
-            Text('调试日志')
+            Text(Str.get($r('app.string.misc_debug_log')))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TextPrimary)
             Blank()
-            Text(`${this.logMessages.length} 条`)
+            Text(Str.get($r('app.string.misc_log_count'), this.logMessages.length))
               .fontSize(11)
               .fontColor(AppColors.TextTertiary)
           }

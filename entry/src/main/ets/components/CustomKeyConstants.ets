@@ -44,6 +44,10 @@ export const EDIT_BORDER_COLOR = '#80FF6B6B';
 export const SELECT_BORDER_COLOR = '#FFFFD700';
 export const EDIT_TOOLBAR_HEIGHT = 48;
 export const DRAG_THRESHOLD = 5;
+/** 按键/菜单项名称的长度上限（需容纳英文默认名，如 Hidden right stick） */
+export const KEY_LABEL_MAX_LENGTH = 24;
+/** 轮盘分区标签直接画在扇区内，空间有限 */
+export const WHEEL_LABEL_MAX_LENGTH = 6;
 
 /** 预设颜色：背景色 */
 export const BG_COLOR_PRESETS: string[] = [
@@ -64,8 +68,8 @@ export const PRESSED_COLOR_PRESETS: string[] = [
 ];
 
 /** 振动等级选项 */
-export const HAPTIC_OPTIONS: Array<[string, string]> = [
-  ['none', '无'], ['light', '轻'], ['medium', '中'], ['heavy', '重'],
+export const HAPTIC_OPTIONS: Array<[string, Resource]> = [
+  ['none', $r('app.string.keys_none')], ['light', $r('app.string.keys_haptic_light')], ['medium', $r('app.string.keys_haptic_medium')], ['heavy', $r('app.string.keys_haptic_heavy')],
 ];
 
 // =============================================================================
@@ -93,37 +97,37 @@ export interface ButtonIconPreset {
   /** 存储标识 */
   key: string;
   /** 显示名称 */
-  label: string;
+  label: Resource;
   /** 资源引用 */
   resource: Resource;
 }
 
 /** 按钮图标预设列表 */
 export const BUTTON_ICON_PRESETS: ButtonIconPreset[] = [
-  { key: 'crosshair', label: '准星', resource: $r('app.media.ic_crosshair') },
-  { key: 'sword', label: '武器', resource: $r('app.media.ic_sword') },
-  { key: 'shield', label: '盾牌', resource: $r('app.media.ic_shield') },
-  { key: 'heart', label: '血量', resource: $r('app.media.ic_heart') },
-  { key: 'star', label: '技能', resource: $r('app.media.ic_star') },
-  { key: 'lightning', label: '闪电', resource: $r('app.media.ic_lightning') },
-  { key: 'eye', label: '视野', resource: $r('app.media.ic_eye') },
-  { key: 'map_pin', label: '标记', resource: $r('app.media.ic_map_pin') },
-  { key: 'bag', label: '背包', resource: $r('app.media.ic_bag') },
-  { key: 'crown', label: '王冠', resource: $r('app.media.ic_crown') },
-  { key: 'gamepad', label: '手柄', resource: $r('app.media.ic_gamepad') },
-  { key: 'keyboard', label: '键盘', resource: $r('app.media.ic_keyboard') },
-  { key: 'mouse', label: '鼠标', resource: $r('app.media.ic_mouse') },
-  { key: 'touch', label: '触控', resource: $r('app.media.ic_touch') },
-  { key: 'settings', label: '设置', resource: $r('app.media.ic_settings') },
-  { key: 'play', label: '播放', resource: $r('app.media.ic_play') },
-  { key: 'refresh', label: '刷新', resource: $r('app.media.ic_refresh') },
-  { key: 'arrow_clockwise', label: '循环', resource: $r('app.media.ic_arrow_clockwise') },
-  { key: 'list', label: '列表', resource: $r('app.media.ic_list') },
-  { key: 'visibility_off', label: '隐藏', resource: $r('app.media.ic_visibility_off') },
-  { key: 'lightbulb', label: '灯泡', resource: $r('app.media.ic_lightbulb') },
-  { key: 'scan', label: '扫描', resource: $r('app.media.ic_scan') },
-  { key: 'microphone', label: '麦克风', resource: $r('app.media.ic_microphone') },
-  { key: 'audio', label: '音频', resource: $r('app.media.ic_audio') },
+  { key: 'crosshair', label: $r('app.string.keys_icon_crosshair'), resource: $r('app.media.ic_crosshair') },
+  { key: 'sword', label: $r('app.string.keys_icon_sword'), resource: $r('app.media.ic_sword') },
+  { key: 'shield', label: $r('app.string.keys_icon_shield'), resource: $r('app.media.ic_shield') },
+  { key: 'heart', label: $r('app.string.keys_icon_heart'), resource: $r('app.media.ic_heart') },
+  { key: 'star', label: $r('app.string.keys_icon_star'), resource: $r('app.media.ic_star') },
+  { key: 'lightning', label: $r('app.string.keys_icon_lightning'), resource: $r('app.media.ic_lightning') },
+  { key: 'eye', label: $r('app.string.keys_icon_eye'), resource: $r('app.media.ic_eye') },
+  { key: 'map_pin', label: $r('app.string.keys_icon_map_pin'), resource: $r('app.media.ic_map_pin') },
+  { key: 'bag', label: $r('app.string.keys_bag'), resource: $r('app.media.ic_bag') },
+  { key: 'crown', label: $r('app.string.keys_icon_crown'), resource: $r('app.media.ic_crown') },
+  { key: 'gamepad', label: $r('app.string.keys_gamepad'), resource: $r('app.media.ic_gamepad') },
+  { key: 'keyboard', label: $r('app.string.keys_keyboard'), resource: $r('app.media.ic_keyboard') },
+  { key: 'mouse', label: $r('app.string.keys_mouse'), resource: $r('app.media.ic_mouse') },
+  { key: 'touch', label: $r('app.string.keys_icon_touch'), resource: $r('app.media.ic_touch') },
+  { key: 'settings', label: $r('app.string.keys_icon_settings'), resource: $r('app.media.ic_settings') },
+  { key: 'play', label: $r('app.string.keys_icon_play'), resource: $r('app.media.ic_play') },
+  { key: 'refresh', label: $r('app.string.keys_icon_refresh'), resource: $r('app.media.ic_refresh') },
+  { key: 'arrow_clockwise', label: $r('app.string.keys_icon_loop'), resource: $r('app.media.ic_arrow_clockwise') },
+  { key: 'list', label: $r('app.string.keys_icon_list'), resource: $r('app.media.ic_list') },
+  { key: 'visibility_off', label: $r('app.string.keys_icon_hide'), resource: $r('app.media.ic_visibility_off') },
+  { key: 'lightbulb', label: $r('app.string.keys_icon_bulb'), resource: $r('app.media.ic_lightbulb') },
+  { key: 'scan', label: $r('app.string.keys_icon_scan'), resource: $r('app.media.ic_scan') },
+  { key: 'microphone', label: $r('app.string.keys_icon_mic'), resource: $r('app.media.ic_microphone') },
+  { key: 'audio', label: $r('app.string.keys_icon_audio'), resource: $r('app.media.ic_audio') },
 ];
 
 /** 按 key 查找图标资源（返回 undefined 表示不是预设图标） */

@@ -25,6 +25,7 @@ import { ToastQueue } from '../utils/ToastQueue';
 import { StreamConfig } from '../model/StreamConfig';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 
 const COLOR_GOOD = '#FF8BC34A';
 const COLOR_WARN = '#FFFFB74D';
@@ -189,18 +190,18 @@ export function createStreamReportConfigSnapshot(config: StreamConfig | null | u
 
 export function createEmptyStreamReport(): StreamReportData {
   return {
-    appName: '远程游戏',
-    title: '串流战报',
-    subtitle: '正在整理数据…',
+    appName: Str.get($r('app.string.stream_remote_game')),
+    title: Str.get($r('app.string.stream_report')),
+    subtitle: Str.get($r('app.string.stream_report_preparing')),
     grade: 'A',
     gradeColor: COLOR_ACCENT,
     score: 85,
-    conclusion: '这局串流又稳又顺，帧率很争气。',
+    conclusion: Str.get($r('app.string.stream_report_default_conclusion')),
     moodIcon: $r('app.media.report_ribbon_star'),
     durationText: '—',
-    durationTease: '本次时长还在整理，别急嘛杂鱼♡',
+    durationTease: Str.get($r('app.string.stream_report_default_tease')),
     metrics: [],
-    suggestions: ['保持当前设置，继续快乐串流。'],
+    suggestions: [Str.get($r('app.string.stream_report_default_tip'))],
     configLine: APP_NAME,
     generatedAt: '',
     aiStatus: StreamReportAiStatus.NONE,
@@ -275,7 +276,7 @@ export function copyStreamReportWithAiMeta(data: StreamReportData, aiStatus: Str
 }
 
 export function markStreamReportAiLoading(data: StreamReportData): StreamReportData {
-  return copyStreamReportWithAiMeta(data, StreamReportAiStatus.LOADING, '米塔复盘中');
+  return copyStreamReportWithAiMeta(data, StreamReportAiStatus.LOADING, Str.get($r('app.string.stream_report_ai_loading')));
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -305,7 +306,7 @@ function formatBitrateBps(bps: number): string {
 }
 
 function formatConfigBitrate(kbps: number): string {
-  if (kbps <= 0) return '自动';
+  if (kbps <= 0) return Str.get($r('app.string.stream_auto'));
   return formatBitrateBps(kbps * 1000);
 }
 
@@ -316,23 +317,23 @@ function formatDuration(durationMs: number): string {
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
   if (hours > 0) {
-    return `${hours}时${minutes.toString().padStart(2, '0')}分`;
+    return Str.get($r('app.string.stream_duration_hm'), hours, minutes.toString().padStart(2, '0'));
   }
   if (minutes > 0) {
-    return `${minutes}分${seconds.toString().padStart(2, '0')}秒`;
+    return Str.get($r('app.string.stream_duration_ms'), minutes, seconds.toString().padStart(2, '0'));
   }
-  return `${seconds}秒`;
+  return Str.get($r('app.string.stream_duration_s'), seconds);
 }
 
 function buildDurationTease(durationMs: number, durationText: string): string {
-  if (durationMs <= 0) return '本次时长没抓到，偷偷溜走的杂鱼局♡';
+  if (durationMs <= 0) return Str.get($r('app.string.stream_tease_unknown'));
   const totalSeconds = Math.max(1, Math.round(durationMs / 1000));
-  if (totalSeconds < 60) return `才 ${durationText} 就跑啦，杂鱼耐力条见底♡`;
-  if (totalSeconds < 5 * 60) return `只玩 ${durationText}，热身都没热完就撤退啦♡`;
-  if (totalSeconds < 30 * 60) return `认真玩了 ${durationText}，总算不像秒退杂鱼♡`;
-  if (totalSeconds < 2 * 3600) return `玩了 ${durationText}，有点上头嘛，杂鱼♡`;
-  if (totalSeconds < 4 * 3600) return `${durationText} 还不休息？沉迷警报响啦杂鱼♡`;
-  return `${durationText}！快去喝水伸懒腰，别变成蔫掉杂鱼♡`;
+  if (totalSeconds < 60) return Str.get($r('app.string.stream_tease_under_1m'), durationText);
+  if (totalSeconds < 5 * 60) return Str.get($r('app.string.stream_tease_under_5m'), durationText);
+  if (totalSeconds < 30 * 60) return Str.get($r('app.string.stream_tease_under_30m'), durationText);
+  if (totalSeconds < 2 * 3600) return Str.get($r('app.string.stream_tease_under_2h'), durationText);
+  if (totalSeconds < 4 * 3600) return Str.get($r('app.string.stream_tease_under_4h'), durationText);
+  return Str.get($r('app.string.stream_tease_long'), durationText);
 }
 
 function getNowText(): string {
@@ -349,7 +350,11 @@ function formatDiagnosticFps(value: number): string {
 }
 
 function formatBrightnessNits(value: number): string {
-  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : '未知';
+  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : Str.get($r('app.string.stream_unknown'));
+}
+
+function formatDiagnosticBrightnessNits(value: number): string {
+  return Number.isFinite(value) && value > 0 ? Math.round(value).toString() + ' nit' : 'unknown';
 }
 
 function formatDiagnosticCount(value: number): string {
@@ -409,20 +414,20 @@ export function buildStreamDiagnosticsText(stats: StreamReportStats,
     const hdrModeText = stats.hdrMode === 2 ? 'HLG' : (stats.hdrMode === 1 ? 'HDR10/PQ' : 'unknown');
     lines.push('hdr-mode: ' + hdrModeText + ', brightness-source=' + stats.hdrBrightnessSource +
       ', manual-override=' + stats.hdrBrightnessOverride.toString());
-    lines.push('hdr-measured: sdr=' + formatBrightnessNits(stats.measuredSdrNits) +
-      ', peak=' + formatBrightnessNits(stats.measuredPeakNits) +
-      ', full-frame=' + formatBrightnessNits(stats.measuredFullFrameNits));
+    lines.push('hdr-measured: sdr=' + formatDiagnosticBrightnessNits(stats.measuredSdrNits) +
+      ', peak=' + formatDiagnosticBrightnessNits(stats.measuredPeakNits) +
+      ', full-frame=' + formatDiagnosticBrightnessNits(stats.measuredFullFrameNits));
     if (stats.hdrBrightnessSource === 'not-reported') {
-      lines.push('hdr-sent: 未上报');
+      lines.push('hdr-sent: not-reported');
     } else {
-      lines.push('hdr-sent: sdr-white=' + formatBrightnessNits(stats.sentSdrWhiteNits) +
-        ', peak=' + formatBrightnessNits(stats.sentPeakNits) +
-        ', full-frame=' + formatBrightnessNits(stats.sentFullFrameNits));
+      lines.push('hdr-sent: sdr-white=' + formatDiagnosticBrightnessNits(stats.sentSdrWhiteNits) +
+        ', peak=' + formatDiagnosticBrightnessNits(stats.sentPeakNits) +
+        ', full-frame=' + formatDiagnosticBrightnessNits(stats.sentFullFrameNits));
     }
-    lines.push('hdr-host: peak=' + formatBrightnessNits(stats.hostMaxLuminance) +
-      ', full-frame=' + formatBrightnessNits(stats.hostMaxFullFrame));
-    lines.push('hdr-display-now: sdr=' + formatBrightnessNits(stats.phoneSdrNits) +
-      ', peak=' + formatBrightnessNits(stats.phonePeakNits));
+    lines.push('hdr-host: peak=' + formatDiagnosticBrightnessNits(stats.hostMaxLuminance) +
+      ', full-frame=' + formatDiagnosticBrightnessNits(stats.hostMaxFullFrame));
+    lines.push('hdr-display-now: sdr=' + formatDiagnosticBrightnessNits(stats.phoneSdrNits) +
+      ', peak=' + formatDiagnosticBrightnessNits(stats.phonePeakNits));
   }
   lines.push('');
   lines.push('fps-avg: rx=' + formatDiagnosticFps(receivedAvgFps) +
@@ -474,26 +479,26 @@ function buildSuggestions(score: number, networkLatency: number, decodeLatency: 
   const suggestions: string[] = [];
 
   if (packetLoss >= 2 || droppedFrames > 30) {
-    suggestions.push('杂鱼网络在掉包啦♡ 先把码率降 15–25%，再换 5GHz / 有线 / 更近的 VPN 节点。');
+    suggestions.push(Str.get($r('app.string.stream_tip_loss')));
   }
   if (networkLatency >= 60) {
-    suggestions.push('RTT 这么高还想丝滑？杂鱼♡ VPN/异地网络优先选直连成功节点，少走中转弯路。');
+    suggestions.push(Str.get($r('app.string.stream_tip_rtt')));
   }
   if (decodeLatency >= 16) {
-    suggestions.push('解码器都累趴啦，杂鱼画质党♡ 试试 H.264、降分辨率，或关掉 HDR/后处理。');
+    suggestions.push(Str.get($r('app.string.stream_tip_decode')));
   }
   if (hostLatency >= 18) {
-    suggestions.push('主机在偷偷摸鱼？检查 GPU 占用，降低服务端分辨率/帧率会更稳。');
+    suggestions.push(Str.get($r('app.string.stream_tip_host')));
   }
   if (fpsRatio > 0 && fpsRatio < 0.85) {
-    suggestions.push('帧率追不上目标啦，杂鱼调参员♡ 降一点 FPS 或换更保守画质档。');
+    suggestions.push(Str.get($r('app.string.stream_tip_fps')));
   }
   if (suggestions.length === 0) {
     if (score >= 90) {
-      suggestions.push('哼，居然挺会调嘛♡ 当前配置可以保存成高质量档案。');
-      suggestions.push('想继续逞强的话，可以小幅加码率，但丢包敢冒头就立刻降回去喔。');
+      suggestions.push(Str.get($r('app.string.stream_tip_good')));
+      suggestions.push(Str.get($r('app.string.stream_tip_push')));
     } else {
-      suggestions.push('勉强算稳定啦，杂鱼♡ 保持当前网络环境，必要时只微调码率。');
+      suggestions.push(Str.get($r('app.string.stream_tip_ok')));
     }
   }
   return suggestions.slice(0, 3);
@@ -502,9 +507,9 @@ function buildSuggestions(score: number, networkLatency: number, decodeLatency: 
 class StreamReportGradeMeta {
   grade: string = 'S';
   gradeColor: string = COLOR_GRADE_S;
-  title: string = '才、才不是杂鱼局';
-  subtitle: string = '哼，这次居然挺丝滑嘛';
-  conclusion: string = '这局串流表现很漂亮，延迟和帧率都很乖——勉强夸你一下，杂鱼♡';
+  title: string = Str.get($r('app.string.stream_grade_s_title'));
+  subtitle: string = Str.get($r('app.string.stream_grade_s_subtitle'));
+  conclusion: string = Str.get($r('app.string.stream_grade_s_conclusion'));
   moodIcon: Resource = $r('app.media.app_icon_foreground');
 }
 
@@ -513,27 +518,27 @@ function buildGradeMeta(score: number): StreamReportGradeMeta {
   if (score < 60) {
     meta.grade = 'C';
     meta.gradeColor = COLOR_GRADE_C;
-    meta.title = '杂鱼串流';
-    meta.subtitle = '卡顿都写在脸上啦';
-    meta.conclusion = '这局瓶颈很明显，网络或解码压力都炸了。快去调参啦，杂鱼♡';
+    meta.title = Str.get($r('app.string.stream_grade_c_title'));
+    meta.subtitle = Str.get($r('app.string.stream_grade_c_subtitle'));
+    meta.conclusion = Str.get($r('app.string.stream_grade_c_conclusion'));
     meta.moodIcon = $r('app.media.report_bandage_heart');
     return meta;
   }
   if (score < 75) {
     meta.grade = 'B';
     meta.gradeColor = COLOR_WARN;
-    meta.title = '勉强能玩局';
-    meta.subtitle = '杂鱼参数还要再拧拧';
-    meta.conclusion = '整体可玩，但还有卡顿/延迟优化空间。照着建议调一下，不许偷懒喔♡';
+    meta.title = Str.get($r('app.string.stream_grade_b_title'));
+    meta.subtitle = Str.get($r('app.string.stream_grade_b_subtitle'));
+    meta.conclusion = Str.get($r('app.string.stream_grade_b_conclusion'));
     meta.moodIcon = $r('app.media.report_pudding');
     return meta;
   }
   if (score < 90) {
     meta.grade = 'A';
     meta.gradeColor = COLOR_ACCENT;
-    meta.title = '杂鱼也能稳';
-    meta.subtitle = '这局帧率挺争气';
-    meta.conclusion = '本次串流整体稳定，偶发波动不太影响体验。继续优化画质或码率也不是不行啦♡';
+    meta.title = Str.get($r('app.string.stream_grade_a_title'));
+    meta.subtitle = Str.get($r('app.string.stream_grade_a_subtitle'));
+    meta.conclusion = Str.get($r('app.string.stream_grade_a_conclusion'));
     meta.moodIcon = $r('app.media.report_ribbon_star');
   }
   return meta;
@@ -546,44 +551,44 @@ function buildStreamReportMetrics(avgFps: number, targetFps: number, fpsRatio: n
   const bitrateProgressBase = configuredBitrateBps > 0 ? configuredBitrateBps : bitrateBps;
   return [
     {
-      label: '平均帧率',
+      label: Str.get($r('app.string.stream_metric_avg_fps')),
       value: avgFps > 0 ? `${Math.round(avgFps)}fps` : '—',
-      hint: targetFps > 0 ? `目标 ${targetFps}fps` : '渲染平均',
+      hint: targetFps > 0 ? Str.get($r('app.string.stream_metric_target'), targetFps) : Str.get($r('app.string.stream_metric_rendered')),
       color: fpsRatio >= 0.95 ? COLOR_GOOD : (fpsRatio >= 0.8 ? COLOR_WARN : COLOR_BAD),
       progress: clamp(fpsRatio * 100, 0, 100)
     },
     {
-      label: '网络 RTT',
+      label: Str.get($r('app.string.stream_metric_rtt')),
       value: formatMs(networkLatency, 0),
-      hint: networkLatency < 30 ? '响应很快' : (networkLatency < 80 ? '可接受' : '偏高'),
+      hint: networkLatency < 30 ? Str.get($r('app.string.stream_metric_fast')) : (networkLatency < 80 ? Str.get($r('app.string.stream_metric_acceptable')) : Str.get($r('app.string.stream_metric_high'))),
       color: networkLatency < 30 ? COLOR_GOOD : (networkLatency < 80 ? COLOR_WARN : COLOR_BAD),
       progress: clamp(100 - networkLatency, 8, 100)
     },
     {
-      label: '解码延迟',
+      label: Str.get($r('app.string.stream_perf_decode')),
       value: formatMs(decodeLatency, 1),
-      hint: decodeLatency < 10 ? '很轻松' : (decodeLatency < 16 ? '正常' : '压力偏高'),
+      hint: decodeLatency < 10 ? Str.get($r('app.string.stream_metric_easy')) : (decodeLatency < 16 ? Str.get($r('app.string.stream_metric_normal')) : Str.get($r('app.string.stream_metric_decode_high'))),
       color: decodeLatency < 10 ? COLOR_GOOD : (decodeLatency < 16 ? COLOR_WARN : COLOR_BAD),
       progress: clamp(100 - decodeLatency * 4, 8, 100)
     },
     {
-      label: '主机延迟',
+      label: Str.get($r('app.string.stream_perf_host')),
       value: formatMs(hostLatency, 1),
-      hint: hostLatency < 12 ? '编码顺滑' : (hostLatency < 20 ? '正常' : '主机忙碌'),
+      hint: hostLatency < 12 ? Str.get($r('app.string.stream_metric_encode_smooth')) : (hostLatency < 20 ? Str.get($r('app.string.stream_metric_normal')) : Str.get($r('app.string.stream_metric_host_busy'))),
       color: hostLatency < 12 ? COLOR_GOOD : (hostLatency < 20 ? COLOR_WARN : COLOR_BAD),
       progress: clamp(100 - hostLatency * 3.5, 8, 100)
     },
     {
-      label: '丢包率',
+      label: Str.get($r('app.string.stream_perf_loss')),
       value: formatPercent(packetLoss, 2),
-      hint: packetLoss < 0.5 ? '很干净' : (packetLoss < 2 ? '轻微波动' : '需要关注'),
+      hint: packetLoss < 0.5 ? Str.get($r('app.string.stream_metric_clean')) : (packetLoss < 2 ? Str.get($r('app.string.stream_metric_wobble')) : Str.get($r('app.string.stream_metric_attention'))),
       color: packetLoss < 0.5 ? COLOR_GOOD : (packetLoss < 2 ? COLOR_WARN : COLOR_BAD),
       progress: clamp(100 - packetLoss * 18, 8, 100)
     },
     {
-      label: '视频码率',
+      label: Str.get($r('app.string.stream_metric_bitrate')),
       value: formatBitrateBps(bitrateBps),
-      hint: config?.bitrate ? `配置 ${formatConfigBitrate(config.bitrate)}` : '实时估算',
+      hint: config?.bitrate ? Str.get($r('app.string.stream_metric_configured'), formatConfigBitrate(config.bitrate)) : Str.get($r('app.string.stream_metric_estimate')),
       color: COLOR_ACCENT,
       progress: clamp((bitrateBps / Math.max(1, bitrateProgressBase)) * 100, 8, 100)
     }
@@ -630,7 +635,7 @@ export function buildStreamReportDataFromSnapshot(stats: StreamReportStats,
   const durationText = formatDuration(durationMs);
 
   return {
-    appName: appName || '远程游戏',
+    appName: appName || Str.get($r('app.string.stream_remote_game')),
     title: gradeMeta.title,
     subtitle: gradeMeta.subtitle,
     grade: gradeMeta.grade,
@@ -738,7 +743,7 @@ export struct StreamSessionReport {
     this.isSharing = true;
     try {
       this.metricReveal = 1;
-      ToastQueue.show({ message: '正在生成分享图片…', duration: 1200 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_share_generating')), duration: 1200 });
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       // 改走 UIContext 作用域的 componentSnapshot API
       const cardPixelMap = await UI.get().getComponentSnapshot().createFromBuilder((): void => {
@@ -758,8 +763,8 @@ export struct StreamSessionReport {
       const shareData = new systemShare.SharedData({
         utd: 'general.png',
         uri: fileUri.getUriFromPath(tempPath),
-        title: `${APP_NAME} · 杂鱼串流战报 · ${this.data.appName}`,
-        description: `${this.data.grade} 级体验 · ${this.data.score} 分 · ${this.data.durationTease}`
+        title: Str.get($r('app.string.stream_share_title'), APP_NAME, this.data.appName),
+        description: Str.get($r('app.string.stream_share_desc'), this.data.grade, this.data.score, this.data.durationTease)
       });
 
       const controller = new systemShare.ShareController(shareData);
@@ -769,7 +774,7 @@ export struct StreamSessionReport {
       });
     } catch (err) {
       Logger.error('StreamSessionReport', '[StreamSessionReport] 分享战报失败:', JSON.stringify(err));
-      ToastQueue.show({ message: '分享图片生成失败', duration: 1600 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_share_failed')), duration: 1600 });
     } finally {
       this.isSharing = false;
     }
@@ -777,17 +782,17 @@ export struct StreamSessionReport {
 
   private copyDiagnostics(): void {
     if (this.diagnosticsText.length === 0) {
-      ToastQueue.show({ message: '暂无诊断数据', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_diag_none')), duration: 1500 });
       return;
     }
     try {
       const pasteData = pasteboard.createData(
         pasteboard.MIMETYPE_TEXT_PLAIN, this.diagnosticsText);
       pasteboard.getSystemPasteboard().setDataSync(pasteData);
-      ToastQueue.show({ message: '诊断数据已复制', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_diag_copied')), duration: 1500 });
     } catch (err) {
       Logger.error('StreamSessionReport', '[StreamSessionReport] 复制诊断数据失败:', JSON.stringify(err));
-      ToastQueue.show({ message: '复制诊断数据失败', duration: 1600 });
+      ToastQueue.show({ message: Str.get($r('app.string.stream_diag_copy_failed')), duration: 1600 });
     }
   }
 
@@ -855,7 +860,7 @@ export struct StreamSessionReport {
           .height(20)
           .borderRadius(5)
       }
-      Text(`${APP_NAME} · 杂鱼串流战报`)
+      Text(Str.get($r('app.string.stream_report_header'), APP_NAME))
         .fontSize(fontSize)
         .fontColor(fontColor)
         .maxLines(1)
@@ -949,7 +954,7 @@ export struct StreamSessionReport {
         .translate({ y: snapshotMode ? 0 : -this.sparkleDrift })
         .position({ left: 34, top: 72 })
 
-      Text('杂鱼♡')
+      Text(Str.get($r('app.string.stream_report_stamp')))
         .fontSize(12)
         .fontWeight(FontWeight.Bold)
         .fontColor('#88FFD1DC')
@@ -1017,7 +1022,7 @@ export struct StreamSessionReport {
 
         Column({ space: 6 }) {
           Row() {
-            Text('整体评分')
+            Text(Str.get($r('app.string.stream_report_score')))
               .fontSize(11)
               .fontColor('#90FFFFFF')
             Blank()
@@ -1063,20 +1068,21 @@ export struct StreamSessionReport {
 
         if (this.data.hdr) {
           Column({ space: 5 }) {
-            Text('HDR 亮度诊断')
+            Text(Str.get($r('app.string.stream_report_hdr')))
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFFFF')
-            Text('手机 SDR 白点 ' + formatBrightnessNits(this.data.phoneSdrNits) +
-              ' · 估算峰值 ' + formatBrightnessNits(this.data.phonePeakNits))
+            Text(Str.get($r('app.string.stream_report_phone_nits'),
+              formatBrightnessNits(this.data.phoneSdrNits), formatBrightnessNits(this.data.phonePeakNits)))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
-            Text(this.data.hdrBrightnessSource === 'not-reported' ? '客户端未上报亮度' :
-              '客户端请求峰值 ' + formatBrightnessNits(this.data.sentPeakNits) +
-              ' · 满帧 ' + formatBrightnessNits(this.data.sentFullFrameNits))
+            Text(this.data.hdrBrightnessSource === 'not-reported'
+              ? Str.get($r('app.string.stream_report_client_not_reported'))
+              : Str.get($r('app.string.stream_report_client_nits'),
+                formatBrightnessNits(this.data.sentPeakNits), formatBrightnessNits(this.data.sentFullFrameNits)))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
-            Text('主机上报峰值 ' + formatBrightnessNits(this.data.hostMaxLuminance))
+            Text(Str.get($r('app.string.stream_report_host_nits'), formatBrightnessNits(this.data.hostMaxLuminance)))
               .fontSize(11)
               .fontColor('#B8FFFFFF')
           }
@@ -1130,7 +1136,7 @@ export struct StreamSessionReport {
 
         Column({ space: 8 }) {
           Row({ space: 8 }) {
-            Text('调教建议')
+            Text(Str.get($r('app.string.stream_report_tips')))
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFFFF')
@@ -1161,7 +1167,7 @@ export struct StreamSessionReport {
         if (!snapshotMode) {
           Row({ space: 8 }) {
             Button() {
-              Text('分享杂鱼战报♡')
+              Text(Str.get($r('app.string.stream_report_share')))
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
                 .maxLines(1)
@@ -1182,7 +1188,7 @@ export struct StreamSessionReport {
             })
 
             Button() {
-              Text('复制诊断')
+              Text(Str.get($r('app.string.stream_report_copy')))
                 .fontSize(13)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1201,7 +1207,7 @@ export struct StreamSessionReport {
             })
 
             Button() {
-              Text('知道啦，返回')
+              Text(Str.get($r('app.string.stream_report_close')))
                 .fontSize(13)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })

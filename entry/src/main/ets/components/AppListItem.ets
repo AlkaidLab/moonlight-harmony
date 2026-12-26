@@ -10,6 +10,7 @@
 
 import { ObservableApp } from '../viewmodel/AppViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
+import { Str } from '../common/Str';
 
 const ITEM_ICON_SIZE = 48;
 const ACTION_BTN_SIZE = 36;
@@ -64,7 +65,7 @@ export struct AppListItem {
         .width(6)
         .height(6)
         .fill(AppColors.Online)
-      Text('运行中')
+      Text(Str.get($r('app.string.main_running_badge')))
         .fontSize(AppSizes.FontCaption - 1)
         .fontColor(AppColors.Online)
         .margin({ left: AppSpacing.XSmall })

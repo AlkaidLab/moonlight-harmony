@@ -14,6 +14,7 @@
  * 使用 CustomDialogController 实现的弹窗
  */
 import { AppColors, AppSizes, AppSpacing, AppAnimation } from '../../common/Theme';
+import { Str } from '../../common/Str';
 
 /**
  * 确认弹窗按钮配置
@@ -62,7 +63,7 @@ export struct ConfirmDialog {
   config: ConfirmDialogConfig = {
     title: '',
     message: '',
-    confirmButton: { text: '确定', onClick: () => {} }
+    confirmButton: { text: Str.get($r('app.string.main_ok')), onClick: () => {} }
   };
   
   build() {
@@ -97,7 +98,7 @@ export struct ConfirmDialog {
         .color(AppColors.Divider)
       
       Row() {
-        Button(this.config.cancelButton?.text ?? '取消')
+        Button(this.config.cancelButton?.text ?? Str.get($r('app.string.main_cancel')))
           .type(ButtonType.Normal)
           .layoutWeight(1)
           .height(DIALOG_BUTTON_HEIGHT)
@@ -205,7 +206,7 @@ export struct InfoDialog {
         .color(AppColors.Divider)
       
       // 单个文字按钮居中
-      Button(this.config.closeButtonText ?? '知道了')
+      Button(this.config.closeButtonText ?? Str.get($r('app.string.main_got_it')))
         .type(ButtonType.Normal)
         .width('100%')
         .height(DIALOG_BUTTON_HEIGHT)
@@ -350,7 +351,7 @@ export struct ActionDialog {
         .color(AppColors.Divider)
       
       // 取消：底部文字按钮居中
-      Button(this.config.cancelText ?? '取消')
+      Button(this.config.cancelText ?? Str.get($r('app.string.main_cancel')))
         .type(ButtonType.Normal)
         .width('100%')
         .height(DIALOG_BUTTON_HEIGHT)

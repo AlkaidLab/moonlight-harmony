@@ -18,6 +18,7 @@
 import { MoonBridge, MoonBridgeClass } from '../streaming/MoonBridge';
 import { MicrophoneConfig, MicrophoneState, MicrophoneStateListener } from './MicrophoneConfig';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 const TAG = '[MicStream]';
 
@@ -123,7 +124,7 @@ export class MicrophoneStream {
       
       if (ret !== 0) {
         Logger.error('MicrophoneStream', TAG, `启动 native 麦克风失败: ${ret}`);
-        this.notifyError('启动低时延麦克风采集失败');
+        this.notifyError(Str.get($r('app.string.stream_mic_low_latency_failed')));
         return false;
       }
       
@@ -142,7 +143,7 @@ export class MicrophoneStream {
     } catch (error) {
       Logger.error('MicrophoneStream', TAG, `启动麦克风捕获失败: ${error}`);
       this.moonBridge.nativeMicStop();
-      this.notifyError(`启动麦克风捕获失败: ${error}`);
+      this.notifyError(Str.get($r('app.string.stream_mic_capture_failed'), error));
       return false;
     }
   }

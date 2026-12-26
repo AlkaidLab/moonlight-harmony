@@ -39,6 +39,7 @@ import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { StringUtil } from '../../utils/StringUtil';
 import { XmlUtil } from '../../utils/XmlUtil';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 const TAG = '[EasyTierDirect]';
 const PREFLIGHT_TIMEOUT_MS = 20000;
@@ -212,7 +213,7 @@ export class EasyTierDirectService {
     if (!active || !probe || active.probe !== probe || active.state !== 'connected' ||
       probe.uuid !== computer.uuid || probe.certificate !== computer.serverCert) return false;
     const check = (): void => {
-      if (this.probe !== probe || this.active !== active) throw new Error('预探测已结束');
+      if (this.probe !== probe || this.active !== active) throw new Error(Str.get($r('app.string.main_et_preflight_ended')));
     };
     if (!this.observeRoute(active.instance, active.record.configuration.hostVirtualIpv4).directHostRoute) return false;
     await this.verifyHostTls(active.record, computer, context, active.loopback, check, undefined, 1);
@@ -224,10 +225,10 @@ export class EasyTierDirectService {
     const generation = ++this.generation;
     const check = (): void => {
       if (probe && !probe.joined && Date.now() - probe.started >= PREFLIGHT_TIMEOUT_MS) {
-        throw new Error('预探测超时');
+        throw new Error(Str.get($r('app.string.main_et_preflight_timeout')));
       }
       if (generation !== this.generation || (isCurrent && !isCurrent())) {
-        throw new Error('直连已取消');
+        throw new Error(Str.get($r('app.string.main_et_canceled')));
       }
     };
     const operation = this.openInternal(computer, context, check, onProgress, probe);
@@ -245,17 +246,17 @@ export class EasyTierDirectService {
   private async openInternal(computer: ComputerInfo, context: common.Context, check: () => void,
     onProgress?: (message: string) => void, probe?: Probe): Promise<DirectRoute> {
     if (!await EasyTierDirectService.isFeatureEnabled()) {
-      throw new Error('异地直连已在设置中关闭');
+      throw new Error(Str.get($r('app.string.main_et_disabled_in_settings')));
     }
     check();
     if (!EasyTierBridge.available()) {
-      throw new Error('当前安装包不包含 EasyTier 运行库');
+      throw new Error(Str.get($r('app.string.main_et_no_runtime')));
     }
     const current = this.active;
     if (current && current.state === 'connected' && current.route.uuid === computer.uuid) {
       if (current.probe) {
         if (current.probe.certificate !== computer.serverCert || this.probe !== current.probe) {
-          throw new Error('预探测身份已失效');
+          throw new Error(Str.get($r('app.string.main_et_preflight_invalid')));
         }
         current.probe = undefined;
         this.probe = null;
@@ -268,7 +269,7 @@ export class EasyTierDirectService {
     const record = await EasyTierEnrollmentStore.getActiveRecord(computer.uuid,
       computer.serverCert, clientCertPem);
     if (!record) {
-      throw new Error('尚未开通异地直连。请回到同一局域网，在主机在线时打开一次应用列表完成开通。');
+      throw new Error(Str.get($r('app.string.main_et_not_enrolled')));
     }
     check();
 
@@ -299,7 +300,7 @@ export class EasyTierDirectService {
           `${TAG} ${loopback} 不可用，改用 127.0.0.1 重试: ${lastError.message}`);
       }
     }
-    throw lastError ?? new Error('EasyTier 启动失败');
+    throw lastError ?? new Error(Str.get($r('app.string.main_et_start_failed')));
   }
 
   /** 启动单个回环地址的实例并完成路由与证书验证。 */
@@ -310,13 +311,13 @@ export class EasyTierDirectService {
       trustedHostsPath, loopback);
     const parseResult = EasyTierBridge.parseConfig(toml);
     if (parseResult !== 0) {
-      throw new Error(`EasyTier 配置无效: ${EasyTierBridge.lastError()}`);
+      throw new Error(Str.get($r('app.string.main_et_config_invalid'), EasyTierBridge.lastError()));
     }
     writeTrustedHosts(trustedHostsPath, record.configuration.hostPublicKeyHex);
 
     const runResult = EasyTierBridge.runInstance(toml);
     if (runResult !== 0) {
-      throw new Error(`EasyTier 启动失败: ${EasyTierBridge.lastError()}`);
+      throw new Error(Str.get($r('app.string.main_et_start_failed_reason'), EasyTierBridge.lastError()));
     }
 
     const route: DirectRoute = {
@@ -343,7 +344,7 @@ export class EasyTierDirectService {
       await this.verifyHostTls(record, computer, context, loopback, check, onProgress);
       check();
       if (this.active !== active || active.state === 'retired') {
-        throw new Error('直连已被取消');
+        throw new Error(Str.get($r('app.string.main_et_canceled')));
       }
       active.state = 'connected';
       if (probe && !probe.joined) return route;
@@ -385,19 +386,19 @@ export class EasyTierDirectService {
       }
       if (observation.directHostRoute) {
         if (onProgress) {
-          onProgress('已建立直连路由，正在验证主机证书…');
+          onProgress(Str.get($r('app.string.main_et_route_verifying')));
         }
         return;
       }
       if (observation.hostRoute && Date.now() - lastProgressAt > 3000) {
         lastProgressAt = Date.now();
         if (onProgress) {
-          onProgress('已连上 EasyTier 网络，正在打洞…');
+          onProgress(Str.get($r('app.string.main_et_punching')));
         }
       }
       await sleep(ROUTE_POLL_INTERVAL_MS);
     }
-    throw new Error('EasyTier 未在 65 秒内建立直连路由，请检查两端网络');
+    throw new Error(Str.get($r('app.string.main_et_route_timeout')));
   }
 
   private observeRoute(instance: string, hostIpv4: string): RouteObservation {
@@ -494,11 +495,11 @@ export class EasyTierDirectService {
         const xml = StringUtil.arrayBufferToString(response.body);
         const uniqueId = XmlUtil.getValue(xml, 'uniqueid');
         if (uniqueId !== computer.uuid) {
-          throw new Error('主机身份不匹配');
+          throw new Error(Str.get($r('app.string.main_et_host_mismatch')));
         }
         check();
         if (onProgress) {
-          onProgress('主机证书验证通过');
+          onProgress(Str.get($r('app.string.main_et_cert_verified')));
         }
         return;
       } catch (err) {
@@ -512,7 +513,7 @@ export class EasyTierDirectService {
         }
       }
     }
-    throw new Error(`主机证书验证失败: ${lastError}`);
+    throw new Error(Str.get($r('app.string.main_et_cert_failed'), lastError));
   }
 
   /**
@@ -590,7 +591,7 @@ export class EasyTierDirectService {
     }
     if (EasyTierBridge.deleteInstance(active.instance) !== 0) {
       // 保留已撤销的实例，下次断开或连接时重试清理。
-      throw new Error('停止直连失败: ' + EasyTierBridge.lastError());
+      throw new Error(Str.get($r('app.string.main_et_stop_failed_reason'), EasyTierBridge.lastError()));
     }
     this.active = null;
     Logger.info('EasyTierDirectService', `${TAG} 已停止直连: ${reason}`);

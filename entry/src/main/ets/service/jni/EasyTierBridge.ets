@@ -11,6 +11,7 @@
 
 import nativeLib from 'libmoonlight_nativelib.so'
 import { Logger } from '../../common/Logger'
+import { Str } from '../../common/Str'
 
 /** X25519 设备密钥对（原始 32 字节的十六进制表示） */
 export interface EasyTierDeviceKey {
@@ -127,7 +128,7 @@ export class EasyTierBridge {
   static lastError(): string {
     const module = EasyTierBridge.getModule()
     if (!module) {
-      return 'EasyTier 原生库不可用'
+      return Str.get($r('app.string.main_et_native_unavailable'))
     }
     try {
       return module.easytierGetLastError()

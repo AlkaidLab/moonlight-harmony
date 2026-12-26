@@ -11,6 +11,7 @@
 import { ObservableApp } from '../viewmodel/AppViewModel';
 import { AppColors, AppSizes } from '../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
+import { Str } from '../common/Str';
 
 // 应用卡片尺寸常量
 const CARD_WIDTH = 160;
@@ -89,7 +90,7 @@ export struct AppCard {
               .width(6)
               .height(6)
               .fill(AppColors.Online)
-            Text('运行中')
+            Text(Str.get($r('app.string.main_running_badge')))
               .fontSize(10)
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.Online)

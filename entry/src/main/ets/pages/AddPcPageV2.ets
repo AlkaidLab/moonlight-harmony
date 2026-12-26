@@ -13,6 +13,7 @@ import { ComputerManager } from '../service/ComputerManager';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
 import { parseAddressAndPort } from '../utils/NetHelper';
 import { ToastQueue } from '../utils/ToastQueue';
+import { Str } from '../common/Str';
 
 /**
  * 添加电脑页面 - 清新风格
@@ -39,15 +40,15 @@ struct AddPcPageV2 {
 
   // 颠佬语录
   private readonly dianLaoQuotes: string[] = [
-    '正在初始化颠佬协议...',
-    '连接上了就是颠佬 ⚡',
-    '一键串流，原神启动！',
-    '今日份の串流开始了',
-    '显卡在燃烧，颠佬在微笑',
+    Str.get($r('app.string.main_quote_1')),
+    Str.get($r('app.string.main_quote_2')),
+    Str.get($r('app.string.main_quote_3')),
+    Str.get($r('app.string.main_quote_4')),
+    Str.get($r('app.string.main_quote_5')),
     'new DianLao().connect() 🔌',
     'sudo vv --dian-lao',
-    '延迟 < 10ms = 颠佬认证 ✓',
-    '串流の呼吸・壱ノ型',
+    Str.get($r('app.string.main_quote_6')),
+    Str.get($r('app.string.main_quote_7')),
   ];
 
   /** 入场/弹跳动画定时器，aboutToDisappear 时清理，避免销毁后触发 getUIContext */
@@ -254,7 +255,7 @@ struct AddPcPageV2 {
       .offset({ y: this.headerOffset })
       .opacity(this.headerOpacity)
 
-      Text('添加主机')
+      Text(Str.get($r('app.string.main_add_host')))
         .fontSize(AppSizes.FontLargeTitle)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TextPrimary)
@@ -332,7 +333,7 @@ struct AddPcPageV2 {
       Column() {
         // 标签
         Row() {
-          Text('主机地址')
+          Text(Str.get($r('app.string.main_host_address')))
             .fontSize(AppSizes.FontCaption)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.inputFocused ? AppColors.Primary : AppColors.TextSecondary)
@@ -349,7 +350,7 @@ struct AddPcPageV2 {
             .margin({ right: AppSpacing.Medium })
             .animation({ duration: AppAnimation.Fast })
 
-          TextInput({ placeholder: '192.168.1.100 或 hostname', text: this.ipAddress })
+          TextInput({ placeholder: Str.get($r('app.string.main_host_address_placeholder')), text: this.ipAddress })
             .layoutWeight(1)
             .height(44)
             .fontSize(AppSizes.FontBody)
@@ -401,7 +402,7 @@ struct AddPcPageV2 {
 
         // 端口提示
         if (!this.errorMessage && this.ipAddress.length === 0) {
-          Text('支持 IPv4、IPv6 和自定义端口（如 :47989）')
+          Text(Str.get($r('app.string.main_host_address_help')))
             .fontSize(11)
             .fontColor(AppColors.TextTertiary)
             .margin({ top: AppSpacing.XSmall })
@@ -449,7 +450,7 @@ struct AddPcPageV2 {
               .fontColor(AppColors.TextOnPrimary)
               .margin({ right: AppSpacing.Small })
           }
-          Text(this.showSuccess ? '已添加' : (this.isAdding ? '连接中...' : '添加主机'))
+          Text(this.showSuccess ? Str.get($r('app.string.main_added')) : (this.isAdding ? Str.get($r('app.string.main_connecting')) : Str.get($r('app.string.main_add_host'))))
             .fontSize(AppSizes.FontSubtitle)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.TextOnPrimary)
@@ -490,7 +491,7 @@ struct AddPcPageV2 {
           .height(14)
           .fillColor(AppColors.TextSecondary)
           .margin({ right: 6 })
-        Text('连接提示')
+        Text(Str.get($r('app.string.main_connect_tips')))
           .fontSize(AppSizes.FontCaption)
           .fontWeight(FontWeight.Medium)
           .fontColor(AppColors.TextSecondary)
@@ -500,11 +501,11 @@ struct AddPcPageV2 {
 
       // 提示列表 - 分两列
       Flex({ wrap: FlexWrap.Wrap }) {
-        this.TipChip($r('app.media.ic_broadcast'), '同一网络')
+        this.TipChip($r('app.media.ic_broadcast'), Str.get($r('app.string.main_tip_same_network')))
         this.TipChip($r('app.media.ic_sun'), 'Sunshine / GFE')
-        this.TipChip($r('app.media.ic_lock_key_open'), '开放防火墙')
+        this.TipChip($r('app.media.ic_lock_key_open'), Str.get($r('app.string.main_tip_firewall')))
         this.TipChip($r('app.media.ic_globe'), 'IPv4 / IPv6')
-        this.TipChip($r('app.media.ic_plug'), '自定义端口')
+        this.TipChip($r('app.media.ic_plug'), Str.get($r('app.string.main_tip_port')))
         this.TipChip($r('app.media.ic_note_pencil'), '[::1]:47989')
       }
       .width('100%')
@@ -598,7 +599,7 @@ struct AddPcPageV2 {
         });
 
         ToastQueue.show({
-          message: '主机添加成功',
+          message: Str.get($r('app.string.main_host_added')),
           duration: 1500
         });
 
@@ -606,11 +607,11 @@ struct AddPcPageV2 {
           AppNav.pop();
         }, 800);
       } else {
-        this.errorMessage = '无法连接到主机，请检查地址是否正确';
+        this.errorMessage = Str.get($r('app.string.main_host_unreachable_check'));
         this.isAdding = false;
       }
     } catch (err) {
-      this.errorMessage = (err as Error).message || '连接失败，请重试';
+      this.errorMessage = (err as Error).message || Str.get($r('app.string.main_connect_failed_retry'));
       this.isAdding = false;
     }
   }

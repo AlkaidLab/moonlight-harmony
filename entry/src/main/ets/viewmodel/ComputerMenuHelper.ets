@@ -15,6 +15,7 @@
  */
 import { OptionItem } from '../components/dialogs/OptionPickerDialog';
 import { ObservableComputer } from './ComputerViewModel';
+import { Str } from '../common/Str';
 
 /**
  * 菜单动作回调接口
@@ -76,16 +77,16 @@ export class ComputerMenuHelper {
         const directKey = `action_${actionIndex++}`;
         actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
         options.push({
-          title: '异地直连',
-          subtitle: '通过 EasyTier P2P 直连这台主机',
+          title: Str.get($r('app.string.main_direct_connect')),
+          subtitle: Str.get($r('app.string.main_direct_connect_desc')),
           value: directKey
         });
       }
       const key = `action_${actionIndex++}`;
       actionMap.set(key, () => callbacks.onWake(computer));
       options.push({
-        title: '发送唤醒包 (WOL)',
-        subtitle: '尝试通过网络唤醒电脑',
+        title: Str.get($r('app.string.main_wol')),
+        subtitle: Str.get($r('app.string.main_wol_desc')),
         value: key
       });
     } 
@@ -94,8 +95,8 @@ export class ComputerMenuHelper {
       const key = `action_${actionIndex++}`;
       actionMap.set(key, () => callbacks.onPair(computer));
       options.push({
-        title: '配对',
-        subtitle: '与电脑建立安全连接',
+        title: Str.get($r('app.string.main_pair')),
+        subtitle: Str.get($r('app.string.main_pair_desc')),
         value: key
       });
     } 
@@ -106,16 +107,16 @@ export class ComputerMenuHelper {
         const resumeKey = `action_${actionIndex++}`;
         actionMap.set(resumeKey, () => callbacks.onResumeGame(computer));
         options.push({
-          title: '恢复游戏',
-          subtitle: '继续之前的游戏会话',
+          title: Str.get($r('app.string.main_resume_game')),
+          subtitle: Str.get($r('app.string.main_resume_game_desc')),
           value: resumeKey
         });
         
         const quitKey = `action_${actionIndex++}`;
         actionMap.set(quitKey, () => callbacks.onQuitGame(computer));
         options.push({
-          title: '退出游戏',
-          subtitle: '结束当前运行的游戏',
+          title: Str.get($r('app.string.main_quit_game')),
+          subtitle: Str.get($r('app.string.main_quit_game_desc')),
           value: quitKey
         });
       }
@@ -124,16 +125,16 @@ export class ComputerMenuHelper {
       const appListKey = `action_${actionIndex++}`;
       actionMap.set(appListKey, () => callbacks.onAppList(computer));
       options.push({
-        title: '应用列表',
-        subtitle: '查看可串流的应用',
+        title: Str.get($r('app.string.main_apps')),
+        subtitle: Str.get($r('app.string.main_apps_desc')),
         value: appListKey
       });
 
       const hostWebUiKey = `action_${actionIndex++}`;
       actionMap.set(hostWebUiKey, () => callbacks.onHostWebUi(computer));
       options.push({
-        title: 'host Settings',
-        subtitle: '打开 Sunshine 主机管理页面',
+        title: Str.get($r('app.string.main_webui')),
+        subtitle: Str.get($r('app.string.main_webui_desc')),
         value: hostWebUiKey
       });
 
@@ -142,16 +143,16 @@ export class ComputerMenuHelper {
         const directOffKey = `action_${actionIndex++}`;
         actionMap.set(directOffKey, () => callbacks.onDirectDisconnect(computer));
         options.push({
-          title: '断开异地直连',
-          subtitle: '停止 EasyTier P2P 隧道，回到局域网连接',
+          title: Str.get($r('app.string.main_direct_disconnect')),
+          subtitle: Str.get($r('app.string.main_direct_disconnect_desc')),
           value: directOffKey
         });
       } else {
         const directKey = `action_${actionIndex++}`;
         actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
         options.push({
-          title: '异地直连',
-          subtitle: '通过 EasyTier P2P 直连这台主机',
+          title: Str.get($r('app.string.main_direct_connect')),
+          subtitle: Str.get($r('app.string.main_direct_connect_desc')),
           value: directKey
         });
       }
@@ -160,8 +161,8 @@ export class ComputerMenuHelper {
       const unpairKey = `action_${actionIndex++}`;
       actionMap.set(unpairKey, () => callbacks.onUnpair(computer));
       options.push({
-        title: '取消配对',
-        subtitle: '断开与电脑的配对',
+        title: Str.get($r('app.string.main_unpair')),
+        subtitle: Str.get($r('app.string.main_unpair_desc')),
         value: unpairKey
       });
       
@@ -169,8 +170,8 @@ export class ComputerMenuHelper {
       const sleepKey = `action_${actionIndex++}`;
       actionMap.set(sleepKey, () => callbacks.onSleep(computer));
       options.push({
-        title: '休眠电脑',
-        subtitle: '让电脑进入休眠状态',
+        title: Str.get($r('app.string.main_sleep_pc')),
+        subtitle: Str.get($r('app.string.main_sleep_pc_desc')),
         value: sleepKey
       });
     }
@@ -179,24 +180,24 @@ export class ComputerMenuHelper {
     const networkKey = `action_${actionIndex++}`;
     actionMap.set(networkKey, () => callbacks.onTestNetwork(computer));
     options.push({
-      title: '网络测试',
-      subtitle: '测试与电脑的网络连接',
+      title: Str.get($r('app.string.main_net_test')),
+      subtitle: Str.get($r('app.string.main_net_test_desc')),
       value: networkKey
     });
     
     const detailsKey = `action_${actionIndex++}`;
     actionMap.set(detailsKey, () => callbacks.onShowDetails(computer));
     options.push({
-      title: '查看详情',
-      subtitle: '显示电脑的详细信息',
+      title: Str.get($r('app.string.main_details')),
+      subtitle: Str.get($r('app.string.main_details_pc_desc')),
       value: detailsKey
     });
     
     const deleteKey = `action_${actionIndex++}`;
     actionMap.set(deleteKey, () => callbacks.onDelete(computer));
     options.push({
-      title: '删除电脑',
-      subtitle: '从列表中移除此电脑',
+      title: Str.get($r('app.string.main_delete_pc')),
+      subtitle: Str.get($r('app.string.main_delete_pc_desc')),
       value: deleteKey
     });
     

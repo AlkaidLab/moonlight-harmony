@@ -19,6 +19,7 @@ import { common } from '@kit.AbilityKit';
 import { VirtualKey, VK_DISPLAY_NAMES, getVkDisplayName } from '../service/customkey/CustomKeyTypes';
 import { SettingsBackupService } from '../service/SettingsBackupService';
 import { Logger } from '../common/Logger';
+import { Str } from '../common/Str';
 
 /**
  * 快捷键定义
@@ -41,6 +42,12 @@ export interface KeyOption {
   name: string;
   shortName: string;    // 短名称用于显示
 }
+
+/** 各语言下内置快捷键的默认名称，与 stream_toggle_cursor / stream_sleep 保持一致 */
+const BUILTIN_DEFAULT_NAMES: Map<string, string[]> = new Map([
+  ['builtin_toggle_cursor', ['切换远端光标', 'Toggle remote cursor']],
+  ['builtin_sleep', ['休眠', 'Sleep']]
+]);
 
 /**
  * 快捷键配置管理器
@@ -248,6 +255,7 @@ export class ShortcutManager {
       const jsonStr = await this.prefs.get(ShortcutManager.KEY_SHORTCUTS, '') as string;
       if (jsonStr) {
         const saved: Shortcut[] = JSON.parse(jsonStr);
+        this.localizeBuiltinNames(saved);
         // 检查是否有新增的默认快捷键（版本更新时）
         const savedIds = new Set(saved.map(s => s.id));
         const newDefaults = this.getDefaultShortcuts()
@@ -264,6 +272,18 @@ export class ShortcutManager {
     }
   }
   
+  /**
+   * 内置快捷键的名称会随列表一起保存；用户没改过的按当前界面语言重新取名
+   */
+  private localizeBuiltinNames(saved: Shortcut[]): void {
+    const defaults = this.getDefaultShortcuts();
+    for (const shortcut of saved) {
+      if (!BUILTIN_DEFAULT_NAMES.get(shortcut.id)?.includes(shortcut.name)) continue;
+      const current = defaults.find(s => s.id === shortcut.id);
+      if (current) shortcut.name = current.name;
+    }
+  }
+
   /**
    * 保存快捷键配置（完整列表，保留排序）
    */
@@ -296,7 +316,7 @@ export class ShortcutManager {
       },
       {
         id: 'builtin_toggle_cursor',
-        name: '切换远端光标',
+        name: Str.get($r('app.string.stream_toggle_cursor')),
         keys: [VirtualKey.VK_CONTROL, VirtualKey.VK_MENU, VirtualKey.VK_SHIFT, VirtualKey.VK_N],
         icon: '🖱️',
         color: '#A9C4D4',  // 莫兰迪天蓝
@@ -304,7 +324,7 @@ export class ShortcutManager {
       },
       {
         id: 'builtin_sleep',
-        name: '休眠',
+        name: Str.get($r('app.string.stream_sleep')),
         keys: [],  // 使用 keySequence
         keySequence: [
           [VirtualKey.VK_LWIN, 0x58],  // Win+X

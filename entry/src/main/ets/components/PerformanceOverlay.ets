@@ -31,6 +31,7 @@ import { StreamViewModel } from '../viewmodel/StreamViewModel';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { SettingsKeys } from '../service/SettingsService';
 import { AppearanceSettingsWriter, OverlayAppearanceValues } from '../service/OverlayAppearanceSettings';
+import { Str } from '../common/Str';
 
 /**
  * 点击检测阈值常量
@@ -281,7 +282,7 @@ export struct PerformanceOverlay {
         if (!this.aprilFoolsToastShown) {
           this.aprilFoolsToastShown = true;
           ToastQueue.show({
-            message: '🔮 负延迟串流™ 已激活\n画面将在你操作之前到达',
+            message: Str.get($r('app.string.stream_negative_latency')),
             duration: 5000
           });
         }
@@ -495,7 +496,7 @@ export struct PerformanceOverlay {
           PreferencesUtil.put(SettingsKeys.PERF_OVERLAY_LOCKED, true).catch(() => {});
           this.playLockFlash();
           try {
-            ToastQueue.show({ message: '� 已锁定，触摸将透传至游戏', duration: 1500 });
+            ToastQueue.show({ message: Str.get($r('app.string.stream_overlay_locked')), duration: 1500 });
           } catch (_) {}
         })
     )
@@ -507,20 +508,20 @@ export struct PerformanceOverlay {
       // 首次操作引导提示
       if (this.showGuide) {
         Column({ space: 6 }) {
-          Text('操作提示')
+          Text(Str.get($r('app.string.stream_overlay_tips')))
             .fontSize(12)
             .fontColor('#FFD700')
             .fontWeight(FontWeight.Bold)
-          Text('👆 单击 → 设置显示项')
+          Text(Str.get($r('app.string.stream_overlay_tip_tap')))
             .fontSize(11)
             .fontColor('#DDFFFFFF')
-          Text('👆👆 双击 → 切换横竖布局')
+          Text(Str.get($r('app.string.stream_overlay_tip_double')))
             .fontSize(11)
             .fontColor('#DDFFFFFF')
-          Text('✋ 拖动 → 调整位置')
+          Text(Str.get($r('app.string.stream_overlay_tip_drag')))
             .fontSize(11)
             .fontColor('#DDFFFFFF')
-          Text('👇 长按 → 锁定(触摸穿透)')
+          Text(Str.get($r('app.string.stream_overlay_tip_hold')))
             .fontSize(11)
             .fontColor('#DDFFFFFF')
         }
@@ -991,7 +992,7 @@ export struct PerformanceOverlay {
     
     try {
       ToastQueue.show({
-        message: this.isVertical ? '已切换为垂直布局' : '已切换为水平布局',
+        message: this.isVertical ? Str.get($r('app.string.stream_overlay_vertical')) : Str.get($r('app.string.stream_overlay_horizontal')),
         duration: 1500
       });
     } catch (e) {
@@ -1061,8 +1062,8 @@ export struct PerformanceOverlay {
 
     // 隐藏覆盖层选项
     options.push({
-      title: '隐藏覆盖层',
-      subtitle: '可在游戏菜单中重新打开',
+      title: Str.get($r('app.string.stream_overlay_hide')),
+      subtitle: Str.get($r('app.string.stream_overlay_hide_desc')),
       value: 'hide_overlay',
       icon: $r('app.media.perf_hide')
     });
@@ -1080,7 +1081,7 @@ export struct PerformanceOverlay {
 
     const sliderConfigs: SliderConfig[] = [
       {
-        title: '上下黑边',
+        title: Str.get($r('app.string.stream_overlay_bars')),
         value: this.overlayVerticalPadding,
         min: 0,
         max: 32,
@@ -1091,7 +1092,7 @@ export struct PerformanceOverlay {
         }
       },
       {
-        title: '字体大小',
+        title: Str.get($r('app.string.stream_overlay_font')),
         value: this.overlayFontSize,
         min: 8,
         max: 24,
@@ -1102,7 +1103,7 @@ export struct PerformanceOverlay {
         }
       },
       {
-        title: '背景透明度',
+        title: Str.get($r('app.string.stream_overlay_bg')),
         icon: $r('app.media.perf_opacity'),
         value: currentPercent,
         min: 0,
@@ -1115,8 +1116,8 @@ export struct PerformanceOverlay {
     ];
 
     const config: OptionPickerDialogConfig = {
-      title: '性能覆盖层',
-      subtitle: '调整大小与透明度，单击设置显示项目；拖动定位，双击切换布局，长按锁定',
+      title: Str.get($r('app.string.stream_overlay_title')),
+      subtitle: Str.get($r('app.string.stream_overlay_desc')),
       options: this.buildSettingsOptions(),
       selectedValue: '',
       sliderConfigs: sliderConfigs,
@@ -1189,6 +1190,6 @@ export struct PerformanceOverlay {
   private showAppearanceSaveFailure(): void {
     // The dialog keeps its own slider values; close it to avoid displaying a stale value.
     this.settingsDialogController?.close();
-    ToastQueue.show({ message: '覆盖层设置保存失败，请重新调整', duration: 2500 });
+    ToastQueue.show({ message: Str.get($r('app.string.stream_overlay_save_failed')), duration: 2500 });
   }
 }

@@ -35,6 +35,7 @@ import {
 } from './CustomKeyTypes';
 import { Logger } from '../../common/Logger';
 import { normalizeKeyMenuAction } from './KeyMenuController';
+import { Str } from '../../common/Str';
 
 /** 导出数据格式 */
 interface ExportData {
@@ -81,7 +82,7 @@ export class CustomKeyStore {
 
       // 如果没有任何配置，创建一个默认的
       if (CustomKeyStore.profiles.length === 0) {
-        const defaultProfile = createDefaultProfile('默认');
+        const defaultProfile = createDefaultProfile(Str.get($r('app.string.keys_default_profile')));
         CustomKeyStore.profiles.push(defaultProfile);
         CustomKeyStore.activeProfileName = defaultProfile.name;
         await CustomKeyStore.save();
@@ -109,8 +110,8 @@ export class CustomKeyStore {
       CustomKeyStore.loadFailed = false;
     } catch (e) {
       Logger.error('CustomKeyStore', '[CustomKeyStore] init failed:', JSON.stringify(e));
-      CustomKeyStore.profiles = [createDefaultProfile('默认')];
-      CustomKeyStore.activeProfileName = '默认';
+      CustomKeyStore.profiles = [createDefaultProfile(Str.get($r('app.string.keys_default_profile')))];
+      CustomKeyStore.activeProfileName = Str.get($r('app.string.keys_default_profile'));
       // 读取失败：内存态仅供本次会话展示，禁止写盘以防覆盖原有配置
       CustomKeyStore.loadFailed = true;
     }
@@ -137,7 +138,7 @@ export class CustomKeyStore {
       return true;
     } catch (e) {
       Logger.error('CustomKeyStore', `[CustomKeyStore] 写入 ${key} 失败:`, JSON.stringify(e));
-      ToastQueue.show({ message: '配置保存失败，重启后可能丢失本次修改', duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_save_failed')), duration: 3000 });
       return false;
     }
   }
@@ -181,7 +182,7 @@ export class CustomKeyStore {
     CustomKeyStore.normalizeMouseLookActions();
     if (CustomKeyStore.loadFailed) {
       Logger.warn('CustomKeyStore', '[CustomKeyStore] save 拒绝: 初始化读取失败，写盘会覆盖原数据，待下次启动重试读取');
-      ToastQueue.show({ message: '配置读取异常，本次修改暂不会保存（已保护原数据）', duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_load_failed')), duration: 3000 });
       return false;
     }
     const json = JSON.stringify(CustomKeyStore.profiles);
@@ -193,7 +194,7 @@ export class CustomKeyStore {
     } catch (e) {
       // 保存失败时跳过备份调度（避免备份到旧数据），编辑操作不被打断
       Logger.error('CustomKeyStore', '[CustomKeyStore] save failed:', JSON.stringify(e));
-      ToastQueue.show({ message: '配置保存失败，重启后可能丢失本次修改', duration: 3000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_save_failed')), duration: 3000 });
       return false;
     }
   }

@@ -18,6 +18,7 @@ import {
 } from './customkey/CustomKeyTypes';
 import { Logger } from '../common/Logger';
 import { StringUtil } from '../utils/StringUtil';
+import { Str } from '../common/Str';
 
 /**
  * AI 按键布局推荐结果
@@ -80,7 +81,7 @@ export class AiKeyService {
       cachedPrompt = StringUtil.uint8ArrayToString(raw);
     } catch (e) {
       // 读取失败向上抛出，由调用方提示 AI 推荐不可用；不写缓存以便下次重试
-      throw new Error(`加载 AI 提示词文件失败: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(Str.get($r('app.string.keys_ai_prompt_load_failed'), e instanceof Error ? e.message : String(e)));
     }
     return cachedPrompt;
   }
@@ -93,7 +94,7 @@ export class AiKeyService {
   async getRecommendation(gameName: string): Promise<AiKeyRecommendation> {
     const messages: AiMessage[] = [
       { role: 'system', content: this.loadSystemPrompt() },
-      { role: 'user', content: `为游戏「${gameName}」生成触屏按键布局` },
+      { role: 'user', content: Str.get($r('app.string.keys_ai_prompt'), gameName) },
     ];
 
     const responseText = await this.nvHttp.aiCompletion(messages, 4096);
@@ -146,7 +147,7 @@ export class AiKeyService {
     const parsed = JSON.parse(jsonStr) as AiLayoutResponse;
 
     if (!parsed.keys || !Array.isArray(parsed.keys)) {
-      throw new Error('AI 返回格式无效：缺少 keys 数组');
+      throw new Error(Str.get($r('app.string.keys_ai_no_keys')));
     }
 
     const keys: CustomKeyDef[] = [];

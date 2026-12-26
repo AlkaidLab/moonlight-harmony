@@ -42,9 +42,11 @@ import {
   resolveMouseLookLayout,
   generateKeyId,
   getActionDisplayName,
-  KEY_PRESET_CATEGORIES,
+  getKeyPresetCategories,
   KeyPreset,
   KeyPresetCategory,
+  KeyPresetCategoryIds,
+  findKeyPresetCategory,
 } from '../service/customkey/CustomKeyTypes';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { QrShareService } from '../service/network/QrShareService';
@@ -66,6 +68,7 @@ import {
 import {
   DigitalDirState, SnapResult,
   EDIT_BORDER_COLOR, SELECT_BORDER_COLOR, EDIT_TOOLBAR_HEIGHT, DRAG_THRESHOLD,
+  KEY_LABEL_MAX_LENGTH, WHEEL_LABEL_MAX_LENGTH,
   BG_COLOR_PRESETS, TEXT_COLOR_PRESETS, PRESSED_COLOR_PRESETS, HAPTIC_OPTIONS,
   doKeyHaptic,
   BUTTON_ICON_PRESETS, ButtonIconPreset, getButtonIconResource,
@@ -83,6 +86,7 @@ import { Shortcut } from './ShortcutManager';
 import { AiKeyRecommendation } from '../service/AiKeyService';
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
+import { Str } from '../common/Str';
 
 // =============================================================================
 // 主覆盖层组件
@@ -107,6 +111,7 @@ export struct CustomKeyOverlay {
 
   // ── 状态 ──
   @State keys: CustomKeyDef[] = [];
+  private readonly presetCategories: KeyPresetCategory[] = getKeyPresetCategories();
   @Link @Watch('onMenuInputChanged') editMode: boolean;
   @State private openKeyMenuId: string = '';
   private keyMenuController: KeyMenuController = new KeyMenuController();
@@ -223,7 +228,7 @@ export struct CustomKeyOverlay {
   private aiLoadingTimer: number = 0;
   /** AI 推荐回调（由 StreamPage 注入，提供 NvHttp 访问） */
   onAiRecommend: (gameName: string) => Promise<AiKeyRecommendation> = () => {
-    return Promise.reject(new Error('AI 推荐不可用'));
+    return Promise.reject(new Error(Str.get($r('app.string.keys_ai_unavailable'))));
   };
 
   /** 获取按 layer 升序排列的按键（layer 大的在上层） */
@@ -771,7 +776,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.plus_circle'))
               .fontSize(16).fontColor([Color.White])
-            Text('添加')
+            Text(Str.get($r('app.string.keys_add')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -795,7 +800,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.trash'))
               .fontSize(16).fontColor([Color.White])
-            Text(this.getSelectedKey()?.groupId ? '删除组' : '删除')
+            Text(this.getSelectedKey()?.groupId ? Str.get($r('app.string.keys_delete_group')) : Str.get($r('app.string.keys_delete')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -811,7 +816,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             Image($r('app.media.ic_copy'))
               .width(16).height(16).fillColor(Color.White)
-            Text(this.getSelectedKey()?.groupId ? '复制组' : '复制')
+            Text(this.getSelectedKey()?.groupId ? Str.get($r('app.string.keys_copy_group')) : Str.get($r('app.string.keys_copy')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -823,7 +828,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.gearshape'))
               .fontSize(16).fontColor([Color.White])
-            Text('属性')
+            Text(Str.get($r('app.string.keys_properties')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -835,7 +840,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             Text('⊞')
               .fontSize(16).fontColor(this.snapEnabled ? Color.White : '#60FFFFFF')
-            Text('吸附')
+            Text(Str.get($r('app.string.keys_snap')))
               .fontSize(OV_FONT_LG).fontColor(this.snapEnabled ? OV_TEXT_WHITE : '#60FFFFFF').fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -847,7 +852,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             Image($r('app.media.perf_opacity'))
               .width(14).height(14).fillColor(OV_TEXT_WHITE)
-            Text('配色')
+            Text(Str.get($r('app.string.keys_colors')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -860,7 +865,7 @@ export struct CustomKeyOverlay {
             SymbolGlyph($r('sys.symbol.share'))
               .fontSize(16)
               .fontColor([Color.White])
-            Text('分享')
+            Text(Str.get($r('app.string.keys_share')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -870,7 +875,7 @@ export struct CustomKeyOverlay {
           .onClick(() => { this.openSharePanel(); })
 
           Row() {
-            Text('配置')
+            Text(Str.get($r('app.string.keys_profiles')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 12, right: 12 })
@@ -908,7 +913,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.checkmark_circle'))
               .fontSize(16).fontColor([Color.White])
-            Text('完成')
+            Text(Str.get($r('app.string.keys_done')))
               .fontSize(OV_FONT_LG).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 10, right: 12 })
@@ -1345,11 +1350,11 @@ export struct CustomKeyOverlay {
     this.selectedKeyId = newKey.id;
     this.showAddPanel = false;
     if (preset.action.type === 'mouseLook') {
-      ToastQueue.show({ message: '已添加视角滑动区，可拖动调整范围并在属性中设置灵敏度', duration: 2200 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_look_added')), duration: 2200 });
     } else if (preset.action.type === 'keyMenu') {
       this.showPropertyPanel = true;
       this.segmentPickerIndex = -1;
-      ToastQueue.show({ message: '可编辑菜单项和收起方式，完成编辑后点击入口展开', duration: 2200 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_menu_added')), duration: 2200 });
     }
   }
 
@@ -1390,7 +1395,7 @@ export struct CustomKeyOverlay {
       }
       this.keys = newArr;
       await CustomKeyStore.saveKeys(this.keys);
-      ToastQueue.show({ message: `已复制整组（${groupKeys.length}个键）`, duration: 1200 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_group_copied'), groupKeys.length), duration: 1200 });
     } else {
       const cloned = this.toCustomMouseLookLayout(src);
       cloned.id = generateKeyId();
@@ -1401,7 +1406,7 @@ export struct CustomKeyOverlay {
       this.keys = newArr;
       await CustomKeyStore.saveKeys(this.keys);
       this.selectedKeyId = cloned.id;
-      ToastQueue.show({ message: '已复制按键', duration: 1200 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_key_copied')), duration: 1200 });
     }
   }
 
@@ -1499,7 +1504,7 @@ export struct CustomKeyOverlay {
 
     const countMap: Record<string, number> = { 'hex7': 7, 'row3': 3, 'grid2x3': 5 };
     const count = countMap[layout] ?? cells.length;
-    ToastQueue.show({ message: `已添加蜂窝群组（${count}个键）`, duration: 1500 });
+    ToastQueue.show({ message: Str.get($r('app.string.keys_honeycomb_added'), count), duration: 1500 });
   }
 
   /** 微调选中按键位置，单位 vp */
@@ -1589,19 +1594,19 @@ export struct CustomKeyOverlay {
 
     // 终端虚拟日志
     const fakeLogs: string[] = [
-      `[init] 连接 LLM 推理引擎…`,
-      `[conn] TLS 握手完成 ✓`,
-      `[game] 加载游戏数据库索引…`,
-      `[game] 匹配: "${gameName}" → 分析操作模式`,
-      `[scan] 扫描键位映射表 (keyboard/mouse/gamepad)`,
-      `[scan] 检测屏幕比例 → 计算安全区域`,
-      `[gen]  构建按键拓扑图…`,
-      `[gen]  规划摇杆/扳机/肩键布局`,
-      `[opt]  优化按键间距 (min: 48dp)`,
-      `[opt]  适配触控热区密度`,
-      `[llm]  等待推理引擎响应…`,
-      `[llm]  解码 token 流…`,
-      `[llm]  解析 JSON 布局数据…`,
+      Str.get($r('app.string.keys_log_init')),
+      Str.get($r('app.string.keys_log_tls')),
+      Str.get($r('app.string.keys_log_db')),
+      Str.get($r('app.string.keys_log_match'), gameName),
+      Str.get($r('app.string.keys_log_scan')),
+      Str.get($r('app.string.keys_log_screen')),
+      Str.get($r('app.string.keys_log_graph')),
+      Str.get($r('app.string.keys_log_plan')),
+      Str.get($r('app.string.keys_log_spacing')),
+      Str.get($r('app.string.keys_log_touch')),
+      Str.get($r('app.string.keys_log_wait')),
+      Str.get($r('app.string.keys_log_tokens')),
+      Str.get($r('app.string.keys_log_json')),
     ];
     let logIdx = 0;
     this.aiLoadingTimer = setInterval(() => {
@@ -1614,25 +1619,26 @@ export struct CustomKeyOverlay {
 
     try {
       const result = await this.onAiRecommend(gameName);
-      this.aiTerminalLogs = [...this.aiTerminalLogs, `[done] 生成完成 — ${result.keys.length} 个按键 ✓`];
+      this.aiTerminalLogs = [...this.aiTerminalLogs, Str.get($r('app.string.keys_log_done'), result.keys.length)];
       this.aiPreviewKeys = result.keys;
       this.aiDescription = result.description;
       if (result.keys.length === 0) {
-        this.aiError = 'AI 未返回有效的按键布局';
+        this.aiError = Str.get($r('app.string.keys_ai_empty'));
       }
     } catch (err) {
       const msg = (err as Error).message ?? '';
-      this.aiTerminalLogs = [...this.aiTerminalLogs, `[err]  ${msg || '未知错误'} ✗`];
+      const detail = msg || Str.get($r('app.string.keys_unknown_error'));
+      this.aiTerminalLogs = [...this.aiTerminalLogs, `[err]  ${detail} ✗`];
       if (msg.includes('SyntaxError') || msg.includes('JSON')) {
-        this.aiError = 'AI 返回格式异常，请重试';
+        this.aiError = Str.get($r('app.string.keys_ai_bad_format'));
       } else if (msg.includes('timed out') || msg.includes('timeout') || msg.includes('ETIMEDOUT')) {
-        this.aiError = '连接超时，请检查与电脑的网络连接';
+        this.aiError = Str.get($r('app.string.keys_ai_timeout'));
       } else if (msg.includes('connect') || msg.includes('ECONNREFUSED') || msg.includes('network')) {
-        this.aiError = '无法连接到电脑，请检查 Sunshine 是否运行';
+        this.aiError = Str.get($r('app.string.keys_ai_no_connection'));
       } else if (msg) {
         this.aiError = msg;
       } else {
-        this.aiError = '未知错误，请重试';
+        this.aiError = Str.get($r('app.string.keys_ai_unknown_error'));
       }
     } finally {
       clearInterval(this.aiLoadingTimer);
@@ -1669,15 +1675,15 @@ export struct CustomKeyOverlay {
       if (currentName !== gameName) {
         try {
           await CustomKeyStore.renameProfile(currentName, gameName);
-          toastMsg = `AI 布局已应用，配置已命名为「${gameName}」`;
+          toastMsg = Str.get($r('app.string.keys_ai_applied_named'), gameName);
         } catch (_) {
-          toastMsg = 'AI 布局已应用';
+          toastMsg = Str.get($r('app.string.keys_ai_applied'));
         }
       } else {
-        toastMsg = 'AI 布局已应用';
+        toastMsg = Str.get($r('app.string.keys_ai_applied'));
       }
     } else {
-      toastMsg = `已追加 ${appendCount} 个按键`;
+      toastMsg = Str.get($r('app.string.keys_ai_appended'), appendCount);
     }
 
     this.showAiPanel = false;
@@ -1702,7 +1708,7 @@ export struct CustomKeyOverlay {
     this.canRedo = false;
     this.onEditModeChanged(true);
     ToastQueue.show({
-      message: '单击选中 | 长按属性 | 拖拽移动',
+      message: Str.get($r('app.string.keys_edit_hint')),
       duration: 2500,
     });
   }
@@ -1744,7 +1750,7 @@ export struct CustomKeyOverlay {
     this.keys = newKeys;
     await CustomKeyStore.saveKeys(this.keys);
     this.showThemePanel = false;
-    ToastQueue.show({ message: `已应用「${theme.name}」配色`, duration: 1500 });
+    ToastQueue.show({ message: Str.get($r('app.string.keys_theme_applied'), Str.get(theme.name)), duration: 1500 });
   }
 
   /**
@@ -1805,7 +1811,7 @@ export struct CustomKeyOverlay {
       }
 
       if (samples.length < 10) {
-        ToastQueue.show({ message: '画面过暗，建议手动选择主题', duration: 2000 });
+        ToastQueue.show({ message: Str.get($r('app.string.keys_too_dark')), duration: 2000 });
         this.themeExtracting = false;
         return;
       }
@@ -1866,22 +1872,22 @@ export struct CustomKeyOverlay {
       this.hidingForCapture = false;
       this.showThemePanel = true;
       Logger.error('CustomKeyOverlay', '[CustomKeyOverlay] 屏幕取色失败:', JSON.stringify(e));
-      ToastQueue.show({ message: '屏幕取色失败，请手动选择主题', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_sample_failed')), duration: 2000 });
     }
     this.themeExtracting = false;
   }
 
   private getSelectedCategoryPresets(): KeyPreset[] {
-    if (this.addPanelCategoryIdx >= 0 && this.addPanelCategoryIdx < KEY_PRESET_CATEGORIES.length) {
-      return KEY_PRESET_CATEGORIES[this.addPanelCategoryIdx].presets;
+    if (this.addPanelCategoryIdx >= 0 && this.addPanelCategoryIdx < this.presetCategories.length) {
+      return this.presetCategories[this.addPanelCategoryIdx].presets;
     }
     return [];
   }
 
   /** 当前选中的分类是否为"按键组" */
   private isGroupCategory(): boolean {
-    if (this.addPanelCategoryIdx >= 0 && this.addPanelCategoryIdx < KEY_PRESET_CATEGORIES.length) {
-      return KEY_PRESET_CATEGORIES[this.addPanelCategoryIdx].name === '按键组';
+    if (this.addPanelCategoryIdx >= 0 && this.addPanelCategoryIdx < this.presetCategories.length) {
+      return this.presetCategories[this.addPanelCategoryIdx].id === KeyPresetCategoryIds.KEY_GROUP;
     }
     return false;
   }
@@ -1913,7 +1919,7 @@ export struct CustomKeyOverlay {
       this.canUndo = false;
       this.canRedo = false;
       this.onProfileSwitched();
-      ToastQueue.show({ message: `已切换到: ${name}`, duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_switched_to'), name), duration: 1500 });
     }
   }
 
@@ -1921,10 +1927,10 @@ export struct CustomKeyOverlay {
   private async createNewProfile(): Promise<void> {
     // 生成不重复的名称
     let idx = this.profileNames.length + 1;
-    let name = `配置 ${idx}`;
+    let name = Str.get($r('app.string.keys_profile_n'), idx);
     while (this.profileNames.indexOf(name) >= 0) {
       idx++;
-      name = `配置 ${idx}`;
+      name = Str.get($r('app.string.keys_profile_n'), idx);
     }
     await CustomKeyStore.saveKeys(this.keys);
     const profile = await CustomKeyStore.createProfile(name);
@@ -1938,17 +1944,17 @@ export struct CustomKeyOverlay {
       this.canUndo = false;
       this.canRedo = false;
       this.onProfileSwitched();
-      ToastQueue.show({ message: `已创建: ${name}`, duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_created'), name), duration: 1500 });
     }
   }
 
   /** 复制当前配置 */
   private async duplicateCurrentProfile(): Promise<void> {
     let idx = 1;
-    let name = `${this.activeProfileName} (复制)`;
+    let name = Str.get($r('app.string.keys_profile_copy'), this.activeProfileName);
     while (this.profileNames.indexOf(name) >= 0) {
       idx++;
-      name = `${this.activeProfileName} (复制 ${idx})`;
+      name = Str.get($r('app.string.keys_profile_copy_n'), this.activeProfileName, idx);
     }
     await CustomKeyStore.saveKeys(this.keys);
     const profile = await CustomKeyStore.duplicateProfile(name);
@@ -1962,14 +1968,14 @@ export struct CustomKeyOverlay {
       this.canUndo = false;
       this.canRedo = false;
       this.onProfileSwitched();
-      ToastQueue.show({ message: `已复制为: ${name}`, duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_copied_as'), name), duration: 1500 });
     }
   }
 
   /** 删除指定配置 */
   private async deleteProfileByName(name: string): Promise<void> {
     if (this.profileNames.length <= 1) {
-      ToastQueue.show({ message: '至少保留一个配置', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_keep_one')), duration: 1500 });
       return;
     }
     const ok = await CustomKeyStore.deleteProfile(name);
@@ -1983,7 +1989,7 @@ export struct CustomKeyOverlay {
       this.canUndo = false;
       this.canRedo = false;
       this.onProfileSwitched();
-      ToastQueue.show({ message: `已删除: ${name}`, duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_deleted'), name), duration: 1500 });
     }
   }
 
@@ -1994,7 +2000,7 @@ export struct CustomKeyOverlay {
     this.editingProfileNewName = '';
     if (!newName || newName === oldName) return;
     if (this.profileNames.includes(newName)) {
-      ToastQueue.show({ message: '配置名已存在', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_exists')), duration: 1500 });
       return;
     }
     const ok = await CustomKeyStore.renameProfile(oldName, newName);
@@ -2008,7 +2014,7 @@ export struct CustomKeyOverlay {
   async cycleNextProfile(): Promise<void> {
     const names = await CustomKeyStore.getProfileNames();
     if (names.length <= 1) {
-      ToastQueue.show({ message: '仅有一个配置', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_profile_only_one')), duration: 1500 });
       return;
     }
     const currentName = await CustomKeyStore.getActiveProfileName();
@@ -2031,7 +2037,7 @@ export struct CustomKeyOverlay {
       Column({ space: 12 }) {
         // 标题行
         Row() {
-          Text('配置档案')
+          Text(Str.get($r('app.string.keys_profiles_title')))
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(OV_TEXT_BRIGHT)
@@ -2110,7 +2116,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             Text('+')
               .fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
-            Text('新建')
+            Text(Str.get($r('app.string.keys_profile_new')))
               .fontSize(OV_FONT_MD).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 12, right: 14 })
@@ -2121,7 +2127,7 @@ export struct CustomKeyOverlay {
           Row({ space: 4 }) {
             Image($r('app.media.ic_copy'))
               .width(14).height(14).fillColor(OV_TEXT_WHITE)
-            Text('复制当前')
+            Text(Str.get($r('app.string.keys_profile_duplicate')))
               .fontSize(OV_FONT_MD).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
           }
           .height(32).padding({ left: 12, right: 14 })
@@ -2133,7 +2139,7 @@ export struct CustomKeyOverlay {
         .padding({ left: 20, right: 20, bottom: 16 })
 
         // 提示
-        Text('长按当前配置可重命名，长按其他配置可删除')
+        Text(Str.get($r('app.string.keys_profile_hint')))
           .fontSize(OV_FONT_SM)
           .fontColor(OV_TEXT_DIM)
           .width('100%')
@@ -2181,7 +2187,7 @@ export struct CustomKeyOverlay {
     if (result.pixelMap) {
       this.qrPixelMap = result.pixelMap;
     } else {
-      this.qrError = result.error ?? '未知错误';
+      this.qrError = result.error ?? Str.get($r('app.string.keys_unknown_error'));
     }
     this.qrLoading = false;
   }
@@ -2192,9 +2198,9 @@ export struct CustomKeyOverlay {
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.shareJson);
       const sysBoard = pasteboard.getSystemPasteboard();
       await sysBoard.setData(pasteData);
-      ToastQueue.show({ message: '已复制到剪贴板', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_copied')), duration: 1500 });
     } catch (_e) {
-      ToastQueue.show({ message: '复制失败', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_copy_failed')), duration: 1500 });
     }
   }
 
@@ -2229,7 +2235,7 @@ export struct CustomKeyOverlay {
           utd: 'general.png',
           uri: fileUri.getUriFromPath(tempPath),
           title: `${APP_NAME} · ${profileName}`,
-          description: `${keyCount} 个自定义按键`,
+          description: Str.get($r('app.string.keys_share_desc'), keyCount),
         });
       } else {
         // 无二维码：分享文本
@@ -2247,7 +2253,7 @@ export struct CustomKeyOverlay {
       });
     } catch (e) {
       Logger.error('CustomKeyOverlay', '[CustomKeyOverlay] 分享失败:', JSON.stringify(e));
-      ToastQueue.show({ message: '分享失败', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_share_failed')), duration: 1500 });
     }
   }
 
@@ -2296,7 +2302,7 @@ export struct CustomKeyOverlay {
           Column({ space: 2 }) {
             Text(APP_NAME)
               .fontSize(18).fontColor('#FFA8D8EA').fontWeight(FontWeight.Bold)
-            Text('王冠的自定义按键配置分享')
+            Text(Str.get($r('app.string.keys_share_card_title')))
               .fontSize(11).fontColor('#80FFFFFF')
           }
           .alignItems(HorizontalAlign.Start)
@@ -2336,7 +2342,7 @@ export struct CustomKeyOverlay {
           Row({ space: 6 }) {
             Text(`${keyCount}`)
               .fontSize(13).fontColor('#FFA8D8EA').fontWeight(FontWeight.Bold)
-            Text('个按键')
+            Text(Str.get($r('app.string.keys_keys_unit')))
               .fontSize(12).fontColor('#99A8D8EA')
           }
         }
@@ -2346,7 +2352,7 @@ export struct CustomKeyOverlay {
 
         // 底部提示
         Divider().color('#20A8D8EA').width('60%')
-        Text(`打开「${APP_NAME}」扫一扫即可导入`)
+        Text(Str.get($r('app.string.keys_share_card_hint'), APP_NAME))
           .fontSize(11).fontColor('#60FFFFFF')
           .textAlign(TextAlign.Center)
           .padding({ top: 10, bottom: 24 })
@@ -2391,7 +2397,7 @@ export struct CustomKeyOverlay {
     try {
       const granted = await this.ensureClipboardReadPermissionGranted();
       if (!granted) {
-        ToastQueue.show({ message: '未授予剪贴板权限', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.keys_clipboard_denied')), duration: 1500 });
         return;
       }
 
@@ -2399,12 +2405,12 @@ export struct CustomKeyOverlay {
       const pasteData = await sysBoard.getData();
       const text = pasteData.getPrimaryText();
       if (!text) {
-        ToastQueue.show({ message: '剪贴板为空', duration: 1500 });
+        ToastQueue.show({ message: Str.get($r('app.string.keys_clipboard_empty')), duration: 1500 });
         return;
       }
       await this.handleImportJson(text);
     } catch (_e) {
-      ToastQueue.show({ message: '读取剪贴板失败', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_clipboard_failed')), duration: 1500 });
     }
   }
 
@@ -2412,7 +2418,7 @@ export struct CustomKeyOverlay {
   private async scanAndImport(): Promise<void> {
     if (!QrShareService.isScanQrCodeSupported()) {
       ToastQueue.show({
-        message: QrShareService.getScanUnsupportedMessage() + '，请使用剪贴板导入',
+        message: Str.get($r('app.string.keys_scan_use_clipboard'), QrShareService.getScanUnsupportedMessage()),
         duration: 2500
       });
       this.canScanQrCode = false;
@@ -2421,7 +2427,7 @@ export struct CustomKeyOverlay {
 
     const result = await QrShareService.scanQrCode();
     if (!result) {
-      ToastQueue.show({ message: '扫码取消或失败', duration: 1500 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_scan_canceled')), duration: 1500 });
       return;
     }
     await this.handleImportJson(result);
@@ -2431,7 +2437,7 @@ export struct CustomKeyOverlay {
   private async handleImportJson(json: string): Promise<void> {
     const parsed = await QrShareService.deserialize(json);
     if (!parsed) {
-      ToastQueue.show({ message: '无效的配置数据', duration: 2000 });
+      ToastQueue.show({ message: Str.get($r('app.string.keys_invalid_data')), duration: 2000 });
       return;
     }
     this.importPreviewName = parsed[0];
@@ -2448,7 +2454,7 @@ export struct CustomKeyOverlay {
     this.showImportConfirm = false;
     this.showSharePanel = false;
     ToastQueue.show({
-      message: `已导入 "${this.importPreviewName}" (${this.importPreviewCount} 个按键)`,
+      message: Str.get($r('app.string.keys_imported'), this.importPreviewName, this.importPreviewCount),
       duration: 2000,
     });
   }
@@ -2465,7 +2471,7 @@ export struct CustomKeyOverlay {
     this.showImportConfirm = false;
     this.showSharePanel = false;
     ToastQueue.show({
-      message: `已合并 ${this.importPreviewCount} 个按键`,
+      message: Str.get($r('app.string.keys_merged'), this.importPreviewCount),
       duration: 2000,
     });
   }
@@ -2475,11 +2481,11 @@ export struct CustomKeyOverlay {
     Column({ space: 12 }) {
       Image($r('app.media.ic_game_controller'))
         .width(36).height(36).fillColor(OV_TEXT_WHITE)
-      Text('还没有自定义按键')
+      Text(Str.get($r('app.string.keys_empty_title')))
         .fontSize(15).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
-      Text('点击下方「添加」创建你的第一个按键')
+      Text(Str.get($r('app.string.keys_empty_desc')))
         .fontSize(12).fontColor(OV_TEXT_DIM)
-      Text('添加按键')
+      Text(Str.get($r('app.string.keys_add_key')))
         .fontSize(14).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
         .padding({ left: 20, right: 20 }).height(36)
         .borderRadius(18).backgroundColor('#50C080')
@@ -2524,7 +2530,7 @@ export struct CustomKeyOverlay {
     Column() {
       // 标题栏
       Row() {
-        Text('智能配色').fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
+        Text(Str.get($r('app.string.keys_smart_colors'))).fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
         Blank()
         Text('✕').fontSize(14).fontColor('#99FFFFFF')
           .width(28).height(28).textAlign(TextAlign.Center)
@@ -2538,20 +2544,20 @@ export struct CustomKeyOverlay {
         Column({ space: 12 }) {
           // ── 从画面取色 ──
           Column({ space: 8 }) {
-            Text('从当前画面取色')
+            Text(Str.get($r('app.string.keys_sample_title')))
               .fontSize(13).fontColor(OV_TEXT_MEDIUM)
-            Text('截取屏幕画面，自动提取主色调应用到所有按键')
+            Text(Str.get($r('app.string.keys_sample_desc')))
               .fontSize(11).fontColor(OV_TEXT_DIM)
             Row({ space: 12 }) {
               if (this.themeExtracting) {
                 Row({ space: 8 }) {
                   LoadingProgress()
                     .width(16).height(16).color(OV_ACCENT_BLUE)
-                  Text('正在分析画面...')
+                  Text(Str.get($r('app.string.keys_sample_busy')))
                     .fontSize(12).fontColor(OV_TEXT_MEDIUM)
                 }
               } else {
-                Text('截屏取色')
+                Text(Str.get($r('app.string.keys_sample_button')))
                   .fontSize(13).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                   .padding({ left: 16, right: 16 }).height(34)
                   .borderRadius(17).backgroundColor('#C07050')
@@ -2563,7 +2569,7 @@ export struct CustomKeyOverlay {
                   Text('').width(20).height(20).borderRadius(10)
                     .backgroundColor(this.extractedAccentColor)
                     .border({ width: 1, color: '#40FFFFFF' })
-                  Text('上次取色')
+                  Text(Str.get($r('app.string.keys_sample_last')))
                     .fontSize(11).fontColor(OV_TEXT_DIM)
                 }
               }
@@ -2576,7 +2582,7 @@ export struct CustomKeyOverlay {
 
           // ── 预设主题 ──
           Column({ space: 8 }) {
-            Text('预设主题')
+            Text(Str.get($r('app.string.keys_theme_presets')))
               .fontSize(13).fontColor(OV_TEXT_MEDIUM)
               .padding({ left: 16 })
 
@@ -2611,7 +2617,7 @@ export struct CustomKeyOverlay {
           Divider().color('#20FFFFFF').width('90%')
 
           // ── 提示 ──
-          Text('提示：配色会应用到所有按键，可用撤销恢复')
+          Text(Str.get($r('app.string.keys_theme_hint')))
             .fontSize(11).fontColor(OV_TEXT_DIM)
             .padding({ left: 16, right: 16 })
 
@@ -2637,7 +2643,7 @@ export struct CustomKeyOverlay {
     Column() {
       // 标题栏
       Row() {
-        Text('分享 / 导入').fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
+        Text(Str.get($r('app.string.keys_share_import'))).fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
         Blank()
         Text('✕').fontSize(14).fontColor('#99FFFFFF')
           .width(28).height(28).textAlign(TextAlign.Center)
@@ -2653,25 +2659,25 @@ export struct CustomKeyOverlay {
       if (this.showImportConfirm) {
         // ── 导入确认视图 ──
         Column({ space: 12 }) {
-          Text(`配置: ${this.importPreviewName}`)
+          Text(Str.get($r('app.string.keys_import_profile'), this.importPreviewName))
             .fontSize(14).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
-          Text(`包含 ${this.importPreviewCount} 个按键`)
+          Text(Str.get($r('app.string.keys_import_count'), this.importPreviewCount))
             .fontSize(13).fontColor(OV_TEXT_MEDIUM)
 
           Row({ space: 12 }) {
-            Text('替换导入')
+            Text(Str.get($r('app.string.keys_import_replace')))
               .fontSize(13).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
               .padding({ left: 16, right: 16 }).height(36)
               .borderRadius(18).backgroundColor('#D06060')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick(() => { this.doImportReplace(); })
-            Text('合并导入')
+            Text(Str.get($r('app.string.keys_import_merge')))
               .fontSize(13).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
               .padding({ left: 16, right: 16 }).height(36)
               .borderRadius(18).backgroundColor('#50C080')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick(() => { this.doImportMerge(); })
-            Text('取消')
+            Text(Str.get($r('app.string.keys_cancel')))
               .fontSize(13).fontColor(OV_TEXT_MEDIUM)
               .padding({ left: 16, right: 16 }).height(36)
               .borderRadius(18).backgroundColor(OV_BG_TRACK)
@@ -2687,7 +2693,7 @@ export struct CustomKeyOverlay {
           Row({ space: 16 }) {
             // 左侧：二维码
             Column({ space: 8 }) {
-              Text('当前配置二维码')
+              Text(Str.get($r('app.string.keys_qr_title')))
                 .fontSize(12).fontColor(OV_TEXT_MEDIUM)
               if (this.qrLoading) {
                 LoadingProgress()
@@ -2697,11 +2703,11 @@ export struct CustomKeyOverlay {
                 Column({ space: 4 }) {
                   Text('⚠')
                     .fontSize(28)
-                  Text('按键过多')
+                  Text(Str.get($r('app.string.keys_qr_too_many')))
                     .fontSize(12).fontColor('#FFFFD700')
-                  Text('超出二维码容量')
+                  Text(Str.get($r('app.string.keys_qr_too_large')))
                     .fontSize(11).fontColor(OV_TEXT_DIM)
-                  Text('请使用剪贴板分享')
+                  Text(Str.get($r('app.string.keys_qr_use_clipboard')))
                     .fontSize(11).fontColor(OV_TEXT_DIM)
                 }
                 .width(200).height(200)
@@ -2718,9 +2724,9 @@ export struct CustomKeyOverlay {
                 Column({ space: 4 }) {
                   Text('⚠')
                     .fontSize(28)
-                  Text('二维码生成失败')
+                  Text(Str.get($r('app.string.keys_qr_failed')))
                     .fontSize(11).fontColor(OV_TEXT_DIM)
-                  Text('请使用剪贴板分享')
+                  Text(Str.get($r('app.string.keys_qr_use_clipboard')))
                     .fontSize(11).fontColor(OV_TEXT_DIM)
                   if (this.qrError) {
                     Text(this.qrError)
@@ -2735,14 +2741,14 @@ export struct CustomKeyOverlay {
               }
               // 操作按钮
               Row({ space: 8 }) {
-                Text('复制')
+                Text(Str.get($r('app.string.keys_copy')))
                   .fontSize(12).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                   .padding({ left: 10, right: 10 }).height(30)
                   .borderRadius(15).backgroundColor('#506080A0')
                   .border({ width: 1, color: '#306080A0' })
                   .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
                   .onClick(() => { this.copyToClipboard(); })
-                Text('分享')
+                Text(Str.get($r('app.string.keys_share')))
                   .fontSize(12).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                   .padding({ left: 10, right: 10 }).height(30)
                   .borderRadius(15).backgroundColor('#5090B0')
@@ -2751,17 +2757,17 @@ export struct CustomKeyOverlay {
                   .onClick(() => { this.shareToFriend(); })
               }
 
-              Text(`${this.keys.length} 个按键 · QR ${this.qrDataLen} 字符`)
+              Text(Str.get($r('app.string.keys_qr_stats'), this.keys.length, this.qrDataLen))
                 .fontSize(10).fontColor(OV_TEXT_DIM)
             }
 
             // 右侧：导入选项
             Column({ space: 10 }) {
-              Text('导入配置')
+              Text(Str.get($r('app.string.keys_import_title')))
                 .fontSize(12).fontColor(OV_TEXT_MEDIUM)
 
               if (this.canScanQrCode) {
-                Text('扫码导入')
+                Text(Str.get($r('app.string.keys_import_scan')))
                   .fontSize(13).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                   .width(130).height(36).textAlign(TextAlign.Center)
                   .borderRadius(18).backgroundColor('#6098C0')
@@ -2769,7 +2775,7 @@ export struct CustomKeyOverlay {
                   .onClick(() => { this.scanAndImport(); })
               }
 
-              Text('从剪贴板导入')
+              Text(Str.get($r('app.string.keys_import_clipboard')))
                 .fontSize(13).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                 .width(130).height(36).textAlign(TextAlign.Center)
                 .borderRadius(18).backgroundColor('#7060A0')
@@ -2779,14 +2785,14 @@ export struct CustomKeyOverlay {
               Divider().color('#20FFFFFF').width(100).margin({ top: 4, bottom: 4 })
 
               if (this.canScanQrCode) {
-                Text('扫描其他设备上的')
+                Text(Str.get($r('app.string.keys_import_scan_hint_1')))
                   .fontSize(10).fontColor(OV_TEXT_DIM)
-                Text('配置二维码即可导入')
+                Text(Str.get($r('app.string.keys_import_scan_hint_2')))
                   .fontSize(10).fontColor(OV_TEXT_DIM)
               } else {
-                Text('当前设备可使用')
+                Text(Str.get($r('app.string.keys_import_clip_hint_1')))
                   .fontSize(10).fontColor(OV_TEXT_DIM)
-                Text('剪贴板导入配置')
+                Text(Str.get($r('app.string.keys_import_clip_hint_2')))
                   .fontSize(10).fontColor(OV_TEXT_DIM)
               }
             }
@@ -2926,7 +2932,7 @@ export struct CustomKeyOverlay {
     Column() {
       // 标题栏
       Row() {
-        Text('添加按键').fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
+        Text(Str.get($r('app.string.keys_add_key'))).fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
         Blank()
         Text('✕').fontSize(14).fontColor('#99FFFFFF')
           .width(28).height(28).textAlign(TextAlign.Center)
@@ -2939,7 +2945,7 @@ export struct CustomKeyOverlay {
       // 水平分类标签
       Scroll() {
         Row({ space: 6 }) {
-          ForEach(KEY_PRESET_CATEGORIES, (category: KeyPresetCategory, index: number) => {
+          ForEach(this.presetCategories, (category: KeyPresetCategory, index: number) => {
             Text(category.name)
               .fontSize(12)
               .fontColor(this.addPanelCategoryIdx === index ? OV_TEXT_WHITE : '#80FFFFFF')
@@ -2968,7 +2974,7 @@ export struct CustomKeyOverlay {
           space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
           if (this.isGroupCategory()) {
             // "按键组" 分类：显示多种蜂窝排列模板
-            Text('⬡ 横排3')
+            Text(Str.get($r('app.string.keys_hex_row3')))
               .fontSize(12).fontColor(OV_TEXT_BRIGHT).fontWeight(FontWeight.Bold)
               .constraintSize({ minWidth: 42 })
               .padding({ left: 8, right: 8 })
@@ -2978,7 +2984,7 @@ export struct CustomKeyOverlay {
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick(() => { this.addHoneycombCluster('row3'); })
 
-            Text('⬡ 蜂窝7')
+            Text(Str.get($r('app.string.keys_hex_honeycomb7')))
               .fontSize(12).fontColor(OV_TEXT_BRIGHT).fontWeight(FontWeight.Bold)
               .constraintSize({ minWidth: 42 })
               .padding({ left: 8, right: 8 })
@@ -2988,7 +2994,7 @@ export struct CustomKeyOverlay {
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.9 })
               .onClick(() => { this.addHoneycombCluster('hex7'); })
 
-            Text('⬡ 2行交错')
+            Text(Str.get($r('app.string.keys_hex_2rows')))
               .fontSize(12).fontColor(OV_TEXT_BRIGHT).fontWeight(FontWeight.Bold)
               .constraintSize({ minWidth: 42 })
               .padding({ left: 8, right: 8 })
@@ -3032,7 +3038,7 @@ export struct CustomKeyOverlay {
     Column({ space: 8 }) {
       // 标题栏
       Row() {
-        Text('✨ AI 按键推荐').fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
+        Text(Str.get($r('app.string.keys_ai_title'))).fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
         Blank()
         Text('✕').fontSize(14).fontColor('#99FFFFFF')
           .width(28).height(28).textAlign(TextAlign.Center)
@@ -3050,7 +3056,7 @@ export struct CustomKeyOverlay {
 
       // 输入区
       Row({ space: 8 }) {
-        TextInput({ placeholder: '输入游戏名，如: 原神、GTA V', text: this.aiGameInput })
+        TextInput({ placeholder: Str.get($r('app.string.keys_ai_placeholder')), text: this.aiGameInput })
           .layoutWeight(1)
           .height(36)
           .fontSize(13)
@@ -3064,7 +3070,7 @@ export struct CustomKeyOverlay {
           .onChange((value: string) => { this.aiGameInput = value; })
           .onSubmit(() => { this.requestAiRecommendation(); })
 
-        Button(this.aiLoading ? '...' : '生成')
+        Button(this.aiLoading ? '...' : Str.get($r('app.string.keys_ai_generate')))
           .height(36)
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
@@ -3142,13 +3148,13 @@ export struct CustomKeyOverlay {
 
               // 应用按钮
               Row({ space: 12 }) {
-                Button('替换当前布局')
+                Button(Str.get($r('app.string.keys_ai_replace')))
                   .height(32).fontSize(12).fontWeight(FontWeight.Bold)
                   .backgroundColor('#D06060')
                   .borderRadius(16)
                   .onClick(() => { this.applyAiKeys(true); })
 
-                Button('追加到当前布局')
+                Button(Str.get($r('app.string.keys_ai_append')))
                   .height(32).fontSize(12).fontWeight(FontWeight.Bold)
                   .backgroundColor('#50C080')
                   .borderRadius(16)
@@ -3178,8 +3184,8 @@ export struct CustomKeyOverlay {
   PropertyPanel() {
     Column() {
       Row() {
-        Text(this.getSelectedKey()?.action.type === 'keyMenu' ? '快捷菜单属性' :
-          (this.getSelectedKey()?.action.type === 'mouseLook' ? '视角滑动区属性' : '按键属性'))
+        Text(this.getSelectedKey()?.action.type === 'keyMenu' ? Str.get($r('app.string.keys_props_menu')) :
+          (this.getSelectedKey()?.action.type === 'mouseLook' ? Str.get($r('app.string.keys_props_look')) : Str.get($r('app.string.keys_props_key'))))
           .fontSize(16).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Bold)
         Blank()
         Text('✕').fontSize(14).fontColor('#99FFFFFF')
@@ -3194,12 +3200,12 @@ export struct CustomKeyOverlay {
         Column({ space: 8 }) {
           // 标签编辑
           Row() {
-            Text('标签').fontSize(12).fontColor(OV_TEXT_MEDIUM).width(36)
+            Text(Str.get($r('app.string.keys_prop_label'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 36 }).padding({ right: 6 })
             TextInput({ text: this.getSelectedKey()?.label ?? '' })
               .layoutWeight(1).height(32).fontSize(OV_FONT_LG)
               .fontColor(OV_TEXT_WHITE).backgroundColor(OV_BG_CARD_LIGHTER)
               .borderRadius(8).padding({ left: 8, right: 8 })
-              .maxLength(8)
+              .maxLength(KEY_LABEL_MAX_LENGTH)
               .onChange((value: string) => { this.updateSelectedKeyProp('label', value); })
           }
           .width('100%').padding({ left: 4, right: 4 })
@@ -3207,7 +3213,7 @@ export struct CustomKeyOverlay {
           // 图标编辑（可选，设置后优先于标签显示）
           Column({ space: 4 }) {
             Row({ space: 6 }) {
-              Text('图标').fontSize(12).fontColor(OV_TEXT_MEDIUM).width(36)
+              Text(Str.get($r('app.string.keys_prop_icon'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 36 }).padding({ right: 6 })
               if (this.getSelectedKey()?.icon && getButtonIconResource(this.getSelectedKey()!.icon!)) {
                 Image(getButtonIconResource(this.getSelectedKey()!.icon!)!)
                   .width(22).height(22)
@@ -3216,14 +3222,14 @@ export struct CustomKeyOverlay {
                   .padding(3)
                   .borderRadius(6).backgroundColor(OV_BG_CARD_LIGHTER)
               }
-              Text(this.getSelectedKey()?.icon ? '更换' : '设置图标')
+              Text(this.getSelectedKey()?.icon ? Str.get($r('app.string.keys_icon_change')) : Str.get($r('app.string.keys_icon_set')))
                 .fontSize(11).fontColor(OV_ACCENT_BLUE).fontWeight(FontWeight.Medium)
                 .padding({ left: 8, right: 8 }).height(28)
                 .borderRadius(14).backgroundColor('#15FFFFFF')
                 .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
                 .onClick(() => { this.propIconPickerOpen = !this.propIconPickerOpen; })
               if (this.getSelectedKey()?.icon) {
-                Text('清除')
+                Text(Str.get($r('app.string.keys_icon_clear')))
                   .fontSize(11).fontColor('#FF8080').fontWeight(FontWeight.Medium)
                   .padding({ left: 8, right: 8 }).height(28)
                   .borderRadius(14).backgroundColor('#15FFFFFF')
@@ -3243,12 +3249,12 @@ export struct CustomKeyOverlay {
           if (this.getSelectedKey()?.action.type !== 'keyMenu') {
             Column({ space: 4 }) {
               Row() {
-                Text('键值').fontSize(12).fontColor(OV_TEXT_MEDIUM).width(36)
+                Text(Str.get($r('app.string.keys_prop_value'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 36 }).padding({ right: 6 })
                 Text(getActionDisplayName(this.getSelectedKey()?.action ?? { type: 'keyboard', vk: 0 } as KeyboardAction))
                   .fontSize(12).fontColor(OV_ACCENT_BLUE).fontWeight(FontWeight.Medium)
                   .layoutWeight(1).maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.propActionPickerOpen ? '收起' : '更改')
+                Text(this.propActionPickerOpen ? Str.get($r('app.string.keys_collapse')) : Str.get($r('app.string.keys_change')))
                   .fontSize(11).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                   .padding({ left: 8, right: 8 }).height(28)
                   .borderRadius(14).backgroundColor(OV_BG_TRACK)
@@ -3270,16 +3276,16 @@ export struct CustomKeyOverlay {
 
           if (this.getSelectedKey()?.action.type === 'keyMenu') {
             Row({ space: 8 }) {
-              Text('执行后').fontSize(12).fontColor(OV_TEXT_MEDIUM)
-              Button((this.getSelectedKey()?.action as KeyMenuAction).autoClose !== false ? '自动收起 ✓' : '自动收起')
+              Text(Str.get($r('app.string.keys_after_run'))).fontSize(12).fontColor(OV_TEXT_MEDIUM)
+              Button((this.getSelectedKey()?.action as KeyMenuAction).autoClose !== false ? Str.get($r('app.string.keys_auto_close_on')) : Str.get($r('app.string.keys_auto_close')))
                 .fontSize(12).height(32).backgroundColor(OV_BG_TRACK).fontColor(OV_TEXT_WHITE)
                 .onClick(() => { this.updateKeyMenuAutoClose(this.selectedKeyId, true); })
-              Button((this.getSelectedKey()?.action as KeyMenuAction).autoClose === false ? '保持展开 ✓' : '保持展开')
+              Button((this.getSelectedKey()?.action as KeyMenuAction).autoClose === false ? Str.get($r('app.string.keys_keep_open_on')) : Str.get($r('app.string.keys_keep_open')))
                 .fontSize(12).height(32).backgroundColor(OV_BG_TRACK).fontColor(OV_TEXT_WHITE)
                 .onClick(() => { this.updateKeyMenuAutoClose(this.selectedKeyId, false); })
             }
             .width('100%').padding({ left: 4, right: 4 })
-            Text('入口可独立拖动和设置外观；菜单项为点按操作，可与常驻按键同时使用。')
+            Text(Str.get($r('app.string.keys_menu_hint')))
               .fontSize(11).fontColor(OV_TEXT_DIM).width('100%')
           }
 
@@ -3289,26 +3295,26 @@ export struct CustomKeyOverlay {
 
           // 尺寸/样式 滑块 — 两列紧凑排列
           Row({ space: 12 }) {
-            this.PropertySliderCompact('宽', 30, this.getSelectedKey()?.action.type === 'mouseLook' ? Math.max(30, this.screenWidthVp) : 200, this.getSelectedKey()?.width ?? 60, 'width')
-            this.PropertySliderCompact('高', 30, this.getSelectedKey()?.action.type === 'mouseLook' ? Math.max(30, this.screenHeightVp) : 200, this.getSelectedKey()?.height ?? 60, 'height')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_width')), 30, this.getSelectedKey()?.action.type === 'mouseLook' ? Math.max(30, this.screenWidthVp) : 200, this.getSelectedKey()?.width ?? 60, 'width')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_height')), 30, this.getSelectedKey()?.action.type === 'mouseLook' ? Math.max(30, this.screenHeightVp) : 200, this.getSelectedKey()?.height ?? 60, 'height')
           }
           .width('100%').padding({ left: 4, right: 4 })
 
           Row({ space: 12 }) {
-            this.PropertySliderCompact('透明', 10, 100, this.getSelectedKey()?.opacity ?? 80, 'opacity')
-            this.PropertySliderCompact('字号', 8, 30, this.getSelectedKey()?.fontSize ?? 14, 'fontSize')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_opacity')), 10, 100, this.getSelectedKey()?.opacity ?? 80, 'opacity')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_font')), 8, 30, this.getSelectedKey()?.fontSize ?? 14, 'fontSize')
           }
           .width('100%').padding({ left: 4, right: 4 })
 
           Row({ space: 12 }) {
-            this.PropertySliderCompact('线宽', 0, 6, this.getSelectedKey()?.borderWidth ?? 1, 'borderWidth')
-            this.PropertySliderCompact('圆角', 0, 60, this.getSelectedKey()?.borderRadius ?? 12, 'borderRadius')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_border')), 0, 6, this.getSelectedKey()?.borderWidth ?? 1, 'borderWidth')
+            this.PropertySliderCompact(Str.get($r('app.string.keys_prop_radius')), 0, 60, this.getSelectedKey()?.borderRadius ?? 12, 'borderRadius')
           }
           .width('100%').padding({ left: 4, right: 4 })
 
           // 位置微调
           Row({ space: 8 }) {
-            Text('微调').fontSize(11).fontColor(OV_TEXT_MEDIUM).width(28)
+            Text(Str.get($r('app.string.keys_prop_nudge'))).fontSize(11).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 28 })
             Text('←')
               .fontSize(14).fontColor(OV_TEXT_WHITE)
               .width(28).height(28).textAlign(TextAlign.Center)
@@ -3346,13 +3352,13 @@ export struct CustomKeyOverlay {
             Row({ space: 12 }) {
               // 形状 + 模式 — 紧凑行内
               Row({ space: 6 }) {
-                this.ShapeChip('方', 'rect')
-                this.ShapeChip('圆', 'circle')
+                this.ShapeChip(Str.get($r('app.string.keys_shape_rect')), 'rect')
+                this.ShapeChip(Str.get($r('app.string.keys_shape_circle')), 'circle')
                 this.ShapeChip('⬡', 'hexagon')
                 Text('|').fontSize(10).fontColor('#30FFFFFF')
                 if (this.getSelectedKey()?.action.type !== 'keyMenu') {
-                  this.BehaviorChip('点触', 'momentary')
-                  this.BehaviorChip('切换', 'toggle')
+                  this.BehaviorChip(Str.get($r('app.string.keys_behavior_tap')), 'momentary')
+                  this.BehaviorChip(Str.get($r('app.string.keys_behavior_toggle')), 'toggle')
                 }
               }
               .justifyContent(FlexAlign.End)
@@ -3363,7 +3369,7 @@ export struct CustomKeyOverlay {
           // 颜色行 — 底色 + 字色 并排
           Row({ space: 16 }) {
             Row() {
-              Text('底色').fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
+              Text(Str.get($r('app.string.keys_prop_bg'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
               Row({ space: 5 }) {
                 ForEach(BG_COLOR_PRESETS, (color: string) => {
                   Text('')
@@ -3379,7 +3385,7 @@ export struct CustomKeyOverlay {
             }
 
             Row() {
-              Text('字色').fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
+              Text(Str.get($r('app.string.keys_prop_text_color'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
               Row({ space: 5 }) {
                 ForEach(TEXT_COLOR_PRESETS, (color: string) => {
                   Text('')
@@ -3398,7 +3404,7 @@ export struct CustomKeyOverlay {
 
           // 按压色
           Row() {
-            Text('按压').fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
+            Text(Str.get($r('app.string.keys_prop_pressed'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).margin({ right: 6 })
             Row({ space: 5 }) {
               ForEach(PRESSED_COLOR_PRESETS, (color: string) => {
                 Text('')
@@ -3416,8 +3422,8 @@ export struct CustomKeyOverlay {
 
           // 振动反馈
           Row({ space: 6 }) {
-            Text('振动').fontSize(12).fontColor(OV_TEXT_MEDIUM).width(36)
-            ForEach(HAPTIC_OPTIONS, (opt: [string, string]) => {
+            Text(Str.get($r('app.string.keys_prop_haptic'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 36 })
+            ForEach(HAPTIC_OPTIONS, (opt: [string, Resource]) => {
               Text(opt[1])
                 .fontSize(12)
                 .fontColor((this.getSelectedKey()?.haptic ?? 'light') === opt[0] ? '#FF000000' : OV_TEXT_WHITE)
@@ -3433,16 +3439,16 @@ export struct CustomKeyOverlay {
 
           // 层级管理
           Row({ space: 8 }) {
-            Text('层级').fontSize(12).fontColor(OV_TEXT_MEDIUM).width(36)
+            Text(Str.get($r('app.string.keys_prop_layer'))).fontSize(12).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 36 })
             Text(`${this.getSelectedKey()?.layer ?? 0}`)
               .fontSize(12).fontColor(OV_TEXT_WHITE).width(24).textAlign(TextAlign.Center)
-            Text('↓ 下移')
+            Text(Str.get($r('app.string.keys_layer_down')))
               .fontSize(12).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
               .padding({ left: 8, right: 8 }).height(28)
               .borderRadius(14).backgroundColor(OV_BG_TRACK)
               .border({ width: 1, color: '#20FFFFFF' })
               .onClick(() => { this.updateSelectedKeyProp('layer', (this.getSelectedKey()?.layer ?? 0) - 1); })
-            Text('↑ 上移')
+            Text(Str.get($r('app.string.keys_layer_up')))
               .fontSize(12).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
               .padding({ left: 8, right: 8 }).height(28)
               .borderRadius(14).backgroundColor(OV_BG_TRACK)
@@ -3455,7 +3461,7 @@ export struct CustomKeyOverlay {
           if (this.getSelectedKey()?.action.type === 'wheelPad' || this.getSelectedKey()?.action.type === 'keyMenu') {
             Column({ space: 6 }) {
               Row() {
-                Text(this.getSelectedKey()?.action.type === 'keyMenu' ? '菜单项' : '轮盘分区')
+                Text(this.getSelectedKey()?.action.type === 'keyMenu' ? Str.get($r('app.string.keys_menu_items')) : Str.get($r('app.string.keys_wheel_segments')))
                   .fontSize(12).fontColor(OV_TEXT_BRIGHT).fontWeight(FontWeight.Medium)
                 Blank()
                 Text('+')
@@ -3474,16 +3480,16 @@ export struct CustomKeyOverlay {
                       .fontSize(10).fontColor(OV_TEXT_DIM)
                       .width(16).textAlign(TextAlign.Center)
                     TextInput({ text: seg.label })
-                      .width(50).height(28).fontSize(11)
+                      .width(this.getSelectedKey()?.action.type === 'keyMenu' ? 84 : 50).height(28).fontSize(11)
                       .fontColor(OV_TEXT_WHITE).backgroundColor(OV_BG_CARD_LIGHTER)
                       .borderRadius(6).padding({ left: 6, right: 6 })
-                      .maxLength(this.getSelectedKey()?.action.type === 'keyMenu' ? 8 : 6)
+                      .maxLength(this.getSelectedKey()?.action.type === 'keyMenu' ? KEY_LABEL_MAX_LENGTH : WHEEL_LABEL_MAX_LENGTH)
                       .onChange((value: string) => { this.updateSegmentLabel(index ?? 0, value); })
                     Text(getActionDisplayName(seg.action))
                       .fontSize(11).fontColor(OV_ACCENT_BLUE)
                       .layoutWeight(1).maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    Text('改')
+                    Text(Str.get($r('app.string.keys_edit_short')))
                       .fontSize(11).fontColor(OV_TEXT_WHITE).fontWeight(FontWeight.Medium)
                       .padding({ left: 8, right: 8 }).height(24)
                       .borderRadius(12).backgroundColor(OV_BG_TRACK)
@@ -3505,7 +3511,7 @@ export struct CustomKeyOverlay {
                   .width('100%')
 
                   if (this.getSelectedKey()?.action.type === 'keyMenu') {
-                    Button('自定义组合键 / 按键序列', { type: ButtonType.Normal })
+                    Button(Str.get($r('app.string.keys_custom_combo')), { type: ButtonType.Normal })
                       .height(30).fontSize(11).fontColor(OV_ACCENT_BLUE)
                       .backgroundColor(OV_BG_TRACK).borderRadius(8)
                       .onClick(() => { this.editMenuShortcut(index ?? 0); })
@@ -3563,7 +3569,7 @@ export struct CustomKeyOverlay {
             const current = this.getActionItems()[itemIndex];
             if (!current) return;
             this.pushUndoState();
-            current.label = data.name.trim().substring(0, 8) || item.label;
+            current.label = data.name.trim().substring(0, KEY_LABEL_MAX_LENGTH) || item.label;
             current.action = {
               type: 'shortcut', keys: data.keys.slice(),
               keySequence: data.keySequence?.map((step: number[]) => step.slice()),
@@ -3658,8 +3664,16 @@ export struct CustomKeyOverlay {
 
   /** 用于分区编辑的简化预设列表（排除复合类型） */
   private static readonly SEGMENT_PICKER_CATEGORIES: string[] = [
-    '常用键', '功能键', '鼠标', '手柄', '方向键', '字母', '数字', '符号', '快捷键',
+    KeyPresetCategoryIds.COMMON, KeyPresetCategoryIds.FUNCTION, KeyPresetCategoryIds.MOUSE,
+    KeyPresetCategoryIds.GAMEPAD, KeyPresetCategoryIds.DPAD, KeyPresetCategoryIds.LETTERS,
+    KeyPresetCategoryIds.NUMBERS, KeyPresetCategoryIds.SYMBOLS, KeyPresetCategoryIds.SHORTCUT,
   ];
+
+  /** 分类 id 对应的显示名称，找不到时退回 id 本身 */
+  private categoryLabel(id: string): string {
+    const category = findKeyPresetCategory(this.presetCategories, id);
+    return category !== undefined ? category.name : id;
+  }
 
   @Builder
   SegmentActionPicker(segIndex: number) {
@@ -3667,8 +3681,8 @@ export struct CustomKeyOverlay {
       // 分类选择
       Scroll() {
         Row({ space: 4 }) {
-          ForEach(CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES, (catName: string, catIdx?: number) => {
-            Text(catName)
+          ForEach(CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES, (catId: string, catIdx?: number) => {
+            Text(this.categoryLabel(catId))
               .fontSize(10)
               .fontColor(this.segmentPickerCategoryIdx === (catIdx ?? 0) ? OV_TEXT_WHITE : OV_TEXT_DIM)
               .fontWeight(FontWeight.Medium)
@@ -3677,7 +3691,7 @@ export struct CustomKeyOverlay {
               .backgroundColor(this.segmentPickerCategoryIdx === (catIdx ?? 0) ? OV_ACCENT_BLUE : '#15FFFFFF')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => { this.segmentPickerCategoryIdx = catIdx ?? 0; })
-          }, (catName: string) => catName)
+          }, (catId: string) => catId)
         }
       }
       .scrollable(ScrollDirection.Horizontal)
@@ -3707,48 +3721,45 @@ export struct CustomKeyOverlay {
 
   /** 获取当前分类下的按键预设 */
   private getSegmentPickerPresets(): KeyPreset[] {
-    const catName = CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES[this.segmentPickerCategoryIdx];
-    if (!catName) return [];
-    for (let i = 0; i < KEY_PRESET_CATEGORIES.length; i++) {
-      if (KEY_PRESET_CATEGORIES[i].name === catName) {
-        // 过滤掉复合类型（摇杆、十字键、轮盘等不适合作为分区动作的类型）
-        return KEY_PRESET_CATEGORIES[i].presets.filter((p: KeyPreset): boolean => {
-          if (this.getSelectedKey()?.action.type === 'keyMenu') return isKeyMenuItemAction(p.action);
-          const t = p.action.type;
-          return t !== 'mouseLook' && t !== 'analogStick' && t !== 'dpad' && t !== 'wheelPad' && t !== 'digitalStick';
-        });
-      }
-    }
-    return [];
+    const catId = CustomKeyOverlay.SEGMENT_PICKER_CATEGORIES[this.segmentPickerCategoryIdx];
+    if (!catId) return [];
+    const category = findKeyPresetCategory(this.presetCategories, catId);
+    if (category === undefined) return [];
+    // 过滤掉复合类型（摇杆、十字键、轮盘等不适合作为分区动作的类型）
+    return category.presets.filter((p: KeyPreset): boolean => {
+      if (this.getSelectedKey()?.action.type === 'keyMenu') return isKeyMenuItemAction(p.action);
+      const t = p.action.type;
+      return t !== 'mouseLook' && t !== 'analogStick' && t !== 'dpad' && t !== 'wheelPad' && t !== 'digitalStick';
+    });
   }
 
   /** 属性面板用的 action 分类（复用添加面板的分类，排除按键组/数字摇杆等复合类型） */
   private static readonly PROP_ACTION_CATEGORIES: string[] = [
-    '常用键', '功能键', '鼠标', '手柄', '方向键', '字母', '数字', '符号', '特殊功能', '快捷键',
+    KeyPresetCategoryIds.COMMON, KeyPresetCategoryIds.FUNCTION, KeyPresetCategoryIds.MOUSE,
+    KeyPresetCategoryIds.GAMEPAD, KeyPresetCategoryIds.DPAD, KeyPresetCategoryIds.LETTERS,
+    KeyPresetCategoryIds.NUMBERS, KeyPresetCategoryIds.SYMBOLS, KeyPresetCategoryIds.SPECIAL,
+    KeyPresetCategoryIds.SHORTCUT,
   ];
 
   /** 获取属性面板 action 选择器当前分类下的预设 */
   private getPropActionPresets(): KeyPreset[] {
-    const catName = CustomKeyOverlay.PROP_ACTION_CATEGORIES[this.propActionCategoryIdx];
-    if (!catName) return [];
-    for (let i = 0; i < KEY_PRESET_CATEGORIES.length; i++) {
-      if (KEY_PRESET_CATEGORIES[i].name === catName) {
-        // 连续区域需要独立控件，不能作为普通按钮的按下/释放绑定。
-        return KEY_PRESET_CATEGORIES[i].presets.filter((preset: KeyPreset) => preset.action.type !== 'mouseLook');
-      }
-    }
-    return [];
+    const catId = CustomKeyOverlay.PROP_ACTION_CATEGORIES[this.propActionCategoryIdx];
+    if (!catId) return [];
+    const category = findKeyPresetCategory(this.presetCategories, catId);
+    if (category === undefined) return [];
+    // 连续区域需要独立控件，不能作为普通按钮的按下/释放绑定。
+    return category.presets.filter((preset: KeyPreset) => preset.action.type !== 'mouseLook');
   }
 
-  /** 属性面板：键值选择器（复用 KEY_PRESET_CATEGORIES） */
+  /** 属性面板：键值选择器（复用 presetCategories） */
   @Builder
   PropActionPicker() {
     Column({ space: 4 }) {
       // 分类选择
       Scroll() {
         Row({ space: 4 }) {
-          ForEach(CustomKeyOverlay.PROP_ACTION_CATEGORIES, (catName: string, catIdx?: number) => {
-            Text(catName)
+          ForEach(CustomKeyOverlay.PROP_ACTION_CATEGORIES, (catId: string, catIdx?: number) => {
+            Text(this.categoryLabel(catId))
               .fontSize(10)
               .fontColor(this.propActionCategoryIdx === (catIdx ?? 0) ? OV_TEXT_WHITE : OV_TEXT_DIM)
               .fontWeight(FontWeight.Medium)
@@ -3757,7 +3768,7 @@ export struct CustomKeyOverlay {
               .backgroundColor(this.propActionCategoryIdx === (catIdx ?? 0) ? OV_ACCENT_BLUE : '#15FFFFFF')
               .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.95 })
               .onClick(() => { this.propActionCategoryIdx = catIdx ?? 0; })
-          }, (catName: string) => catName)
+          }, (catId: string) => catId)
         }
       }
       .scrollable(ScrollDirection.Horizontal)
@@ -3848,21 +3859,21 @@ export struct CustomKeyOverlay {
   @Builder
   MouseLookProperties() {
     Column({ space: 8 }) {
-      Text('仅滑动转视角，轻触、长按和双击均不点击。其他手指可同时操作按键。')
+      Text(Str.get($r('app.string.keys_look_hint')))
         .fontSize(12).fontColor(OV_TEXT_MEDIUM)
       Text(this.getMouseLookAction().region === 'custom'
-        ? '自由区域：拖动区域或右下角手柄调整大小和位置。切换到左右半屏会恢复整半屏。'
-        : '左右半屏会跟随当前画面尺寸；需要自定义范围时请选择“自由区域”。')
+        ? Str.get($r('app.string.keys_look_custom_hint'))
+        : Str.get($r('app.string.keys_look_half_hint')))
         .fontSize(11).fontColor(OV_TEXT_DIM)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       Row({ space: 8 }) {
-        this.MouseLookRegionChip('左半屏', 'leftHalf')
-        this.MouseLookRegionChip('右半屏', 'rightHalf')
-        this.MouseLookRegionChip('自由区域', 'custom')
+        this.MouseLookRegionChip(Str.get($r('app.string.keys_look_left')), 'leftHalf')
+        this.MouseLookRegionChip(Str.get($r('app.string.keys_look_right')), 'rightHalf')
+        this.MouseLookRegionChip(Str.get($r('app.string.keys_look_custom')), 'custom')
       }
       Row({ space: 8 }) {
-        Text('灵敏度').fontSize(12).fontColor(OV_TEXT_MEDIUM)
+        Text(Str.get($r('app.string.keys_sensitivity'))).fontSize(12).fontColor(OV_TEXT_MEDIUM)
         Slider({ value: this.getMouseLookAction().sensitivity ?? 1.5, min: 0.1, max: 5, step: 0.1 })
           .layoutWeight(1).blockColor(OV_ACCENT_BLUE)
           .onChange((value: number, mode: SliderChangeMode) => {
@@ -3872,12 +3883,12 @@ export struct CustomKeyOverlay {
         Text(`${(this.getMouseLookAction().sensitivity ?? 1.5).toFixed(1)}x`)
           .fontSize(11).fontColor(OV_TEXT_DIM)
       }
-      Text('0.1x 慢 · 1.5x 默认 · 5.0x 快')
+      Text(Str.get($r('app.string.keys_sensitivity_scale')))
         .fontSize(10).fontColor(OV_TEXT_DIM)
         .width('100%')
         .textAlign(TextAlign.Center)
       Row() {
-        Text('反转 Y 轴').fontSize(12).fontColor(OV_TEXT_MEDIUM)
+        Text(Str.get($r('app.string.keys_invert_y'))).fontSize(12).fontColor(OV_TEXT_MEDIUM)
         Blank()
         Toggle({ type: ToggleType.Switch, isOn: this.getMouseLookAction().invertY ?? false })
           .onChange((value: boolean) => {
@@ -3891,7 +3902,7 @@ export struct CustomKeyOverlay {
   @Builder
   PropertySliderCompact(label: string, min: number, max: number, value: number, propName: string) {
     Row() {
-      Text(label).fontSize(11).fontColor(OV_TEXT_MEDIUM).width(28)
+      Text(label).fontSize(11).fontColor(OV_TEXT_MEDIUM).maxLines(1).constraintSize({ minWidth: 28 }).padding({ right: 4 })
       Slider({ value: value, min: min, max: max, step: 1, style: SliderStyle.OutSet })
         .layoutWeight(1)
         .blockColor(OV_ACCENT_BLUE).blockSize({ width: 12, height: 12 })

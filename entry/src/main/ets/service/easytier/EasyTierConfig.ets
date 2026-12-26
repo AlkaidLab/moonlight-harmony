@@ -14,6 +14,7 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { CryptoUtil } from '../../utils/CryptoUtil';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 import { EasyTierConfiguration, EasyTierEnrollmentRecord } from './EasyTierTypes';
 
 /** Android V+ 使用的回环地址；127.0.0.3 避开 127.0.0.1 上可能的本地服务。 */
@@ -186,7 +187,7 @@ interface TrustedHostEntry {
 /** EasyTier 信任主机文件：只信任已开通主机的公钥，禁止中继与代理网段。 */
 export function trustedHostsJson(hostPublicKeyHex: string): string {
   if (!isUsablePublicKey(hostPublicKeyHex)) {
-    throw new Error('主机公钥无效');
+    throw new Error(Str.get($r('app.string.main_et_host_pubkey_invalid')));
   }
   const entry: TrustedHostEntry = {
     pubkey: base64OfHex(hostPublicKeyHex),
@@ -227,16 +228,16 @@ export function renderEasyTierConfig(instance: string, record: EasyTierEnrollmen
   loopback: string = EASYTIER_LOOPBACK): string {
   const config = record.configuration;
   if (!validateEasyTierConfiguration(config)) {
-    throw new Error('EasyTier 配置校验失败');
+    throw new Error(Str.get($r('app.string.main_et_config_verify_failed')));
   }
   if (!/^[0-9a-f]{64}$/.test(privateKeyHex) || privateKeyHex === '0'.repeat(64)) {
-    throw new Error('设备私钥无效');
+    throw new Error(Str.get($r('app.string.main_et_device_privkey_invalid')));
   }
   if (!isUsablePublicKey(record.clientPublicKeyHex)) {
-    throw new Error('设备公钥无效');
+    throw new Error(Str.get($r('app.string.main_et_device_pubkey_invalid')));
   }
   if (trustedHostsPath.trim().length === 0) {
-    throw new Error('信任主机文件路径为空');
+    throw new Error(Str.get($r('app.string.main_et_trusted_hosts_path_empty')));
   }
 
   const lines: string[] = [];

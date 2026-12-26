@@ -2,6 +2,9 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 
+const settingValueIds = loadArkTsModule('entry/src/main/ets/model/SettingValueIds.ets', {},
+  ['GridPositionIds', 'PerfOverlayOrientationIds']);
+
 function deferred() {
   let resolve;
   const promise = new Promise(r => { resolve = r; });
@@ -31,6 +34,7 @@ function fixture(options = {}) {
     async quitApp() { this.quits++; await pending.promise; return true; }
   }
   const { StreamViewModel } = loadArkTsModule('entry/src/main/ets/viewmodel/StreamViewModel.ets', {
+    ...settingValueIds,
     Observed: value => value,
     getDefaultOverlayConfig: () => ({}),
     SettingsService: { getInstance: () => ({}) },

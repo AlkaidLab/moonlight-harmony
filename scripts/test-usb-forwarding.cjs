@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
+const { loadArkTsModule, stripTypes, Str } = require('./test-helpers/load-arkts.cjs');
 
 function device(address, productName, ifaceClass) {
   return {
@@ -158,6 +158,7 @@ test('microphone toggle retains its saved state on write failure and allows retr
   let backups = 0;
   let cached = true;
   const page = require('node:vm').runInNewContext(js + '\nnew Page()', {
+    Str, $r: name => name.replace('app.string.', ''),
     SettingsKeys: { USB_DUALSENSE_MIC: 'mic' },
     SettingsService: { async readDualSenseMic() { return cached; } },
     PreferencesUtil: { async put(key, value) {

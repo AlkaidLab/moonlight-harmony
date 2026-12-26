@@ -13,6 +13,7 @@ import { SettingsService, BandwidthProbeSettings } from '../SettingsService';
 import { ConnectionPath, ConnectionPathInfo, ConnectionPathService } from './ConnectionPathService';
 import { StringUtil } from '../../utils/StringUtil';
 import { Logger } from '../../common/Logger';
+import { Str } from '../../common/Str';
 
 export const METERED_BANDWIDTH_PROBE_MAX_BYTES: number = 320 * 1024;
 
@@ -327,7 +328,7 @@ export class BandwidthProbeService {
         return null;
       }
       if (data.byteLength !== bytes) {
-        throw new Error('探测响应长度不匹配');
+        throw new Error(Str.get($r('app.string.stream_probe_length')));
       }
 
       // 第一个服务端允许的样本含冷建连与 mTLS 握手开销，仅作预热；
