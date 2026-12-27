@@ -8,6 +8,7 @@
 #define LOG_TAG "UsbIpTunnel"
 #include "usbip_tunnel.h"
 
+#include <chrono>
 #include <cstring>
 #include <cstdio>
 #include <thread>
@@ -54,30 +55,47 @@ void PumpDualSense(int localFd, int remoteFd, SSL *ssl, Active active) {
     } up, down;
     auto retry = [] { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; };
     short readWait = POLLIN, writeWait = 0;
-    while (active()) {
-        const bool canRead = down.empty() && !writeWait;
+    // A reset may arrive with readable data. Drain from that side only,
+    // including short writes to its peer, without extending shutdown forever.
+    using Clock = std::chrono::steady_clock;
+    auto deadline = Clock::time_point::max();
+    bool localEnd = false, remoteEnd = false;
+    constexpr short terminal = POLLHUP | POLLERR;
+    while (active() && Clock::now() < deadline) {
+        const bool canRead = !localEnd && down.empty() && !writeWait;
         const bool buffered = canRead && readWait == POLLIN && SSL_pending(ssl) > 0;
         pollfd fds[2]{};
         fds[0].fd = localFd;
         fds[1].fd = remoteFd;
-        if (up.empty()) fds[0].events |= POLLIN;
+        if (!remoteEnd && up.empty()) fds[0].events |= POLLIN;
         if (!down.empty()) fds[0].events |= POLLOUT;
         if (canRead) fds[1].events |= readWait;
         if (writeWait) fds[1].events |= writeWait;
-        const bool immediate = buffered || (!up.empty() && !writeWait && readWait != POLLOUT);
-        const int rc = ::poll(fds, 2, immediate ? 0 : 500);
+        const bool immediate = buffered || (!remoteEnd && !up.empty() && !writeWait && readWait != POLLOUT);
+        // poll reports HUP/ERR even with events=0. Ignore that descriptor
+        // while its last chunk is blocked on the surviving peer.
+        if (remoteEnd && !down.empty()) fds[1].fd = -1;
+        if (localEnd && !up.empty()) fds[0].fd = -1;
+        const int rc = ::poll(fds, 2, immediate ? 0 : (localEnd || remoteEnd ? 20 : 500));
         if (rc < 0 && errno == EINTR) continue;
-        if (rc < 0 || ((fds[0].revents | fds[1].revents) & (POLLERR | POLLNVAL))) return;
+        if (rc < 0 || ((fds[0].revents | fds[1].revents) & POLLNVAL)) return;
         if (!rc && !immediate) continue;
-        if (up.empty() && (fds[0].revents & (POLLIN | POLLHUP))) {
+        if ((fds[0].revents | fds[1].revents) & terminal) {
+            if (!localEnd && !remoteEnd) deadline = Clock::now() + std::chrono::milliseconds(100);
+            localEnd |= (fds[0].revents & terminal) != 0;
+            remoteEnd |= (fds[1].revents & terminal) != 0;
+            if (localEnd && (remoteEnd || readWait == POLLOUT)) return;
+        }
+        if (!remoteEnd && up.empty() && (fds[0].revents & (POLLIN | terminal))) {
             const auto n = ::recv(localFd, up.data, sizeof(up.data), MSG_DONTWAIT);
-            if (!n || (n < 0 && !retry())) return;
+            if (!n || (n < 0 && (localEnd || !retry()))) return;
             if (n > 0) {
                 up.pos = 0;
                 up.end = static_cast<int>(n);
             }
         }
-        if (!up.empty() && readWait != POLLOUT && (!writeWait || (fds[1].revents & writeWait))) {
+        if (remoteEnd && writeWait) return; // TLS write retry cannot be replaced by a read.
+        if (!remoteEnd && !up.empty() && readWait != POLLOUT && (!writeWait || (fds[1].revents & writeWait))) {
             ERR_clear_error();
             const int n = SSL_write(ssl, up.data + up.pos, up.end - up.pos);
             if (n > 0) {
@@ -90,7 +108,7 @@ void PumpDualSense(int localFd, int remoteFd, SSL *ssl, Active active) {
                 else return;
             }
         }
-        if (down.empty() && !writeWait && (buffered || (fds[1].revents & readWait))) {
+        if (!localEnd && down.empty() && !writeWait && (buffered || remoteEnd || (fds[1].revents & readWait))) {
             ERR_clear_error();
             const int n = SSL_read(ssl, down.data, sizeof(down.data));
             if (n > 0) {
@@ -99,6 +117,7 @@ void PumpDualSense(int localFd, int remoteFd, SSL *ssl, Active active) {
                 readWait = POLLIN;
             } else {
                 const int error = SSL_get_error(ssl, n);
+                if (remoteEnd) return; // No further input can satisfy a TLS retry.
                 if (error == SSL_ERROR_WANT_READ) readWait = POLLIN;
                 else if (error == SSL_ERROR_WANT_WRITE) readWait = POLLOUT;
                 else return;
@@ -106,10 +125,9 @@ void PumpDualSense(int localFd, int remoteFd, SSL *ssl, Active active) {
         }
         if (!down.empty() && (canRead || (fds[0].revents & POLLOUT))) {
             const auto n = ::send(localFd, down.data + down.pos, down.end - down.pos, MSG_DONTWAIT | MSG_NOSIGNAL);
-            if (!n || (n < 0 && !retry())) return;
+            if (!n || (n < 0 && (localEnd || !retry()))) return;
             if (n > 0) down.pos += static_cast<int>(n);
         }
-        if ((fds[0].revents | fds[1].revents) & POLLHUP) return;
     }
 }
 

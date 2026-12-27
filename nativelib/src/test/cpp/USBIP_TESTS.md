@@ -56,8 +56,11 @@ Coverage:
    `SET_INTERFACE` with the expected nonzero alternate and `ok=true`, then
    `ISO OUT` with nonzero actual bytes. Check physical feedback and button
    input together for at least one minute. An import alone proves neither.
-3. Cancel a queued silent batch and check that the following vibration still plays.
-   Cancel a queued vibration and verify it does not play. Verify the original silent intervals are preserved.
+3. Hold the first three tagged transfers in flight. Cancel an undispatched
+   fourth batch and verify it never reaches the device. Repeat with silent
+   and vibrating fourth batches. The remaining batches retain their original
+   order and samples, including silence. No gap replaces a cancelled batch.
+   Once submitted, a successful UNLINK does not guarantee physical cancellation.
    Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no

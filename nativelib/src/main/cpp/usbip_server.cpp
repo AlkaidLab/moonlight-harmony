@@ -177,7 +177,6 @@ bool discardBytes(int fd, size_t remaining) {
 // request can represent the individual packet lengths or completion status.
 struct IsoUrb {
     bool pipeline = false;
-    // Set only for the negotiated queue extension. No extra bytes on the wire.
     std::shared_ptr<IsoRequest> request = std::make_shared<IsoRequest>();
     std::vector<uint8_t> reply;
     std::chrono::steady_clock::time_point deadline;
@@ -434,6 +433,8 @@ struct IsoQueue {
     bool disabled = false;
     static constexpr size_t kWindow = 4;
     static constexpr size_t kCapacity = 16;
+    // Only undispatched batches can be withdrawn. After dispatch UNLINK
+    // retires the reply, but cannot guarantee cancellation on the device.
     static constexpr size_t kPlaybackWindow = 3;
 
     static void MarkPipeline(IsoUrb &urb) {
@@ -1239,7 +1240,7 @@ void Server::PumpUrbLoop(int clientFd, const DeviceInfo &device,
             const size_t chunk = std::min(remaining, kChunkSize);
             UsbDeviceMemMap *mmap = mapChunk(chunk, true);
             if (!mmap) return Drive::Closed;
-            const bool livePad = iso && device.vendorId == 0x054c && device.productId == 0x0ce6 &&
+            const bool livePad = iso && dualSense &&
                                  pipe.endpoint == 0x84 && chunk >= 64;
             uint8_t snapshot[64];
             const int32_t rc = livePad ? pad.Read(*ddk_, device.deviceId, pipe, mmap, snapshot)
