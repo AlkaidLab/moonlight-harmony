@@ -45,6 +45,18 @@ Coverage:
   connection, and reports a refusal with the failing interface and DDK code
   (the reason the client shows instead of a silent fallback).
 
+## Controlled cancellation (mock dispatcher only)
+
+Run the native test above and check for PASS on
+`tagged haptics retain exact batch positions across UNLINK` and
+`tagged bursts preserve speakers and every non-silent haptic batch`.
+The fixture holds the first three transfers, cancels a queued silent fourth
+or vibrating fifth transfer, and checks the next dispatched payload. The
+burst test verifies channel contents without advancing vibration into silence.
+Cancellation removes a batch without inserting a replacement gap. Once a
+transfer has been submitted, UNLINK cannot guarantee physical cancellation.
+Device logs alone cannot establish sample content or selective cancellation.
+
 ## Issue #214 device checks
 
 1. Use API 18 or later, wireless HDC and a wired DualSense (054c:0ce6).
@@ -56,11 +68,7 @@ Coverage:
    `SET_INTERFACE` with the expected nonzero alternate and `ok=true`, then
    `ISO OUT` with nonzero actual bytes. Check physical feedback and button
    input together for at least one minute. An import alone proves neither.
-3. Cancel a queued silent batch and check that the following vibration still plays.
-   Cancel a queued vibration and verify it does not play. After a move has been
-   dispatched, both transfers must return RET_SUBMIT before their respective
-   RET_UNLINK(-ENOENT), including when hardware completion times out.
-   Stop and restart haptics, then end forwarding during playback. Verify the
+3. Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no
    microphone data. Opt in on a trusted host, grant microphone permission,
@@ -103,10 +111,8 @@ The client always reports actual USB completion to the tunnel.
 A supporting host prefetches real 64-byte reports and tags only endpoint 1
 OUT transfers with ten contiguous 384-byte packets. The host may acknowledge
 eight queued batches early with at most ten outstanding. A disconnect can
-lose previously acknowledged output. The client schedules two or three
-transfers and may move the two haptic channels into preceding unsubmitted
-silence. This changes timing. Speaker samples and the order of non-silent
-haptic batches must remain intact. Capture uses normal confirmation.
+lose previously acknowledged output. The client schedules up to three
+transfers and keeps all four channels in their original batches. Capture uses normal confirmation.
 
 Check old client/new host, new client/old host and new client/new host.
 Compare full hardware callbacks and short packets against HID report counts.
