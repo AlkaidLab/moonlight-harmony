@@ -45,6 +45,18 @@ Coverage:
   connection, and reports a refusal with the failing interface and DDK code
   (the reason the client shows instead of a silent fallback).
 
+## Controlled cancellation (mock dispatcher only)
+
+Run the native test above and check for PASS on
+`tagged haptics retain exact batch positions across UNLINK` and
+`tagged bursts preserve speakers and every non-silent haptic batch`.
+The fixture holds the first three transfers, cancels a queued silent fourth
+or vibrating fifth transfer, and checks the next dispatched payload. The
+burst test verifies channel contents without advancing vibration into silence.
+Cancellation removes a batch without inserting a replacement gap. Once a
+transfer has been submitted, UNLINK cannot guarantee physical cancellation.
+Device logs alone cannot establish sample content or selective cancellation.
+
 ## Issue #214 device checks
 
 1. Use API 18 or later, wireless HDC and a wired DualSense (054c:0ce6).
@@ -56,12 +68,7 @@ Coverage:
    `SET_INTERFACE` with the expected nonzero alternate and `ok=true`, then
    `ISO OUT` with nonzero actual bytes. Check physical feedback and button
    input together for at least one minute. An import alone proves neither.
-3. Hold the first three tagged transfers in flight. Cancel an undispatched
-   fourth batch and verify it never reaches the device. Repeat with silent
-   and vibrating fourth batches. The remaining batches retain their original
-   order and samples, including silence. No gap replaces a cancelled batch.
-   Once submitted, a successful UNLINK does not guarantee physical cancellation.
-   Stop and restart haptics, then end forwarding during playback. Verify the
+3. Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no
    microphone data. Opt in on a trusted host, grant microphone permission,
