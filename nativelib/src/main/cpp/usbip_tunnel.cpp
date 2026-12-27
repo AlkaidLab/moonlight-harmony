@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <arpa/inet.h>
 
+#include <cerrno>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
@@ -39,6 +40,78 @@ constexpr int kConnectTimeoutSec = 10;
 constexpr int kHandshakeTimeoutSec = 15;
 constexpr size_t kMaxHandshakeBytes = 4096;
 constexpr size_t kIoBufferSize = 64 * 1024;
+
+// One fixed buffer per direction. Keep SSL_write arguments stable across
+// WANT_READ/WANT_WRITE and do not read another TLS record during a write retry.
+template<class Active>
+void PumpDualSense(int localFd, int remoteFd, SSL *ssl, Active active) {
+    const int flags = fcntl(remoteFd, F_GETFL, 0);
+    if (flags < 0 || fcntl(remoteFd, F_SETFL, flags | O_NONBLOCK) < 0) return;
+    struct Buffer {
+        uint8_t data[16384];
+        int pos = 0, end = 0;
+        bool empty() const { return pos == end; }
+    } up, down;
+    auto retry = [] { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; };
+    short readWait = POLLIN, writeWait = 0;
+    while (active()) {
+        const bool canRead = down.empty() && !writeWait;
+        const bool buffered = canRead && readWait == POLLIN && SSL_pending(ssl) > 0;
+        pollfd fds[2]{};
+        fds[0].fd = localFd;
+        fds[1].fd = remoteFd;
+        if (up.empty()) fds[0].events |= POLLIN;
+        if (!down.empty()) fds[0].events |= POLLOUT;
+        if (canRead) fds[1].events |= readWait;
+        if (writeWait) fds[1].events |= writeWait;
+        const bool immediate = buffered || (!up.empty() && !writeWait && readWait != POLLOUT);
+        const int rc = ::poll(fds, 2, immediate ? 0 : 500);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0 || ((fds[0].revents | fds[1].revents) & (POLLERR | POLLNVAL))) return;
+        if (!rc && !immediate) continue;
+        if (up.empty() && (fds[0].revents & (POLLIN | POLLHUP))) {
+            const auto n = ::recv(localFd, up.data, sizeof(up.data), MSG_DONTWAIT);
+            if (!n || (n < 0 && !retry())) return;
+            if (n > 0) {
+                up.pos = 0;
+                up.end = static_cast<int>(n);
+            }
+        }
+        if (!up.empty() && readWait != POLLOUT && (!writeWait || (fds[1].revents & writeWait))) {
+            ERR_clear_error();
+            const int n = SSL_write(ssl, up.data + up.pos, up.end - up.pos);
+            if (n > 0) {
+                up.pos += n;
+                writeWait = 0;
+            } else {
+                const int error = SSL_get_error(ssl, n);
+                if (error == SSL_ERROR_WANT_WRITE) writeWait = POLLOUT;
+                else if (error == SSL_ERROR_WANT_READ) writeWait = POLLIN;
+                else return;
+            }
+        }
+        if (down.empty() && !writeWait && (buffered || (fds[1].revents & readWait))) {
+            ERR_clear_error();
+            const int n = SSL_read(ssl, down.data, sizeof(down.data));
+            if (n > 0) {
+                down.pos = 0;
+                down.end = n;
+                readWait = POLLIN;
+            } else {
+                const int error = SSL_get_error(ssl, n);
+                if (error == SSL_ERROR_WANT_READ) readWait = POLLIN;
+                else if (error == SSL_ERROR_WANT_WRITE) readWait = POLLOUT;
+                else return;
+            }
+        }
+        if (!down.empty() && (canRead || (fds[0].revents & POLLOUT))) {
+            const auto n = ::send(localFd, down.data + down.pos, down.end - down.pos, MSG_DONTWAIT | MSG_NOSIGNAL);
+            if (!n || (n < 0 && !retry())) return;
+            if (n > 0) down.pos += static_cast<int>(n);
+        }
+        if ((fds[0].revents | fds[1].revents) & POLLHUP) return;
+    }
+}
 
 bool WriteAllPlain(int fd, const uint8_t *data, size_t len) {
     size_t off = 0;
@@ -407,6 +480,10 @@ void Tunnel::Run() {
 void Tunnel::Pump(int localFd, void *sslPtr) {
     SSL *ssl = static_cast<SSL *>(sslPtr);
     const int remoteFd = SSL_get_fd(ssl);
+    if (config_.dualSense) {
+        PumpDualSense(localFd, remoteFd, ssl, [this] { return running_.load() && !finished_.load(); });
+        return;
+    }
     uint8_t buf[kIoBufferSize];
 
     while (running_.load() && !finished_.load()) {

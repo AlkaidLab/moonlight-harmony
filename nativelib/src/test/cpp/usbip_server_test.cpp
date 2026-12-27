@@ -41,6 +41,8 @@ void recvBytes(int fd, uint8_t *p, size_t n) {
 // Claim status injected into mockDdk()'s ClaimInterface (capture-less
 // lambdas are the only ones that convert to the DDK function-pointer type).
 std::atomic<int32_t> g_claimStatus{0};
+std::atomic<int> g_readsInFlight{0};
+std::atomic<bool> g_outputInFlight{false}, g_overlap{false};
 std::atomic<unsigned> g_pipeCalls{0};
 std::atomic<unsigned> g_nonHidCalls{0};
 std::atomic<unsigned> g_liveSequence{0};
@@ -119,7 +121,24 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
         }
         if (p->endpoint == 0x84 && p->interfaceHandle == 103) {
             if (g_liveSequence && m->size == 64) {
+                ++g_readsInFlight;
+                if (g_outputInFlight) g_overlap = true;
                 const unsigned n = g_liveSequence++;
+                if (n >= 3000 && n < 3100) {
+                    // W2: replay a delayed press, a duplicate and its release.
+                    const uint8_t seq[] = {144, 148, 147, 148, 149};
+                    const uint32_t ticks[] = {90693117, 90741861, 90729675, 90741861, 90753109};
+                    const unsigned i = std::min(4u, n - 3000);
+                    usleep(1000);
+                    std::memset(m->address, 0, 64);
+                    m->address[0] = 1;
+                    m->address[7] = seq[i];
+                    m->address[8] = i == 2 ? 0x20 : 0;
+                    std::memcpy(m->address + 28, ticks + i, 4);
+                    --g_readsInFlight;
+                    m->transferedLength = 64;
+                    return 0;
+                }
                 // Delay the one-report press past its release. Cross the sensor clock wrap.
                 usleep(n % 3 == 2 ? 5000 : 1000);
                 const uint32_t sensor = uint32_t(n - 3) * 12000;
@@ -132,11 +151,20 @@ std::shared_ptr<usbip::DdkApi> mockDdk(int32_t claimStatus = 0) {
                 if (n == 2005) m->address[33] = 1;
                 if (n == 2007) m->address[37] = 2;
                 m->address[8] = n < 1000 && n % 3 == 2 ? 0x20 : 0x00;
+                --g_readsInFlight;
                 m->transferedLength = 64;
                 return 0;
             }
             if (m->size == 65536) return 27400004; // idle endpoint for pending-queue tests
             m->address[0] = 0x01; m->address[1] = 0x7f; m->transferedLength = 2; return 0;
+        }
+        if (p->endpoint == 3 && p->interfaceHandle == 100 && m->size == 48 && m->address[0] == 2) {
+            g_outputInFlight = true;
+            if (g_readsInFlight) g_overlap = true;
+            usleep(3000);
+            g_outputInFlight = false;
+            m->transferedLength = 48;
+            return 0;
         }
         if (p->endpoint == 0x03 && p->interfaceHandle == 100 &&
             m->size == 2 && m->address[0] == 0x02 && m->address[1] == 0xaa) {
@@ -260,7 +288,7 @@ struct Fixture {
                 field(76) == (status ? status : std::min(0, second)), "bad per-packet result");
     }
     void sendHaptics(uint32_t seq, uint8_t amplitude) {
-        sendSubmit(seq, 0, 1, 3840, {0x44,0x53,0x35,1,0,0,0,0}, 10);
+        sendSubmit(seq, 0, 1, 3840, {0x44,0x53,0x35,0x01,0,0,0,0}, 10);
         std::array<uint8_t, 3840 + 160> bytes{};
         for (size_t i = 0; i < 3840; i += 8) {
             std::memset(bytes.data() + i, seq, 4);
@@ -455,7 +483,7 @@ int main() {
         f.audioReply(71, -5);
         require(transfers == 64, "unsupported packet reached bridge");
     });
-    test("tagged haptics retain ownership until dispatch and reject late UNLINK", [] {
+    test("tagged haptics retain exact batch positions across UNLINK", [] {
         for (unsigned cancel : {4u, 5u, 0u}) {
             using Request = std::shared_ptr<usbip::IsoRequest>;
             std::promise<Request> first, fourth;
@@ -481,19 +509,12 @@ int main() {
             require(b.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "no fourth batch");
             auto req = b.get();
             for (size_t i = 0; i < req->data.size(); ++i) {
-                const auto expected = i % 8 < 4 ? req->seq : (cancel == 5 ? 0u : 77u);
+                const auto expected = i % 8 < 4 ? req->seq : (req->seq == 5 ? 77u : 0u);
                 require(req->data[i] == expected, "wrong speaker or haptic content");
             }
             if (!cancel) {
-                f.sendUnlink(4);
-                f.sendUnlink(5);
-                // Uncompleted transfers time out together. A late UNLINK must
-                // never precede its target, even on the failure path.
-                for (unsigned i = 2; i <= 5; ++i) {
-                    recvBytes(f.fd, reply.data(), reply.size());
-                    require(read32(reply.data() + 4) == i && read32(reply.data()) == 3, "submit order");
-                    if (i >= 4) f.expectUnlink(i, -2);
-                }
+                f.unlink(4);
+                f.unlink(5);
             }
         }
     });
@@ -514,6 +535,8 @@ int main() {
             require(ready.wait_for(std::chrono::seconds(1)) == std::future_status::ready, "transfer stalled");
             auto req = ready.get();
             uint8_t actuator = req->data.at(4);
+            require(actuator == (req->seq == 6 || req->seq == 8 || req->seq == 9 ? req->seq : 0),
+                    "haptics moved into a silent batch");
             if (actuator) played.push_back(actuator);
             for (size_t i = 0; i < req->data.size(); ++i)
                 require(req->data[i] == (i % 8 < 4 ? req->seq : actuator), "haptic or speaker corruption");
@@ -523,6 +546,19 @@ int main() {
             require(read32(reply.data() + 4) == req->seq && read32(reply.data() + 24) == 3840, "bad batch reply");
         }
         require(played == std::vector<uint8_t>({6, 8, 9}), "haptic order or content changed");
+    });
+    test("DualSense HID writes exclude both input workers and resume polling", [] {
+        struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
+        g_liveSequence = 1;
+        g_overlap = false;
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
+        for (unsigned i = 0; i < 20; ++i) {
+            require(f.submit(1, 4, 64).size() == 64, "poll stalled after HID write");
+            std::vector<uint8_t> out(48);
+            out[0] = 2;
+            f.submit(0, 3, 48, {}, out);
+        }
+        require(!g_overlap, "DDK IN overlapped HID OUT");
     });
     test("slow polling retains transient sticks, triggers and touches", [] {
         struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
@@ -536,6 +572,16 @@ int main() {
             require(report[1] == (n == 2001 ? 127 : 0) && report[6] == (n == 2003 ? 255 : 0) &&
                     report[33] == (n == 2005 ? 1 : 0) && report[37] == (n == 2007 ? 2 : 0),
                     "transient field changed");
+        }
+    });
+    test("DualSense gap reorders W2 and removes exact duplicates", [] {
+        struct Reset { ~Reset() { g_liveSequence = 0; } } reset;
+        g_liveSequence = 3000;
+        Fixture f([](const std::shared_ptr<usbip::IsoRequest> &) { return true; });
+        for (unsigned n : {144u, 147u, 148u, 149u}) {
+            const auto data = f.submit(1, 4, 64);
+            require(data.size() == 64 && data[7] == n && data[8] == (n == 147 ? 0x20 : 0),
+                    "reordered or missing one-report press/release");
         }
     });
     test("slow continuous polling skips stale motion", [] {

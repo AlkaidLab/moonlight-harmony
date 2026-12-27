@@ -57,9 +57,7 @@ Coverage:
    `ISO OUT` with nonzero actual bytes. Check physical feedback and button
    input together for at least one minute. An import alone proves neither.
 3. Cancel a queued silent batch and check that the following vibration still plays.
-   Cancel a queued vibration and verify it does not play. After a move has been
-   dispatched, both transfers must return RET_SUBMIT before their respective
-   RET_UNLINK(-ENOENT), including when hardware completion times out.
+   Cancel a queued vibration and verify it does not play. Verify the original silent intervals are preserved.
    Stop and restart haptics, then end forwarding during playback. Verify the
    host detaches only on teardown, local input returns and reimport works.
 4. With DualSense microphone forwarding off, verify the host receives no
@@ -103,10 +101,8 @@ The client always reports actual USB completion to the tunnel.
 A supporting host prefetches real 64-byte reports and tags only endpoint 1
 OUT transfers with ten contiguous 384-byte packets. The host may acknowledge
 eight queued batches early with at most ten outstanding. A disconnect can
-lose previously acknowledged output. The client schedules two or three
-transfers and may move the two haptic channels into preceding unsubmitted
-silence. This changes timing. Speaker samples and the order of non-silent
-haptic batches must remain intact. Capture uses normal confirmation.
+lose previously acknowledged output. The client schedules up to three
+transfers and keeps all four channels in their original batches. Capture uses normal confirmation.
 
 Check old client/new host, new client/old host and new client/new host.
 Compare full hardware callbacks and short packets against HID report counts.
