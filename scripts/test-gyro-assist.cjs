@@ -31,10 +31,10 @@ function fixture(withDevice = true) {
   assist.setStatusCallback(value => { status = value; });
   // Exercise the same wire packet assembly as ordinary stick reports.
   const page = fs.readFileSync(require('node:path').resolve(__dirname, '../entry/src/main/ets/pages/StreamPage.ets'), 'utf8');
-  const method = page.match(/^  private handleGamepadInput\([\s\S]*?^  }/m)[0];
-  const js = stripTypes('class Page {\n' + method + '\n}');
+  const methods = page.match(/^  private (?:async )?(?:handleGamepadInput|initializeGyroAssist|launchStream)\([\s\S]*?^  }/gm);
+  const js = stripTypes('class Page {\n' + methods.join('\n') + '\n}');
   const stream = require('node:vm').runInNewContext(js + '\nnew Page()', {
-    ...gyro, MoonlightControllerType: { XBOX: 1 }
+    ...gyro, TouchMode: { DS5_TOUCHPAD_ZONE: 1 }, MoonlightControllerType: { XBOX: 1 }
   });
   stream.controllerTypes = new Map([[0, 2], [1, 3]]);
   stream.viewModel = { isConnected: true, sendGamepadState: (...args) => packets.push(args) };
@@ -44,12 +44,60 @@ function fixture(withDevice = true) {
     gamepadMotionSensorsEnabled: false, requestedPhysicalMotion: new Set(),
     usbControllerIdToSlot: new Map([[10, 0], [20, 1]]), sensorDataCallback: (...args) => host.push(args)
   };
-  const { GamepadManager } = loadArkTsModule(root + 'GamepadManager.ets', { ...gyro, ...device }, ['GamepadManager']);
+  const { GamepadManager } = loadArkTsModule(root + 'GamepadManager.ets', { ...gyro, ...device, Logger: { info() {} } }, ['GamepadManager']);
+  manager.deviceRemoved = GamepadManager.prototype.deviceRemoved;
   const report = GamepadManager.prototype.reportControllerMotion.bind(manager);
   const tablet = (x, y) => listeners.get(2)({ x, y, z: 0, timestamp: now * 1e6 });
   return { assist, service, manager, report, host, packets, listeners, tablet, stream,
     tick(ms) { now += ms; poll?.(); }, status: () => status };
 }
+
+test('same-page launch after disposal restores the gyro source and packet callback', async () => {
+  const { assist, stream, report, packets } = fixture();
+  const noop = () => {};
+  Object.assign(stream, {
+    resetStreamFrameHints: noop, configureStreamFrameHints: noop, requestStreamFocus: noop,
+    scheduleUnhandledUsbDetection: noop, xComponentController: { getXComponentSurfaceId: noop },
+    gamepadManager: { isMouseEmulationActive: () => false },
+    touchInputHandler: { setDs5TouchpadSink: noop, setDs5TouchpadFeedbackCallback: noop,
+      setDs5TouchpadUnsupportedCallback: noop }
+  });
+  Object.assign(stream.viewModel, {
+    displayInfo: {}, startStreaming: noop, getSession: noop,
+    inputSettings: { gyroAssistEnabled: true, gyroSource: 'controller', gyroSensitivity: 2,
+      gyroInvertX: false, gyroInvertY: false, gyroActivationKey: -1 }
+  });
+  for (let i = 0; i < 2; i++) {
+    assist.dispose();
+    await stream.launchStream();
+    stream.handleGamepadInput(0, state);
+    report(10, 2, 0, 0, -45);
+    assert.equal(packets.at(-1)[4], 16383);
+    assert.equal(assist.source, 'controller');
+  }
+});
+
+test('USB IMU loss restores held GCK input before tablet fallback', () => {
+  for (const source of ['auto', 'controller']) {
+    const { assist, manager, report, packets, tablet } = fixture();
+    Object.assign(manager, {
+      useGameControllerKit: true, getUsbControllerSlot: () => 0, usbDeviceKeyToId: new Map(),
+      controllerIdToDeviceKey: new Map(), usbControllerIdToGcDeviceId: new Map(),
+      vibrationService: { clearControllerSource() {} }, cancelActiveTouchPoints() {}
+    });
+    assist.setSource(source);
+    assist.setEnabled(true);
+    assist.updateGamepadState(0, { ...state, rightStickX: 900, leftTrigger: 77 });
+    report(10, 2, 0, 0, -45);
+    assert.equal(packets.at(-1)[4], 17283);
+    manager.deviceRemoved({ getControllerId: () => 10, getDeviceKey: () => 'usb' });
+    assert.deepEqual(packets.at(-1), [0, 4, 1000, 2000, 900, 0, 77, 0, 2]);
+    if (source === 'auto') {
+      tablet(0, Math.PI / 4);
+      assert.deepEqual(packets.at(-1), [0, 4, 1000, 2000, 17283, 0, 77, 0, 2]);
+    }
+  }
+});
 
 test('motion-only packets follow the current slot type and connection state', () => {
   const { assist, stream, tablet, packets } = fixture();

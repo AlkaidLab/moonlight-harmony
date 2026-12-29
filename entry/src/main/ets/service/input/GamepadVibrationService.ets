@@ -224,11 +224,16 @@ export class GamepadVibrationService {
 
   // PCM and host IR are mutually exclusive. After a USB failure estimate the
   // two lane envelopes locally and reuse the IR gate, mixer and stop watchdog.
-  handlePcmFallback(slot: number, sequence: number, flags: number, data: ArrayBuffer): void {
-    if (!this.vibrationFeedbackEnabled || this.gameVibrationStrength <= 0 ||
+  // 原生 PCM 已驱动手柄，或该槽位只有 GCK 输入时，只保留机身输出。
+  handlePcmFrame(slot: number, sequence: number, flags: number, data: ArrayBuffer, deviceOnly: boolean): void {
+    if (deviceOnly && this.irUsbRumble.has(slot)) {
+      this.clearIrSource(slot, false);
+    }
+    if ((deviceOnly && !this.shouldRenderDeviceOutput()) ||
+      !this.vibrationFeedbackEnabled || this.gameVibrationStrength <= 0 ||
       !this.isValidControllerNumber(slot)) return;
     const frame = pcmToIr(slot, sequence, flags, data, Date.now() * 1000);
-    if (frame) this.handleDs5HapticsIrV2(frame);
+    if (frame) this.handleDs5HapticsIrV2(frame, deviceOnly);
   }
 
   /**
@@ -238,7 +243,7 @@ export class GamepadVibrationService {
    * SILENT/STREAM_END 只会清理 IR 来源，普通游戏振动和音频来源仍由
    * mixer 持有并继续输出。
    */
-  handleDs5HapticsIrV2(frame: Ds5HapticsIrV2Frame): void {
+  handleDs5HapticsIrV2(frame: Ds5HapticsIrV2Frame, deviceOnly: boolean = false): void {
     if (!this.vibrationFeedbackEnabled || this.gameVibrationStrength <= 0) {
       return;
     }
@@ -298,11 +303,10 @@ export class GamepadVibrationService {
       this.armIrWatchdog(controllerNumber);
       return;
     }
-    this.irUsbRumble.set(controllerNumber, motors);
     this.irDeviceRumble.set(controllerNumber, motors);
     this.armIrWatchdog(controllerNumber);
-
-    if (this.usbDriverService.getControllerCount() > 0) {
+    if (!deviceOnly) this.irUsbRumble.set(controllerNumber, motors);
+    if (!deviceOnly && this.usbDriverService.getControllerCount() > 0) {
       this.scheduleIrUsbRender(controllerNumber);
     }
     this.renderMixedDevice(false);

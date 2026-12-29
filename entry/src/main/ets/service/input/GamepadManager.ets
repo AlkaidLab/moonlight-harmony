@@ -2402,20 +2402,43 @@ export class GamepadManager implements UsbDriverListener {
         return null;
       }
       Logger.info('GamepadManager', 'DualSense ISO OUT 探测成功，启用原生 PCM 触觉');
+      let output: DualSenseController = pad;
       let closed = false;
       const session: Ds5PcmSession = {
         push: (slot: number, sequence: number, flags: number, data: ArrayBuffer): void => {
-          if (closed || !pad.isReady() || this.getUsbControllerSlot(pad) !== slot) return;
-          if (pad.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) {
-            pad.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
-          } else {
-            this.vibrationService.handlePcmFallback(slot, sequence, flags, data);
+          if (closed) return;
+          // PCM 是会话级协商。热插拔后按当前槽位路由，不能向旧对象或其他槽位发送。
+          const controllers = this.usbDriverService.getControllers();
+          const current = controllers.find((controller: AbstractController) =>
+            controller.isReady() && this.getUsbControllerSlot(controller) === slot);
+          if (!current) {
+            if (this.useGameControllerKit && Array.from(this.gcDeviceIdToSlot.values()).includes(slot)) {
+              this.vibrationService.handlePcmFrame(slot, sequence, flags, data, true);
+            }
+            return;
           }
+          if (!(current instanceof DualSenseController)) return;
+          if (current !== output && (!output.isReady() || !controllers.includes(output))) {
+            output.closePcm();
+            output = current;
+            // 每个新对象仅探测一次，等待期间以及失败后走马达回退。
+            if (current.isDdkPolling() && current.getProductId() === ProductId.DUALSENSE) {
+              current.openPcm().then((ok: boolean) => {
+                if (ok && !closed && output === current && current.isReady() &&
+                  this.getUsbControllerSlot(current) === slot) {
+                  this.listener?.onGamepadCapabilitiesChanged?.(slot, MoonlightControllerType.PS);
+                }
+              }).catch((err: Error) => Logger.warn('GamepadManager', 'PCM 重连失败: ' + err));
+            }
+          }
+          const nativePcm = current === output && (current.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) !== 0;
+          if (nativePcm) current.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
+          this.vibrationService.handlePcmFrame(slot, sequence, flags, data, nativePcm);
         },
         close: (): void => {
           if (closed) return;
           closed = true;
-          pad.closePcm();
+          output.closePcm();
         }
       };
       return session;
@@ -2629,12 +2652,10 @@ export class GamepadManager implements UsbDriverListener {
    */
   deviceRemoved(controller: AbstractController): void {
     const controllerId = controller.getControllerId();
-    const gyroSlot = this.usbControllerIdToSlot.get(controllerId);
-    if (gyroSlot !== undefined) GyroAssistService.getInstance().removeController(gyroSlot);
     const deviceKey = controller.getDeviceKey();
     Logger.info('GamepadManager', `[GAMEPAD-USB] 设备移除: ID=${controllerId}, Key=${deviceKey}`);
 
-    // 混合模式：GCK 管理设备生命周期，这里只清理震动路由记录
+    // 混合模式保留 GCK 输入，仅移除 USB 提供的体感、触摸和反馈。
     if (this.useGameControllerKit) {
       const slot = this.getUsbControllerSlot(controller);
       this.usbDeviceKeyToId.delete(deviceKey);
@@ -2642,14 +2663,18 @@ export class GamepadManager implements UsbDriverListener {
       this.usbControllerIdToGcDeviceId.delete(controllerId);
       this.usbControllerIdToSlot.delete(controllerId);
       if (slot !== undefined) {
+        GyroAssistService.getInstance().removeControllerMotion(slot);
         this.vibrationService.clearControllerSource(slot);
         this.cancelActiveTouchPoints(slot);
       }
-      Logger.info('GamepadManager', `[GAMEPAD-USB] 混合模式: 清理震动路由记录`);
+      Logger.info('GamepadManager', '[GAMEPAD-USB] 混合模式: 已清理 USB 路由');
       return;
     }
 
     if (!this.connectedDevices.has(controllerId)) return;
+
+    const gyroSlot = this.usbControllerIdToSlot.get(controllerId);
+    if (gyroSlot !== undefined) GyroAssistService.getInstance().removeController(gyroSlot);
 
     // 防抖：某些手柄（如雷蛇）频繁闪断导致反复 disconnect/reconnect toast。
     // 延迟处理移除事件，如果设备在延迟内通过 deviceAdded 重新出现则取消移除。

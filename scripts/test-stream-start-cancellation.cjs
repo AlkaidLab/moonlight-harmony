@@ -211,6 +211,20 @@ function sessionFixture(pcm = {}) {
   return { makeSession, calls, StreamingSession };
 }
 
+test('stopping during a pending PCM probe closes its result before native init', async () => {
+  let finish;
+  const probe = new Promise(resolve => { finish = resolve; });
+  const { StreamingSession } = sessionFixture({ prepareDs5Pcm: () => probe });
+  const session = new StreamingSession();
+  const calls = [];
+  session.nativeModule = { init() { calls.push('init'); } };
+  const pending = session.initializeNative();
+  session.userInitiatedStop = true;
+  finish({ close() { calls.push('close'); } });
+  await pending;
+  assert.deepEqual(calls, ['close']);
+});
+
 test('PCM registration requires a probed controller and rejects callbacks from old sessions', async () => {
   const calls = [];
   const pcm = { close: () => calls.push('close'), push: slot => calls.push(slot) };

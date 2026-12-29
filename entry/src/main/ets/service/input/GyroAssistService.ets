@@ -238,9 +238,7 @@ export class GyroAssistService {
         live = true;
         return;
       }
-      const wasController = this.useController(pad);
-      pad.lastMotionMs = -1;
-      if (wasController) this.resetStick(slot, pad);
+      this.clearControllerMotion(slot, pad);
       changed = true;
     });
     if (!live) {
@@ -248,6 +246,20 @@ export class GyroAssistService {
       this.watchdog = -1;
     }
     if (changed) this.syncSource();
+  }
+
+  private clearControllerMotion(slot: number, pad: GyroSlot): void {
+    const wasController = this.useController(pad);
+    pad.lastMotionMs = -1;
+    if (wasController) this.resetStick(slot, pad);
+  }
+
+  // 混合模式的按键和摇杆仍由 GCK 持有。
+  removeControllerMotion(slot: number): void {
+    const pad = this.slots.get(slot);
+    if (!pad || pad.lastMotionMs < 0) return;
+    this.clearControllerMotion(slot, pad);
+    this.syncSource();
   }
 
   removeController(slot: number): void {

@@ -133,7 +133,8 @@ async function testPcmFallback() {
   const motors = [];
   class DualSenseController {
     caps = 0x47f;
-    isReady() { return true; }
+    ready = true;
+    isReady() { return this.ready; }
     isDdkPolling() { return true; }
     getProductId() { return 0x0ce6; }
     getDeviceKey() { return 'pad'; }
@@ -155,9 +156,10 @@ async function testPcmFallback() {
   }, ['GamepadVibrationService']);
   const vibrationService = new GamepadVibrationService(usb, new Map([['pad', 0]]));
   vibrationService.renderMixedDevice = () => {};
-  const manager = { usbDriverService: usb, vibrationService, getUsbControllerSlot: () => 0 };
+  const manager = { usbDriverService: usb, vibrationService, getUsbControllerSlot: () => 0,
+    useGameControllerKit: true, gcDeviceIdToSlot: new Map([['wired', 0], ['bluetooth', 1]]) };
   const prepare = gamepadMethods({
-    DualSenseController, ControllerCapabilities, ...types, Logger,
+    DualSenseController, ControllerCapabilities, ...types, Logger, MoonlightControllerType: { PS: 2 },
     SettingsService: { getInstance: () => ({ getInputSettings: async () => settings }) }
   }).prepareDs5Pcm.bind(manager);
   assert.equal(await prepare(), null); // USB/IP owns the device.
@@ -169,20 +171,60 @@ async function testPcmFallback() {
   assert.ok(output);
   const bytes = new Int16Array(480).fill(8000).buffer;
   output.push(0, 1, 1, bytes);
+  assert.equal(vibrationService.irDeviceRumble.size, 0); // Automatic mode uses the USB actuator.
+  vibrationService.vibrationMode = '协同';
+  output.push(0, 2, 0, bytes);
+  assert.ok(vibrationService.irDeviceRumble.has(0));
+  output.push(1, 1, 1, bytes);
+  assert.ok(vibrationService.irDeviceRumble.has(1));
+  assert.equal(vibrationService.irUsbRumble.size, 0);
+  assert.deepEqual(motors, ['pcm', 'pcm']); // Neither slot adds a second motor output.
+  output.push(1, 2, 2, new ArrayBuffer(0));
+  assert.equal(vibrationService.irDeviceRumble.has(1), false);
+  vibrationService.vibrationMode = '自动';
   pad.caps &= ~0x200; // ISO short write or timeout closed the playback pipe.
   output.push(1, 2, 0, bytes);
-  assert.deepEqual(motors, ['pcm']);
-  output.push(0, 2, 0, bytes);
-  assert.ok(motors[1][0] > 0 && motors[1][1] > 0);
+  assert.deepEqual(motors, ['pcm', 'pcm']);
+  output.push(0, 3, 0, bytes);
+  assert.ok(motors[2][0] > 0 && motors[2][1] > 0);
   output.push(0, 1, 0, new ArrayBuffer(960));
-  assert.equal(motors.length, 2); // Old silence cannot stop a newer effect.
-  output.push(0, 3, 2, new ArrayBuffer(0));
+  assert.equal(motors.length, 3); // Old silence cannot stop a newer effect.
+  output.push(0, 4, 2, new ArrayBuffer(0));
   assert.deepEqual(motors.at(-1), [0, 0]);
   output.close();
   output.close();
   output.push(0, 4, 1, bytes);
   assert.equal(motors.at(-1), 'closed');
   assert.equal(motors.filter(x => x === 'closed').length, 1);
+
+  for (const succeeds of [true, false]) {
+    motors.length = 0;
+    const original = new DualSenseController();
+    pads[0] = original;
+    const session = await prepare();
+    original.ready = false;
+    const replacement = new DualSenseController();
+    pads[0] = replacement;
+    let finish, probes = 0;
+    replacement.openPcm = () => new Promise(resolve => { probes++; finish = resolve; });
+    replacement.playPcm = () => motors.push('replacement');
+    session.push(0, 1, 1, bytes);
+    assert.ok(motors.at(-1)[0] > 0);
+    if (succeeds) replacement.caps |= 0x200;
+    finish(succeeds);
+    await Promise.resolve();
+    session.push(0, 2, 0, bytes);
+    assert.equal(probes, 1);
+    if (succeeds) {
+      assert.ok(motors.includes('replacement'));
+      assert.equal(vibrationService.irUsbRumble.has(0), false);
+    } else {
+      assert.ok(vibrationService.irUsbRumble.has(0));
+    }
+    session.push(0, 3, 2, new ArrayBuffer(0));
+    session.close();
+    assert.equal(motors.at(-1), 'closed');
+  }
 }
 
 function testArrival() {

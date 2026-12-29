@@ -1709,6 +1709,9 @@ struct StreamPage {
       if (this.pageDisposed || this.viewModel.isStopping || this.streamExiting) return;
     }
 
+    // 停止会话会释放体感监听，同页重连也要重新绑定。
+    this.initializeGyroAssist();
+
     // 将区域 DS5 触控板绑定到本次会话的 controller slot 0。
     this.touchInputHandler.setDs5TouchpadSink(this.viewModel.getSession());
     this.touchInputHandler.setDs5TouchpadFeedbackCallback((feedback: Ds5TouchpadFeedback): void => {
@@ -1888,9 +1891,6 @@ struct StreamPage {
           this.startMouseKeepAlive();
         }
       }
-
-      // 初始化体感助手
-      this.initializeGyroAssist();
 
       // 本地光标显示控制
       // showLocalCursor=true 时保持本地系统光标可见（双光标模式，需配合绝对鼠标模式使用）
