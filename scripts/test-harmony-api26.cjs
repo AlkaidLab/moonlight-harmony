@@ -574,3 +574,78 @@ test('missing socket snapshot stops Network Boost without interrupting the strea
   assert.equal(f.calls.boostStop, 1);
   assert.deepEqual(f.calls.boostStopGenerations, [1]);
 });
+
+function navigationFixture(deviceInfo) {
+  class NavPathInfo {
+    constructor(name, param) { this.name = name; this.param = param; }
+  }
+  class NavPathStack {
+    requests = [];
+    pushes = [];
+    preloadPath(info, options) {
+      this.requests.push({ info, options });
+      return Promise.resolve();
+    }
+    pushPath(info) { this.pushes.push(info); }
+    pushPathByName(name, param) { this.pushes.push({ name, param }); }
+  }
+  return loadArkTsModule('entry/src/main/ets/common/AppNav.ets',
+    { NavPathInfo, NavPathStack, deviceInfo, Logger: { info() {}, warn() {} } }, ['AppNav']).AppNav;
+}
+
+test('navigation uses the ordinary route on API 12 and 26.0.0', () => {
+  for (const device of [{ sdkApiVersion: 12 }, { sdkApiVersion: 26, apiAvailable: () => false }]) {
+    const nav = navigationFixture(device);
+    nav.preload('SettingsPageV2');
+    nav.push('SettingsPageV2');
+    assert.equal(nav.stack.requests.length, 0);
+    assert.equal(nav.stack.pushes[0].name, 'SettingsPageV2');
+  }
+});
+
+test('navigation reuses only the paired host requested, and handles late eviction', async () => {
+  const nav = navigationFixture({ sdkApiVersion: 26, apiAvailable: v => v === '26.0.1' });
+  const { requests, pushes } = nav.stack;
+  nav.preload('AppListPageV2', 'a');
+  nav.preload('AppListPageV2', 'b');
+  nav.preload('SettingsPageV2');
+  await Promise.resolve();
+  assert.equal(requests.length, 2);
+  assert.equal(pushes.length, 0);
+  nav.push('AppListPageV2', { computerId: 'b' });
+  assert.equal(pushes[0].param.computerId, 'b');
+  nav.push('AppListPageV2', { computerId: 'a' });
+  assert.equal(pushes[1], requests[0].info);
+  nav.preload('AppListPageV2', 'c');
+  requests[0].options.onDestroy();
+  nav.push('AppListPageV2', { computerId: 'c' });
+  assert.equal(pushes[2], requests[2].info);
+  requests[1].options.onDestroy();
+  nav.push('SettingsPageV2');
+  assert.notEqual(pushes[3], requests[1].info);
+  assert.equal(pushes[3].name, 'SettingsPageV2');
+});
+
+test('failed preloads leave settings and stream navigation usable', async () => {
+  const nav = navigationFixture({ sdkApiVersion: 26, apiAvailable: () => true });
+  nav.stack.preloadPath = () => Promise.reject(new Error('memory'));
+  nav.preload('SettingsPageV2');
+  await new Promise(resolve => setImmediate(resolve));
+  nav.push('SettingsPageV2');
+  nav.stack.preloadPath = () => { throw new Error('unsupported'); };
+  nav.preload('SettingsPageV2');
+  nav.push('StreamPage', { appId: 4 });
+  assert.deepEqual(nav.stack.pushes, [{ name: 'SettingsPageV2', param: undefined },
+    { name: 'StreamPage', param: { appId: 4 } }]);
+});
+
+test('app cards adapt to split windows, short viewports and wide desktops', () => {
+  const { appGridRows } = loadArkTsModule('entry/src/main/ets/components/AppCard.ets',
+    { AppSpacing: { Small: 8, Medium: 12, Large: 16, XLarge: 24 } }, ['appGridRows']);
+  assert.equal(appGridRows(360, 720, 6), 2);
+  assert.equal(appGridRows(680, 360, 6), 1);
+  assert.equal(appGridRows(680, 500, 6), 2);
+  assert.equal(appGridRows(1250, 700, 6), 1);
+  assert.equal(appGridRows(1250, 700, 12), 2);
+  assert.equal(appGridRows(680, 500, 1), 1);
+});
