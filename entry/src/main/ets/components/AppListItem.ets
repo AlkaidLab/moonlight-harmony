@@ -36,7 +36,7 @@ export struct AppListItem {
         Image('file://' + this.app.localIconPath)
           .width(ITEM_ICON_SIZE)
           .height(ITEM_ICON_SIZE)
-          .objectFit(ImageFit.Cover)
+          .objectFit(ImageFit.Contain)
           .borderRadius(AppSizes.RadiusMedium)
           .draggable(false)
       } else if (!this.app.iconLoaded && this.app.iconUrl) {

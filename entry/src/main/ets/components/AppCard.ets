@@ -8,8 +8,9 @@
  * (at your option) any later version.
  */
 
+import { BoxArtCache } from '../service/BoxArtCache';
 import { ObservableApp } from '../viewmodel/AppViewModel';
-import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
+import { AppColors, AppSizes } from '../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
 // 应用卡片尺寸常量
@@ -17,13 +18,18 @@ const CARD_WIDTH = 160;
 const CARD_ICON_HEIGHT = 120;
 const CARD_TITLE_HEIGHT = 40;
 
-// Measure the actual scroll area, excluding search, title and display selector.
+// Use the page orientation, independent of search and display controls.
 export function appGridRows(width: number, height: number, count: number): number {
-  const twoRows = 2 * (CARD_ICON_HEIGHT + CARD_TITLE_HEIGHT) + AppSpacing.Medium +
-    AppSpacing.Small + AppSpacing.XLarge;
-  const columns = Math.max(1, Math.floor((width - 2 * AppSpacing.Large + AppSpacing.Medium) /
-    (CARD_WIDTH + AppSpacing.Medium)));
-  return height >= twoRows && count > columns ? 2 : 1;
+  return width > 0 && height >= width && count > 5 ? 2 : 1;
+}
+
+// Allow up to 12% total cropping on one axis, including 5:4 and 3:2. Other artwork
+// keeps its original framing over a blurred backdrop from the same file.
+export function needsBoxArtBackdrop(width: number, height: number): boolean {
+  if (width <= 0 || height <= 0) return false;
+  const scaledWidth = width * CARD_ICON_HEIGHT;
+  const scaledHeight = height * CARD_WIDTH;
+  return Math.min(scaledWidth, scaledHeight) * 100 < Math.max(scaledWidth, scaledHeight) * 88;
 }
 
 /**
@@ -39,7 +45,15 @@ export struct AppCard {
   @State private isPressed: boolean = false;
   @State private isFocused: boolean = false;
   @State private imageLoadFailed: boolean = false;
+  @State private useBackdrop: boolean = false;
+  @State private backdropPath: string = '';
+  private visible: boolean = false;
+  private requestedPath: string = '';
   private lastIconPath: string = '';
+
+  aboutToAppear(): void {
+    this.lastIconPath = this.app.localIconPath;
+  }
 
   /**
    * 卡片实例在刷新时会被复用（ForEach key 只含 id），
@@ -49,84 +63,121 @@ export struct AppCard {
     if (this.app.localIconPath !== this.lastIconPath) {
       this.lastIconPath = this.app.localIconPath;
       this.imageLoadFailed = false;
+      this.useBackdrop = false;
+      this.backdropPath = '';
+      this.requestedPath = '';
     }
+  }
+
+  private requestBackdrop(): void {
+    const path = this.app.localIconPath;
+    if (!this.visible || !this.useBackdrop || !path || path === this.requestedPath) return;
+    this.requestedPath = path;
+    BoxArtCache.get(path).then((cached: string) => {
+      if (path === this.requestedPath && path === this.app.localIconPath) this.backdropPath = cached;
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.visible = false;
+    this.requestedPath = '';
+  }
+
+  @Builder
+  private BoxArt(path: string) {
+    Stack() {
+      if (this.backdropPath) {
+        Image('file://' + this.backdropPath)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .interpolation(ImageInterpolation.Medium)
+          .opacity(0.65)
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+      }
+      Image('file://' + path)
+        .width('100%')
+        .height('100%')
+        .objectFit(this.useBackdrop ? ImageFit.Contain : ImageFit.Cover)
+        .draggable(false)
+        .onComplete(event => {
+          if (event && path === this.app.localIconPath && event.width > 0 && event.height > 0) {
+            this.useBackdrop = needsBoxArtBackdrop(event.width, event.height);
+            this.requestBackdrop();
+          }
+        })
+        .onError(() => {
+          if (path === this.app.localIconPath) this.imageLoadFailed = true;
+        })
+    }
+    .width('100%')
+    .height(CARD_ICON_HEIGHT)
+    .backgroundColor(this.useBackdrop ? '#101620' : AppColors.SurfaceDark)
+    .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
+    .clip(true)
   }
 
   build() {
     Column() {
       // 图标区域
-      Stack({ alignContent: Alignment.TopStart }) {
-        if (this.app.localIconPath && !this.imageLoadFailed) {
-          Image('file://' + this.app.localIconPath)
-            .width('100%')
-            .height(CARD_ICON_HEIGHT)
-            .objectFit(ImageFit.Cover)
-            .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
-            .draggable(false)
-            .onError(() => {
-              this.imageLoadFailed = true;
-            })
-        } else if (!this.app.iconLoaded && this.app.iconUrl) {
-          Column() {
-            LoadingProgress()
-              .width(32)
-              .height(32)
-              .color(AppColors.TextSecondary)
-          }
-          .width('100%')
-          .height(CARD_ICON_HEIGHT)
-          .justifyContent(FlexAlign.Center)
-          .backgroundColor(AppColors.SurfaceDark)
-          .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
-        } else {
-          Column() {
-            SymbolGlyph($r('sys.symbol.gamecontroller_fill'))
-              .fontSize(48)
-              .fontColor([AppColors.TextSecondary])
-          }
-          .width('100%')
-          .height(CARD_ICON_HEIGHT)
-          .justifyContent(FlexAlign.Center)
-          .backgroundColor(AppColors.SurfaceDark)
-          .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
+      if (this.app.localIconPath && !this.imageLoadFailed) {
+        this.BoxArt(this.app.localIconPath)
+      } else if (!this.app.iconLoaded && this.app.iconUrl) {
+        Column() {
+          LoadingProgress()
+            .width(32)
+            .height(32)
+            .color(AppColors.TextSecondary)
         }
+        .width('100%')
+        .height(CARD_ICON_HEIGHT)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(AppColors.SurfaceDark)
+        .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
+      } else {
+        Column() {
+          SymbolGlyph($r('sys.symbol.gamecontroller_fill'))
+            .fontSize(48)
+            .fontColor([AppColors.TextSecondary])
+        }
+        .width('100%')
+        .height(CARD_ICON_HEIGHT)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(AppColors.SurfaceDark)
+        .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
+      }
 
-        // 运行中指示器
+      // 状态放在名称栏，避免遮挡海报标题。
+      Row({ space: 4 }) {
+        Text(this.app.name)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.TextPrimary)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center)
+          .lineHeight(16)
+          .layoutWeight(1)
         if (this.app.isRunning) {
-          Row() {
-            Ellipse()
-              .width(6)
-              .height(6)
-              .fill(AppColors.Online)
-            Text('运行中')
-              .fontSize(10)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.Online)
-              .margin({ left: 4 })
-          }
-          .padding({ left: 8, right: 10, top: 4, bottom: 4 })
-          .backgroundColor('rgba(0, 0, 0, 0.7)')
-          .borderRadius(12)
-          .margin({ left: 6, top: 6 })
+          Text('运行中')
+            .fontSize(10)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.TextPrimary)
+            .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+            .backgroundColor('#304CAF50')
+            .borderRadius(10)
         }
       }
       .width('100%')
-      .height(CARD_ICON_HEIGHT)
-
-      // 应用名称
-      Text(this.app.name)
-        .fontSize(12)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.TextPrimary)
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .textAlign(TextAlign.Center)
-        .lineHeight(16)
-        .width('100%')
-        .height(CARD_TITLE_HEIGHT)
-        .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+      .height(CARD_TITLE_HEIGHT)
+      .padding({ left: 6, right: 6, top: 4, bottom: 4 })
     }
     .width(CARD_WIDTH)
+    .onVisibleAreaChange([0], (visible: boolean) => {
+      this.visible = visible;
+      if (visible) this.requestBackdrop();
+    })
     .backgroundColor(AppColors.CardBackground)
     .borderRadius(AppSizes.RadiusMedium)
     .borderWidth(this.app.isRunning ? 2 : 1)

@@ -639,13 +639,64 @@ test('failed preloads leave settings and stream navigation usable', async () => 
     { name: 'StreamPage', param: { appId: 4 } }]);
 });
 
-test('app cards adapt to split windows, short viewports and wide desktops', () => {
-  const { appGridRows } = loadArkTsModule('entry/src/main/ets/components/AppCard.ets',
-    { AppSpacing: { Small: 8, Medium: 12, Large: 16, XLarge: 24 } }, ['appGridRows']);
-  assert.equal(appGridRows(360, 720, 6), 2);
-  assert.equal(appGridRows(680, 360, 6), 1);
-  assert.equal(appGridRows(680, 500, 6), 2);
-  assert.equal(appGridRows(1250, 700, 6), 1);
-  assert.equal(appGridRows(1250, 700, 12), 2);
-  assert.equal(appGridRows(680, 500, 1), 1);
+const { appGridRows, needsBoxArtBackdrop } = loadArkTsModule(
+  'entry/src/main/ets/components/AppCard.ets', {}, ['appGridRows', 'needsBoxArtBackdrop']);
+
+test('landscape stays on one row, portrait switches only above five filtered apps', () => {
+  for (const count of [0, 1, 5, 6, 12, 50]) {
+    assert.equal(appGridRows(680, 500, count), 1);
+    assert.equal(appGridRows(1250, 700, count), 1);
+    assert.equal(appGridRows(360, 720, count), count > 5 ? 2 : 1);
+    assert.equal(appGridRows(900, 1200, count), count > 5 ? 2 : 1);
+  }
+  assert.equal(appGridRows(0, 0, 12), 1);
+});
+
+test('box art keeps posters, squares and banners intact while near 4:3 covers fill the card', () => {
+  for (const [width, height] of [[600, 900], [512, 512], [1920, 1080], [460, 215], [351, 300], [400, 263]]) {
+    assert.equal(needsBoxArtBackdrop(width, height), true);
+  }
+  for (const [width, height] of [[800, 600], [500, 400], [600, 400], [352, 300], [400, 264], [0, 0]]) {
+    assert.equal(needsBoxArtBackdrop(width, height), false);
+  }
+});
+
+test('box art bounds decoding, shares work and refreshes only stale backgrounds', async () => {
+  const files = new Map([['a', { mtimeNs: 1 }], ['b', { mtime: 1 }]]);
+  let shortWrite = false;
+  const fileIo = {
+    OpenMode: { CREATE: 1, WRITE_ONLY: 2, TRUNC: 4 },
+    async stat(path) {
+      if (!files.has(path)) throw new Error('missing');
+      return files.get(path);
+    },
+    async open(path) { return { fd: path }; },
+    async write(fd, data) {
+      files.set(fd, { size: data.byteLength, mtimeNs: 2, mtime: 2 });
+      return shortWrite ? 0 : data.byteLength;
+    },
+    async close() {},
+    async rename(from, to) { files.set(to, files.get(from)); files.delete(from); },
+    async unlink(path) { files.delete(path); }
+  };
+  const { BoxArtCache, backdropDecodeSize } = loadArkTsModule(
+    'entry/src/main/ets/service/BoxArtCache.ets', { fileIo, Logger: { debug() {}, warn() {} } },
+    ['BoxArtCache', 'backdropDecodeSize']);
+  assert.deepEqual({ ...backdropDecodeSize(8000, 100) }, { width: 160, height: 36 });
+  assert.deepEqual({ ...backdropDecodeSize(100, 8000) }, { width: 48, height: 120 });
+  const renders = [];
+  BoxArtCache.render = async path => { renders.push(path); return new ArrayBuffer(12); };
+  const first = BoxArtCache.get('a');
+  assert.equal(BoxArtCache.get('a'), first);
+  const [a, b] = await Promise.all([first, BoxArtCache.get('b')]);
+  assert.ok(a && b && a !== b);
+  assert.equal(await BoxArtCache.get('a'), a);
+  files.set('a', { mtimeNs: 3 });
+  shortWrite = true;
+  assert.equal(await BoxArtCache.get('a'), '');
+  assert.equal(files.has(a + '.tmp'), false);
+  shortWrite = false;
+  assert.equal(await BoxArtCache.get('a'), a);
+  assert.equal(await BoxArtCache.get('b'), b);
+  assert.deepEqual(renders, ['a', 'b', 'a', 'a']);
 });
