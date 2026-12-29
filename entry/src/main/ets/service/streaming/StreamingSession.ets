@@ -2257,21 +2257,19 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   }
 
   private physicalArrival(controllerIndex: number, controllerType: number, hasClick: boolean): ControllerArrival {
-    let capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE;
-    capabilities |= GamepadManager.getInstance().getSensorCapabilities(controllerIndex);
-    // USB 驱动的能力位与 Moonlight 协议对齐。
-    const physicalCaps = GamepadManager.getInstance().getPhysicalControllerCapabilities(controllerIndex);
-    capabilities |= physicalCaps & (LI_CCAP_TRIGGER_RUMBLE | LI_CCAP_BATTERY_STATE | LI_CCAP_DUALSENSE);
+    const manager = GamepadManager.getInstance();
+    const physicalCaps = manager.getPhysicalControllerCapabilities(controllerIndex);
+    const screenTouchpad = this.ds5TouchpadEnabled && controllerIndex === 0;
+    // GCK 的触摸板按键不代表能上报触点坐标。
+    let capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE |
+      manager.getSensorCapabilities(controllerIndex, physicalCaps) |
+      (physicalCaps & (LI_CCAP_TRIGGER_RUMBLE | LI_CCAP_BATTERY_STATE | LI_CCAP_DUALSENSE | LI_CCAP_TOUCHPAD));
+    if (screenTouchpad) capabilities |= LI_CCAP_TOUCHPAD;
     if (this.pcmSession) capabilities |= physicalCaps & LI_CCAP_DS5_HAPTICS_PCM;
-    const hasPhysicalTouchpad = (physicalCaps & LI_CCAP_TOUCHPAD) !== 0;
-    // GCK 只上报触摸板按键，不能据此声明触点坐标能力。
-    if (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
-      capabilities |= LI_CCAP_TOUCHPAD;
-    }
 
     let reportedType = controllerType;
     // 屏幕触摸板可声明 PS 类型，但只有 USB DualSense 驱动能提供身份位。
-    if ((physicalCaps & LI_CCAP_DUALSENSE) !== 0 || hasClick || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
+    if ((physicalCaps & LI_CCAP_DUALSENSE) !== 0 || hasClick || screenTouchpad) {
       reportedType = CONTROLLER_TYPE_PS;
     }
     if ((capabilities & (LI_CCAP_ACCEL | LI_CCAP_GYRO)) && reportedType !== CONTROLLER_TYPE_PS) {

@@ -8,26 +8,8 @@
  * (at your option) any later version.
  */
 
-/**
- * 体感助手服务 — 将陀螺仪角速度映射到右摇杆
- *
- * 移植自 Android Moonlight ControllerHandler.applyGyroToRightStick()
- *
- * 数据流:
- *   USB 手柄或设备传感器 (deg/s) → GyroAssistService.applyMotion()
- *   → 灵敏度缩放 + 轴反转 → 每个槽位的摇杆增量 (±32766)
- *   → StreamPage.handleGamepadInput() 中与物理摇杆叠加
- *
- * 轴映射 (与 Android 一致):
- *   陀螺仪 Z轴 (Yaw/偏航)  → 右摇杆 X (水平瞄准)
- *   陀螺仪 X轴 (Pitch/俯仰) → 右摇杆 Y (垂直瞄准)
- *
- * 灵敏度模型:
- *   effectiveSensitivity = 180° / multiplier
- *   旋转速度达到 effectiveSensitivity deg/s 时摇杆满偏
- *   multiplier=1.0 → 180°/s 满偏; multiplier=10.0 → 18°/s 满偏
- */
-
+// 移植自 Android ControllerHandler.applyGyroToRightStick()。
+// 偏航 Z、俯仰 X 分别叠加到右摇杆 X、Y，角速度达到 180°/s ÷ 灵敏度倍率时满偏。
 import { DeviceSensorService } from './DeviceSensorService';
 import { GamepadState, GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE, normalizeGyroSource } from './GamepadTypes';
 
@@ -60,22 +42,7 @@ const GYRO_REPORT_RATE_HZ: number = 120;
  */
 const PHYS_EPSILON: number = 512;
 
-/**
- * 即时发送回调类型
- * 当陀螺仪数据更新时，GyroAssist 会通过此回调立即发送融合后的手柄状态
- * 参数含义与 sendGamepadState 一致
- */
-export type GyroSendCallback = (
-  deviceId: number,
-  buttons: number,
-  leftStickX: number,
-  leftStickY: number,
-  rightStickX: number,
-  rightStickY: number,
-  leftTrigger: number,
-  rightTrigger: number,
-  controllerType: number
-) => void;
+type GyroSendCallback = (slot: number, state: GamepadState) => void;
 
 const CONTROLLER_TIMEOUT_MS = 250;
 
@@ -104,7 +71,6 @@ class GyroSlot {
   state: GamepadState = {
     buttons: 0, leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0, leftTrigger: 0, rightTrigger: 0
   };
-  controllerType: number = 1;
   lastMotionMs: number = -1;
   lastSendMs: number = -1;
   pendingSend: boolean = false;
@@ -306,7 +272,7 @@ export class GyroAssistService {
     }
     pad.pendingSend = false;
     pad.lastSendMs = now;
-    this.send(slot, pad);
+    this.sendCallback?.(slot, pad.state);
   }
 
   private resetStick(slot: number, pad: GyroSlot): void {
@@ -315,21 +281,12 @@ export class GyroAssistService {
     if (!pad.x && !pad.y) return;
     pad.x = 0;
     pad.y = 0;
-    this.send(slot, pad);
+    this.sendCallback?.(slot, pad.state);
   }
 
-  private send(slot: number, pad: GyroSlot): void {
-    if (!this.sendCallback) return;
-    const state = pad.state;
-    const stick = this.fuse(pad);
-    this.sendCallback(slot, state.buttons, state.leftStickX, state.leftStickY,
-      stick.x, stick.y, state.leftTrigger, state.rightTrigger, pad.controllerType);
-  }
-
-  updateGamepadState(slot: number, state: GamepadState, controllerType: number): StickXY {
+  updateGamepadState(slot: number, state: GamepadState): StickXY {
     const pad = this.slotFor(slot);
     pad.state = state;
-    pad.controllerType = controllerType;
     pad.pendingSend = false;
     if (!this.active(pad)) {
       pad.x = 0;
@@ -355,10 +312,7 @@ export class GyroAssistService {
   dispose(): void {
     this.sendCallback = null;
     this.statusCallback = null;
-    this._enabled = false;
-    clearInterval(this.watchdog);
-    this.watchdog = -1;
+    this.setEnabled(false);
     this.slots.clear();
-    this.syncSource();
   }
 }

@@ -771,56 +771,19 @@ struct StreamPage {
     });
 
     // 手柄没有按键或摇杆变化时，也要发送体感融合后的状态。
-    gyroAssist.setSendCallback((
-      deviceId: number,
-      buttons: number,
-      leftStickX: number,
-      leftStickY: number,
-      rightStickX: number,
-      rightStickY: number,
-      leftTrigger: number,
-      rightTrigger: number,
-      controllerType: number
-    ) => {
-      if (this.viewModel.isConnected && !this.gamepadManager.isMouseEmulationActive()) {
-        this.viewModel.sendGamepadState(
-          deviceId, buttons, leftStickX, leftStickY,
-          rightStickX, rightStickY,
-          leftTrigger, rightTrigger, controllerType
-        );
-      }
+    gyroAssist.setSendCallback((slot: number, state: GamepadState) => {
+      if (!this.gamepadManager.isMouseEmulationActive()) this.handleGamepadInput(slot, state);
     });
-
-    if (settings.gyroAssistEnabled) {
-      gyroAssist.setEnabled(true);
-    }
+    gyroAssist.setEnabled(settings.gyroAssistEnabled);
   }
-  
-  /**
-   * 处理手柄输入
-   */
+
   private handleGamepadInput(deviceId: number, state: GamepadState): void {
-    if (!this.viewModel.isConnected) {
-      return;
-    }
-    
-    // 获取控制器类型（默认 Xbox）
+    if (!this.viewModel.isConnected) return;
     const controllerType = this.controllerTypes.get(deviceId) ?? MoonlightControllerType.XBOX;
-    
-    // 体感助手：更新激活状态并融合右摇杆
-    const gyroAssist = GyroAssistService.getInstance();
-    const fused = gyroAssist.updateGamepadState(deviceId, state, controllerType);
-    
-    // 直接发送完整的手柄状态
+    const fused = GyroAssistService.getInstance().updateGamepadState(deviceId, state);
     this.viewModel.sendGamepadState(
-      deviceId,
-      state.buttons,
-      state.leftStickX,
-      state.leftStickY,
-      fused.x,
-      fused.y,
-      state.leftTrigger,
-      state.rightTrigger,
+      deviceId, state.buttons, state.leftStickX, state.leftStickY,
+      fused.x, fused.y, state.leftTrigger, state.rightTrigger,
       controllerType
     );
   }

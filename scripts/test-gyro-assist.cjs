@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
+const fs = require('node:fs');
+const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 const root = 'entry/src/main/ets/service/input/';
 const state = { buttons: 4, leftStickX: 1000, leftStickY: 2000, rightStickX: 0, rightStickY: 0,
   leftTrigger: 0, rightTrigger: 0 };
@@ -28,8 +29,17 @@ function fixture(withDevice = true) {
   }, ['GyroAssistService']);
   const assist = gyro.GyroAssistService.getInstance();
   assist.setStatusCallback(value => { status = value; });
-  assist.setSendCallback((...args) => packets.push(args));
-  assist.updateGamepadState(0, state, 2);
+  // Exercise the same wire packet assembly as ordinary stick reports.
+  const page = fs.readFileSync(require('node:path').resolve(__dirname, '../entry/src/main/ets/pages/StreamPage.ets'), 'utf8');
+  const method = page.match(/^  private handleGamepadInput\([\s\S]*?^  }/m)[0];
+  const js = stripTypes('class Page {\n' + method + '\n}');
+  const stream = require('node:vm').runInNewContext(js + '\nnew Page()', {
+    ...gyro, MoonlightControllerType: { XBOX: 1 }
+  });
+  stream.controllerTypes = new Map([[0, 2], [1, 3]]);
+  stream.viewModel = { isConnected: true, sendGamepadState: (...args) => packets.push(args) };
+  assist.setSendCallback(stream.handleGamepadInput.bind(stream));
+  assist.updateGamepadState(0, state);
   const manager = {
     gamepadMotionSensorsEnabled: false, requestedPhysicalMotion: new Set(),
     usbControllerIdToSlot: new Map([[10, 0], [20, 1]]), sensorDataCallback: (...args) => host.push(args)
@@ -37,9 +47,20 @@ function fixture(withDevice = true) {
   const { GamepadManager } = loadArkTsModule(root + 'GamepadManager.ets', { ...gyro, ...device }, ['GamepadManager']);
   const report = GamepadManager.prototype.reportControllerMotion.bind(manager);
   const tablet = (x, y) => listeners.get(2)({ x, y, z: 0, timestamp: now * 1e6 });
-  return { assist, service, manager, report, host, packets, listeners, tablet,
+  return { assist, service, manager, report, host, packets, listeners, tablet, stream,
     tick(ms) { now += ms; poll?.(); }, status: () => status };
 }
+
+test('motion-only packets follow the current slot type and connection state', () => {
+  const { assist, stream, tablet, packets } = fixture();
+  assist.setEnabled(true);
+  stream.controllerTypes.set(0, 3);
+  tablet(0, Math.PI / 4);
+  assert.equal(packets.at(-1)[8], 3);
+  stream.viewModel.isConnected = false;
+  tablet(0, 0);
+  assert.equal(packets.length, 1);
+});
 
 test('auto prefers live USB gyro without host requests and recovers after lost reports', () => {
   const f = fixture();
@@ -119,13 +140,13 @@ test('controller-only hardware preserves trigger activation, physical input and 
   report(10, 2, 90, 0, 90);
   assert.equal(packets.length, 0);
   const held = { ...state, buttons: 16, leftTrigger: 51, rightStickX: 25000 };
-  assist.updateGamepadState(1, held, 3);
+  assist.updateGamepadState(1, held);
   report(20, 2, 90, 0, 90);
   assert.deepEqual(packets.at(-1), [1, 16, 1000, 2000, 32767, -16383, 51, 0, 3]);
-  assert.equal(assist.updateGamepadState(0, state, 2).x, 0);
-  assert.equal(assist.updateGamepadState(1, { ...held, leftTrigger: 0 }, 3).x, 25000);
+  assert.equal(assist.updateGamepadState(0, state).x, 0);
+  assert.equal(assist.updateGamepadState(1, { ...held, leftTrigger: 0 }).x, 25000);
   assist.setActivationKey(1);
-  assist.updateGamepadState(1, { ...held, rightTrigger: 255 }, 3);
+  assist.updateGamepadState(1, { ...held, rightTrigger: 255 });
   f.tick(10);
   report(20, 2, -90, 0, -90);
   assert.equal(packets.at(-1)[5], 16383);

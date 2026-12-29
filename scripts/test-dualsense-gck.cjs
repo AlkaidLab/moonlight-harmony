@@ -198,12 +198,14 @@ function testArrival() {
       getCapabilities() { return this.capabilities; }
     }
   }, ['DualSenseController']);
+  const methods = gamepadMethods(usbConstants);
   const padManager = {
     hasDualSenseClick: () => click,
     usbDriverService: { getControllers: () => usbPads },
     getUsbControllerSlot: pad => pad.slot,
-    getPhysicalControllerCapabilities: gamepadMethods(usbConstants).getPhysicalControllerCapabilities,
-    getSensorCapabilities: slot => usbPads.find(pad => pad.slot === slot)?.getCapabilities() & 0x30
+    gamepadMotionSensorsEnabled: true,
+    getPhysicalControllerCapabilities: methods.getPhysicalControllerCapabilities,
+    getSensorCapabilities: methods.getSensorCapabilities
   };
   const { StreamingSession } = loadArkTsModule(root + '../streaming/StreamingSession.ets', {
     setTimeout: fn => retries.push(fn), clearTimeout() {}, // allow queued callbacks to run after cancellation
@@ -303,6 +305,10 @@ function testArrival() {
   session.pcmSession = usbPads[0];
   session.refreshPhysicalControllerCapabilities(0, 2);
   assert.equal(calls.at(-1)[5], 0x67f);
+  padManager.gamepadMotionSensorsEnabled = false;
+  session.refreshPhysicalControllerCapabilities(0, 2);
+  assert.equal(calls.at(-1)[5], 0x64f); // Keep DS5 identity, triggers, touchpad, battery and PCM.
+  padManager.gamepadMotionSensorsEnabled = true;
   session.pcmSession = null;
   usbPads.push({ slot: 1, getCapabilities: () => 0x7b });
   session.ensurePhysicalControllerArrival(1, 2);

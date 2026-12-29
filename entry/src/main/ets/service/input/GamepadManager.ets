@@ -2425,14 +2425,12 @@ export class GamepadManager implements UsbDriverListener {
     return null;
   }
 
-  /** 获取指定槽位 USB 驱动报告的设备身份和非传感器能力。 */
+  /** 获取指定槽位 USB 驱动报告的设备身份和能力。 */
   getPhysicalControllerCapabilities(controllerNumber: number): number {
     let capabilities = 0;
     for (const controller of this.usbDriverService.getControllers()) {
       if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
-      capabilities |= controller.getCapabilities() &
-        (ControllerCapabilities.TRIGGER_RUMBLE | ControllerCapabilities.TOUCHPAD |
-          ControllerCapabilities.BATTERY | ControllerCapabilities.DUALSENSE | ControllerCapabilities.DS5_HAPTICS_PCM);
+      capabilities |= controller.getCapabilities();
     }
     return capabilities;
   }
@@ -2553,7 +2551,7 @@ export class GamepadManager implements UsbDriverListener {
     }
 
     const requestKey = `${controllerNumber}:${motionType}`;
-    const physicalCapabilities = this.getPhysicalSensorCapabilities(controllerNumber);
+    const physicalCapabilities = this.getPhysicalControllerCapabilities(controllerNumber);
     if ((physicalCapabilities & requestedCapability) !== 0) {
       if (reportRateHz > 0) {
         this.requestedPhysicalMotion.add(requestKey);
@@ -2603,37 +2601,13 @@ export class GamepadManager implements UsbDriverListener {
     Logger.info('GamepadManager', `[GAMEPAD] 设备传感器回退: ${this.usingDeviceSensorFallback ? '启用' : '禁用'}`);
   }
 
-  /**
-   * 检查是否需要在控制器到达事件中报告传感器能力
-   * @returns 传感器能力标志位 (LI_CCAP_ACCEL | LI_CCAP_GYRO)
-   */
-  getSensorCapabilities(controllerNumber: number = 0): number {
-    if (!this.gamepadMotionSensorsEnabled) {
-      return 0;
-    }
-
-    let capabilities = this.getPhysicalSensorCapabilities(controllerNumber);
-
-    // 检查设备传感器回退
+  /** 仅对启用运动上报的槽位声明传感器，设备传感器只补充槽位 0。 */
+  getSensorCapabilities(controllerNumber: number, physicalCaps: number): number {
+    if (!this.gamepadMotionSensorsEnabled) return 0;
+    let capabilities = physicalCaps & (ControllerCapabilities.ACCEL | ControllerCapabilities.GYRO);
     if (this.sensorFallbackEnabled && controllerNumber === 0) {
-      if (this.deviceSensorService.hasAccelerometer()) {
-        capabilities |= ControllerCapabilities.ACCEL;
-      }
-      if (this.deviceSensorService.hasGyroscope()) {
-        capabilities |= ControllerCapabilities.GYRO;
-      }
-    }
-
-    return capabilities;
-  }
-
-  /** 获取指定串流槽位上由 USB 驱动提供的运动传感器能力。 */
-  private getPhysicalSensorCapabilities(controllerNumber: number): number {
-    let capabilities = 0;
-    for (const controller of this.usbDriverService.getControllers()) {
-      if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
-      capabilities |= controller.getCapabilities() &
-        (ControllerCapabilities.ACCEL | ControllerCapabilities.GYRO);
+      if (this.deviceSensorService.hasAccelerometer()) capabilities |= ControllerCapabilities.ACCEL;
+      if (this.deviceSensorService.hasGyroscope()) capabilities |= ControllerCapabilities.GYRO;
     }
     return capabilities;
   }
