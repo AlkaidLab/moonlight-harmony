@@ -137,7 +137,9 @@ async function testPcmFallback() {
     isReady() { return this.ready; }
     isDdkPolling() { return true; }
     getProductId() { return 0x0ce6; }
-    getDeviceKey() { return 'pad'; }
+    id = 10;
+    getControllerId() { return this.id; }
+    getDeviceKey() { return 'pad-' + this.id; }
     getCapabilities() { return this.caps; }
     async openPcm() { this.caps |= 0x200; return true; }
     playPcm() { motors.push('pcm'); }
@@ -152,16 +154,21 @@ async function testPcmFallback() {
   const { GamepadVibrationService } = loadArkTsModule(root + 'GamepadVibrationService.ets', {
     ...loadArkTsModule(root + '../Ds5Haptics.ets', {}, ['Ds5IrFlag', 'pcmToIr']),
     DeviceVibrationCoordinator: { getInstance: () => ({ setSourceResumeCallback() {} }) },
+    DS_EFFECT_RIGHT_TRIGGER: 4, DS_EFFECT_LEFT_TRIGGER: 8, DS_EFFECT_PAYLOAD_SIZE: 10,
     GAME_VIBRATION_STRENGTH_DEFAULT: 100, GAME_VIBRATION_STRENGTH_ORIGINAL: 100, RUMBLE_MAX: 65535, Logger
   }, ['GamepadVibrationService']);
-  const vibrationService = new GamepadVibrationService(usb, new Map([['pad', 0]]));
-  vibrationService.renderMixedDevice = () => {};
-  const manager = { usbDriverService: usb, vibrationService, getUsbControllerSlot: () => 0,
-    useGameControllerKit: true, gcDeviceIdToSlot: new Map([['wired', 0], ['bluetooth', 1]]) };
-  const prepare = gamepadMethods({
+  const methods = gamepadMethods({
     DualSenseController, ControllerCapabilities, ...types, Logger, MoonlightControllerType: { PS: 2 },
     SettingsService: { getInstance: () => ({ getInputSettings: async () => settings }) }
-  }).prepareDs5Pcm.bind(manager);
+  });
+  const slots = new Map([[10, 0]]);
+  const manager = { usbDriverService: usb, getUsbControllerSlot: methods.getUsbControllerSlot,
+    usbControllerIdToSlot: slots, usbControllerIdToGcDeviceId: new Map(),
+    useGameControllerKit: true, gcDeviceIdToSlot: new Map([['wired', 0], ['bluetooth', 1]]) };
+  const vibrationService = new GamepadVibrationService(usb, controller => manager.getUsbControllerSlot(controller));
+  manager.vibrationService = vibrationService;
+  vibrationService.renderMixedDevice = () => {};
+  const prepare = methods.prepareDs5Pcm.bind(manager);
   assert.equal(await prepare(), null); // USB/IP owns the device.
   settings.usbForwardingEnabled = false;
   pads.push(new DualSenseController());
@@ -204,7 +211,11 @@ async function testPcmFallback() {
     const session = await prepare();
     original.ready = false;
     const replacement = new DualSenseController();
-    pads[0] = replacement;
+    // USB order [1, 0] after reconnect. Even stop packets must not reach slot 1.
+    const other = Object.assign(new DualSenseController(), { id: 20 });
+    other.rumble = other.rumbleTriggers = other.setAdaptiveTriggers = () => assert.fail('wrong USB pad');
+    slots.set(20, 1);
+    pads.splice(0, 1, other, replacement);
     let finish, probes = 0;
     replacement.openPcm = () => new Promise(resolve => { probes++; finish = resolve; });
     replacement.playPcm = () => motors.push('replacement');
@@ -224,6 +235,28 @@ async function testPcmFallback() {
     session.push(0, 3, 2, new ArrayBuffer(0));
     session.close();
     assert.equal(motors.at(-1), 'closed');
+
+    const triggers = [];
+    replacement.rumbleTriggers = () => triggers.push('rumble');
+    replacement.setAdaptiveTriggers = () => triggers.push('adaptive');
+    const sendTriggers = () => {
+      vibrationService.handleRumbleTriggers(0, 5000, 6000);
+      vibrationService.handleAdaptiveTriggers({ controllerNumber: 0, eventFlags: 4,
+        leftEffectType: 0, rightEffectType: 1, leftEffect: new Uint8Array(10), rightEffect: new Uint8Array(10) });
+    };
+    sendTriggers();
+    slots.set(20, 0); // Ambiguous physical mapping.
+    sendTriggers();
+    slots.delete(20);
+    slots.delete(10);
+    pads.shift(); // A single remaining USB controller is not necessarily slot zero.
+    sendTriggers();
+    const count = motors.length;
+    vibrationService.submitAudioUsbRumble(0, 2000, 3000);
+    assert.equal(motors.length, count);
+    assert.deepEqual(triggers, ['rumble', 'adaptive']);
+    slots.set(10, 0);
+    vibrationService.submitAudioUsbRumble(0, 0, 0);
   }
 }
 

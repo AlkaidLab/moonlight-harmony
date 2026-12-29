@@ -101,8 +101,7 @@ export class GamepadVibrationService {
   private gameVibrationStrength = GAME_VIBRATION_STRENGTH_DEFAULT;
   private vibrationMode = '自动';
   
-  // 槽位→设备键的查找函数（由 GamepadManager 提供）
-  private deviceKeyToSlotLookup: Map<string, number>;
+  private getUsbControllerSlot: (controller: AbstractController) => number | undefined;
   
   // 上次震动参数缓存（用于检测变化）
   private lastLowFreq: number = 0;
@@ -142,9 +141,10 @@ export class GamepadVibrationService {
   private steadyDeviceEffectKey: string = '';
   private steadyDeviceEffectStartedAtMs: number = 0;
 
-  constructor(usbDriverService: UsbDriverService, deviceKeyToSlot: Map<string, number>) {
+  constructor(usbDriverService: UsbDriverService,
+    getUsbControllerSlot: (controller: AbstractController) => number | undefined) {
     this.usbDriverService = usbDriverService;
-    this.deviceKeyToSlotLookup = deviceKeyToSlot;
+    this.getUsbControllerSlot = getUsbControllerSlot;
     this.deviceVibrationCoordinator = DeviceVibrationCoordinator.getInstance();
     this.deviceVibrationCoordinator.setSourceResumeCallback((): void => {
       // A touch haptic stopped the body motor; the steady effect must restart.
@@ -656,23 +656,15 @@ export class GamepadVibrationService {
 
   // ==================== 内部实现 ====================
 
-  /**
-   * 根据槽位号查找控制器（带多级后备）
-   */
-  private findControllerBySlot(controllers: AbstractController[], slotNumber: number): AbstractController | null {
-    if (controllers.length === 0) return null;
-
-    // 优先：槽位精确匹配
+  /** USB 枚举顺序与串流槽位无关。只有唯一匹配的就绪手柄才能接收反馈。 */
+  findControllerBySlot(controllers: AbstractController[], slot: number): AbstractController | null {
+    let match: AbstractController | null = null;
     for (const controller of controllers) {
-      if (this.deviceKeyToSlotLookup.get(controller.getDeviceKey()) === slotNumber) {
-        return controller;
-      }
+      if (!controller.isReady() || this.getUsbControllerSlot(controller) !== slot) continue;
+      if (match) return null;
+      match = controller;
     }
-
-    // 后备：使用索引或第一个
-    if (controllers.length === 1) return controllers[0];
-    if (slotNumber < controllers.length) return controllers[slotNumber];
-    return controllers[0];
+    return match;
   }
 
   private submitGameUsbRumble(

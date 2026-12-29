@@ -200,7 +200,7 @@ export class GamepadManager implements UsbDriverListener {
     this.mouseEmulationService = new MouseEmulationService();
     this.vibrationService = new GamepadVibrationService(
       this.usbDriverService,
-      this.deviceKeyToSlot
+      (controller: AbstractController) => this.getUsbControllerSlot(controller)
     );
     this.loadGCButtonMappingSettings();
     this.loadSensorSettings();
@@ -2409,8 +2409,7 @@ export class GamepadManager implements UsbDriverListener {
           if (closed) return;
           // PCM 是会话级协商。热插拔后按当前槽位路由，不能向旧对象或其他槽位发送。
           const controllers = this.usbDriverService.getControllers();
-          const current = controllers.find((controller: AbstractController) =>
-            controller.isReady() && this.getUsbControllerSlot(controller) === slot);
+          const current = this.vibrationService.findControllerBySlot(controllers, slot);
           if (!current) {
             if (this.useGameControllerKit && Array.from(this.gcDeviceIdToSlot.values()).includes(slot)) {
               this.vibrationService.handlePcmFrame(slot, sequence, flags, data, true);
