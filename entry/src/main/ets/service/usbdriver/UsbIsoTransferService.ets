@@ -1,4 +1,5 @@
 import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 
 export interface IsoCommand {
@@ -47,11 +48,27 @@ export class UsbIsoTransferService {
 
   static open(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe, busId: string,
     iface: number, bridge: IsoBridge, micAllowed?: () => boolean): UsbIsoTransferService | null {
+    if (!bridge.bindIso) return null;
+    const service = UsbIsoTransferService.claim(device, pipe, iface, micAllowed);
+    if (!service) return null;
+    try {
+      if (bridge.bindIso(busId, iface, (cmd: IsoCommand, done: IsoCompletion) => {
+        service.handle(cmd, done);
+      })) return service;
+    } catch (err) {
+      Logger.warn('UsbIso', `ISO 绑定失败: ${err}`);
+    }
+    service.close();
+    return null;
+  }
+
+  private static claim(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe,
+    iface: number, micAllowed?: () => boolean): UsbIsoTransferService | null {
     if (deviceInfo.sdkApiVersion < 18) {
       return null;
     }
     if (device.vendorId !== 0x054c || device.productId !== 0x0ce6 || iface < 0 ||
-      !bridge.bindIso || device.configs.length !== 1) {
+      device.configs.length !== 1) {
       return null;
     }
     const settings = device.configs[0].interfaces.filter((item: usbManager.USBInterface) =>
@@ -62,22 +79,70 @@ export class UsbIsoTransferService {
     }
     const service = new UsbIsoTransferService(pipe, base, settings);
     service.micAllowed = micAllowed;
-    let claimed = false;
     try {
-      claimed = usbManager.claimInterface(pipe, base, true) === 0;
-      if (claimed && bridge.bindIso(busId, iface, (cmd: IsoCommand, done: IsoCompletion) => {
-        service.handle(cmd, done);
-      })) {
+      if (usbManager.claimInterface(pipe, base, true) === 0) {
         Logger.info('UsbIso', `DualSense ISO ${micAllowed ? 'IN' : 'OUT'} 已接管接口 ${iface}`);
         return service;
       }
     } catch (err) {
       Logger.warn('UsbIso', `ISO 初始化失败: ${err}`);
     }
-    if (claimed) {
-      service.close();
+    return null;
+  }
+
+  // Local playback owns a separate pipe. Check the USB Audio format before selecting
+  // an alternate, even when usbManager only exposes alternate zero in configs.
+  static openPlayback(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe): UsbIsoTransferService | null {
+    let raw: Uint8Array;
+    try {
+      raw = usbManager.getRawDescriptor(pipe);
+    } catch (err) {
+      Logger.warn('UsbIso', `读取音频描述符失败: ${err}`);
+      return null;
+    }
+    let iface = -1;
+    let alt = 0;
+    let pcm = false;
+    let fourChannels = false;
+    for (let i = 0; i + 2 <= raw.length; i += raw[i]) {
+      const len = raw[i];
+      if (len < 2 || i + len > raw.length) return null;
+      const type = raw[i + 1];
+      if (type === 4) {
+        iface = len >= 9 && raw[i + 5] === 1 && raw[i + 6] === 2 ? raw[i + 2] : -1;
+        alt = iface >= 0 ? raw[i + 3] : 0;
+        pcm = false;
+        fourChannels = false;
+      } else if (type === 0x24 && len >= 7 && raw[i + 2] === 1) {
+        pcm = raw[i + 5] === 1 && raw[i + 6] === 0;
+      } else if (type === 0x24 && len >= 11 && raw[i + 2] === 2) {
+        fourChannels = raw[i + 3] === 1 && raw[i + 4] === 4 && raw[i + 5] === 2 &&
+          raw[i + 6] === 16 && raw[i + 7] === 1 && raw[i + 8] === 0x80 &&
+          raw[i + 9] === 0xbb && raw[i + 10] === 0;
+      } else if (type === 5 && len >= 7 && alt > 0 && pcm && fourChannels && raw[i + 2] === 1 &&
+        (raw[i + 3] & 3) === 1 && (raw[i + 4] | (raw[i + 5] << 8)) >= Ds5Pcm.PACKET_BYTES && raw[i + 6] === 1) {
+        const service = UsbIsoTransferService.claim(device, pipe, iface);
+        if (!service) return null;
+        service.handle({ op: 'select', seq: 0, setting: alt, endpoint: 1, packets: 0,
+          data: new Uint8Array(0), canSelect: () => true }, () => {});
+        if (service.selected === alt) return service;
+        service.close();
+        return null;
+      }
     }
     return null;
+  }
+
+  submitPlayback(seq: number, data: Uint8Array, complete: (ok: boolean) => void): void {
+    if (!this.selected || this.micAllowed || data.length !== Ds5Pcm.BATCH_BYTES) {
+      complete(false);
+      return;
+    }
+    this.handle({ op: 'submit', seq, setting: this.selected, endpoint: 1, packets: Ds5Pcm.PACKETS, data },
+      (status: number, results?: ArrayBuffer) => {
+        complete(status === 0 && !!results && results.byteLength === Ds5Pcm.PACKETS * Int32Array.BYTES_PER_ELEMENT &&
+          new Int32Array(results).every((bytes: number) => bytes === Ds5Pcm.PACKET_BYTES));
+      });
   }
 
   private outstanding(): number {
@@ -209,8 +274,8 @@ export class UsbIsoTransferService {
             done(-5);
             return;
           }
-          if (!input && cmd.endpoint === 1 && cmd.packets === 10 && cmd.data.length === 3840) {
-            if (actual === 3840) ++this.fullOut;
+          if (!input && cmd.endpoint === 1 && cmd.packets === Ds5Pcm.PACKETS && cmd.data.length === Ds5Pcm.BATCH_BYTES) {
+            if (actual === Ds5Pcm.BATCH_BYTES) ++this.fullOut;
             else ++this.shortOut;
             const now = Date.now();
             if (!this.firstOut) this.firstOut = now;

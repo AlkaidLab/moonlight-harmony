@@ -2,6 +2,25 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 
+const { Ds5Pcm, Ds5IrFlag, pcmToIr } = loadArkTsModule('entry/src/main/ets/service/Ds5Haptics.ets', {},
+  ['Ds5Pcm', 'Ds5IrFlag', 'pcmToIr']);
+
+test('PCM to IR preserves channel energy, sequence and independent wire flags', () => {
+  const data = new Int16Array([16384, 0, -16384, 0]).buffer;
+  const frame = pcmToIr(1, 8, 1, data, 1234);
+  assert.equal(frame.controllerNumber, 1);
+  assert.equal(frame.sourceSequenceNumber, 8);
+  assert.equal(frame.timestampUs, 1234);
+  assert.equal(frame.sourceFrameCount, 2);
+  assert.equal(frame.lanes[0].rmsAmplitude, 0.5);
+  assert.equal(frame.lanes[1].peakAmplitude, 0);
+  assert.equal(frame.flags, 1);
+  assert.equal(pcmToIr(0, 9, 4, data, 0).flags, 1);
+  assert.equal(pcmToIr(0, 10, 2, new ArrayBuffer(0), 0).flags, 4 | 8);
+  assert.equal(pcmToIr(0, 11, 0, new Int16Array([-1, 1]).buffer, 0).flags, Ds5IrFlag.SILENT);
+  for (const size of [2, 1924]) assert.equal(pcmToIr(0, 0, 0, new ArrayBuffer(size), 0), null);
+});
+
 function device(address, productName, ifaceClass) {
   return {
     busNum: 1, devAddress: address, vendorId: 7, productId: 8, productName,
@@ -30,7 +49,7 @@ function fixture(autoEnabled, extraBindings = {}) {
   const deviceInfo = { sdkApiVersion: 26 };
   const { UsbIsoTransferService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbIsoTransferService.ets', {
-      usbManager, deviceInfo, Logger: { info() {}, warn() {} }
+      Ds5Pcm, usbManager, deviceInfo, Logger: { info() {}, warn() {} }
     }, ['UsbIsoTransferService']);
   const { UsbForwardingService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbForwardingService.ets', {
@@ -105,6 +124,160 @@ function audioFixture() {
   }, (status, packets) => replies.push([seq, status, ...new Int32Array(packets)]));
   return { ...f, pending, events, replies, dispatch };
 }
+
+function pcmFixture() {
+  const f = audioFixture();
+  const raw = Uint8Array.from([
+    9, 4, 1, 1, 1, 1, 2, 0, 0, // AudioStreaming interface, alt 1
+    7, 36, 1, 1, 1, 1, 0, // UAC1 PCM
+    11, 36, 2, 1, 4, 2, 16, 1, 128, 187, 0, // 4 channels at 48 kHz
+    9, 5, 1, 9, 128, 1, 1, 0, 0
+  ]);
+  f.usbManager.getRawDescriptor = () => raw;
+  const { DualSensePcm } = loadArkTsModule('entry/src/main/ets/service/usbdriver/DualSensePcm.ets', {
+    Ds5Pcm, usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: { warn() {} }
+  }, ['DualSensePcm']);
+  const modes = [];
+  const pcm = new DualSensePcm(on => modes.push(on), () => modes.push('closed'));
+  const complete = (index, length = 384) => f.pending[index].callback(null, {
+    status: 0, isoPacketDescs: Array(10).fill({ status: 0, actualLength: length })
+  });
+  return { ...f, raw, modes, pcm, complete, DualSensePcm };
+}
+
+test('DDK PCM requires a successful silent USB probe and places L/R on channels 3/4', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  assert.deepEqual(f.events, ['claim 1', 'alt 1', 'submit']);
+  assert.equal(f.pending[0].buffer.length, 3840);
+  assert.ok(f.pending[0].buffer.every(x => !x));
+  f.complete(0);
+  assert.ok(await ready);
+  const half = new Int16Array(480);
+  half.set([1234, -20000]);
+  f.pcm.push(0xffffffff, 1, half.buffer, 2);
+  f.pcm.push(0xffffffff, 0, half.buffer, 2);
+  assert.equal(f.pending.length, 1);
+  f.pcm.push(0, 0, half.buffer, 1);
+  const out = new Int16Array(f.pending[1].buffer.buffer);
+  assert.deepEqual([...out.subarray(0, 4)], [0, 0, 2468, -32768]);
+  assert.deepEqual([...out.subarray(960, 964)], [0, 0, 1234, -20000]);
+  f.complete(1);
+  f.pcm.push(1, 0, half.buffer, 1);
+  f.pcm.push(3, 6, half.buffer, 0.5);
+  const tail = new Int16Array(f.pending[2].buffer.buffer);
+  assert.deepEqual([...tail.subarray(0, 4)], [0, 0, 617, -10000]);
+  assert.ok(tail.subarray(4).every(x => !x));
+  f.complete(2);
+  f.pcm.close();
+  assert.deepEqual(f.events.slice(-3), ['alt 0', 'release 1', 'close']);
+});
+
+test('DDK PCM ignores ±1 LSB of Windows silence when switching back to rumble', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0);
+  assert.ok(await ready);
+  const dither = new Int16Array(960);
+  dither.set([1, -1]);
+  f.pcm.push(1, 1, dither.buffer, 1);
+  f.complete(1);
+  assert.deepEqual(f.modes, []);
+  const effect = dither.slice();
+  effect[2] = -2;
+  f.pcm.push(2, 0, effect.buffer, 1);
+  assert.deepEqual([...new Int16Array(f.pending[2].buffer.buffer).slice(0, 8)], [0, 0, 1, -1, 0, 0, -2, 0]);
+  f.complete(2);
+  f.pcm.push(3, 0, dither.buffer, 1);
+  f.complete(3);
+  await new Promise(resolve => setTimeout(resolve, 105));
+  f.pcm.push(4, 0, dither.buffer, 1);
+  f.complete(4);
+  assert.deepEqual(f.modes, [true, false]);
+  f.pcm.close();
+});
+
+test('DDK PCM flushes a single short effect and cancels delayed output on close', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0);
+  assert.ok(await ready);
+  const sample = new Int16Array([42, -42]).buffer;
+  f.pcm.push(1, 1, sample, 1);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.deepEqual([...new Int16Array(f.pending[1].buffer.buffer).slice(0, 8)], [0, 0, 42, -42, 0, 0, 0, 0]);
+  f.complete(1);
+  f.pcm.push(2, 0, sample, 1);
+  f.pcm.close();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(f.pending.length, 2);
+});
+
+test('DDK PCM rejects wrong layouts, unsupported products and short probe packets', async () => {
+  for (const mutate of [f => f.raw[20] = 2, f => f.raw[29] = 0x81,
+    f => f.raw[0] = 0, f => f.pad.productId = 0xdf2, f => f.deviceInfo.sdkApiVersion = 17]) {
+    const f = pcmFixture();
+    mutate(f);
+    assert.equal(await f.pcm.open(f.pad), false);
+    assert.deepEqual(f.events, ['close']);
+  }
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0, 380);
+  assert.equal(await ready, false);
+  assert.equal(f.events.at(-1), 'close');
+});
+
+test('DDK PCM bounds outstanding transfers, stops on failure and ignores late completions', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0);
+  assert.ok(await ready);
+  for (let i = 0; i < 10; i++) f.pcm.push(i, 0, new Int16Array(960).fill(i).buffer, 1);
+  assert.equal(f.pending.length, 3);
+  f.complete(1);
+  assert.equal(new Int16Array(f.pending[3].buffer.buffer)[2], 9);
+  f.complete(2, 0);
+  f.complete(3);
+  f.pcm.push(11, 0, new ArrayBuffer(1920), 1);
+  assert.equal(f.pending.length, 4);
+  assert.deepEqual(f.modes.slice(-2), [false, 'closed']);
+  assert.deepEqual(f.events.slice(-2), ['cancel 1', 'close']);
+});
+
+test('DualSense toggles PCM capability after probing, preserving trigger bytes during playback', async () => {
+  const f = pcmFixture();
+  const root = 'entry/src/main/ets/service/usbdriver/';
+  const { DualSenseController } = loadArkTsModule(root + 'DualSenseController.ets', {
+    ...loadArkTsModule(root + 'ControllerConstants.ets', {}, ['ControllerCapabilities']),
+    DualSensePcm: f.DualSensePcm, AbstractDualSenseController: class {
+      device = f.pad;
+      capabilities = 0x3b;
+      isDdkPolling() { return true; }
+    }
+  }, ['DualSenseController']);
+  const pad = new DualSenseController();
+  const reports = [];
+  pad.queueOutputReport = () => reports.push(pad.buildOutputReport());
+  const ready = pad.openPcm();
+  assert.equal(pad.capabilities, 0x47f);
+  f.complete(0);
+  assert.ok(await ready);
+  assert.equal(pad.capabilities, 0x67f);
+  pad.rumble(0x4400, 0x5500);
+  const effect = new Uint8Array(10).fill(12);
+  pad.setAdaptiveTriggers(12, 1, 2, effect, effect);
+  const before = reports.at(-1);
+  assert.deepEqual([...before.slice(1, 5)], [15, 0, 85, 68]);
+  pad.playPcm(1, 1, new Int16Array(960).fill(2000).buffer, 1);
+  assert.deepEqual([...reports.at(-1).slice(1, 5)], [12, 0, 0, 0]);
+  assert.deepEqual(reports.at(-1).slice(11), before.slice(11));
+  f.complete(1);
+  pad.closePcm();
+  assert.equal(pad.capabilities, 0x47f);
+  assert.deepEqual(reports.at(-1), before);
+  assert.equal(f.events.at(-1), 'close');
+});
 
 test('expired select cannot change the device alternate', async () => {
   const f = audioFixture();

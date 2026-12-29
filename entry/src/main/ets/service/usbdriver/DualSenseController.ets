@@ -20,6 +20,7 @@ import { UsbDriverListener } from './UsbDriverListener';
 import { ButtonFlags, DualSense, DPadDirection, ControllerCapabilities } from './ControllerConstants';
 import { readShortLE, TRIGGER_MAX } from '../input/GamepadTypes';
 import { Logger } from '../../common/Logger';
+import { DualSensePcm } from './DualSensePcm';
 
 const TAG = '[USB-DS5]';
 
@@ -47,6 +48,33 @@ const OFFSET_LEFT_TRIGGER_TYPE = 22;
 const OFFSET_LEFT_TRIGGER_PAYLOAD = 23;
 
 export class DualSenseController extends AbstractDualSenseController {
+  private pcm: DualSensePcm | null = null;
+  private pcmPlaying: boolean = false;
+
+  async openPcm(): Promise<boolean> {
+    if (this.pcm || !this.isDdkPolling() || this.outputStopping || this.device.productId !== 0x0ce6) return false;
+    const output = new DualSensePcm((playing: boolean) => {
+      if (this.pcmPlaying === playing) return;
+      this.pcmPlaying = playing;
+      if (!this.outputStopping) this.queueOutputReport();
+    }, () => {
+      this.capabilities &= ~ControllerCapabilities.DS5_HAPTICS_PCM;
+      this.pcm = null;
+    });
+    this.pcm = output;
+    if (!(await output.open(this.device)) || this.pcm !== output) return false;
+    this.capabilities |= ControllerCapabilities.DS5_HAPTICS_PCM;
+    return true;
+  }
+
+  playPcm(sequence: number, flags: number, bytes: ArrayBuffer, gain: number): void {
+    this.pcm?.push(sequence, flags, bytes, gain);
+  }
+
+  closePcm(): void {
+    this.pcm?.close();
+  }
+
   // DualSense output fields share one HID report. Keep motor, legacy trigger,
   // and raw adaptive-trigger state separately, then merge them when the report
   // is built. A legacy trigger update must not overwrite a raw effect that is
@@ -80,7 +108,8 @@ export class DualSenseController extends AbstractDualSenseController {
     listener: UsbDriverListener
   ) {
     super(device, pipe, deviceId, listener);
-    // DualSense 支持扳机震动与电池状态上报
+    // 仅声明设备身份，不声明独立的 PCM 触觉输出能力。
+    this.capabilities |= ControllerCapabilities.DUALSENSE;
     this.capabilities |= ControllerCapabilities.TRIGGER_RUMBLE;
     this.capabilities |= ControllerCapabilities.BATTERY;
     this.deviceName = 'DualSense Controller';
@@ -129,7 +158,8 @@ export class DualSenseController extends AbstractDualSenseController {
    * 处理输入报告
    */
   protected handleRead(buffer: Uint8Array): boolean {
-    if (buffer.length < 10) {
+    this.hasMotionSample = false;
+    if (buffer.length < 11) {
       Logger.warn('DualSenseController', `${TAG} 数据太短: ${buffer.length}`);
       return false;
     }
@@ -245,6 +275,7 @@ export class DualSenseController extends AbstractDualSenseController {
     const imuOffset = 16;
     const imuLength = 12;
     if (buffer.length >= imuOffset + imuLength) {
+      this.hasMotionSample = true;
       // Nominal uncalibrated ranges from Sony's DualSense report format.
       // Moonlight expects gyro in deg/s and acceleration in m/s^2.
       const GYRO_SCALE = 2048.0 / 32768.0;
@@ -357,6 +388,7 @@ export class DualSenseController extends AbstractDualSenseController {
   /** Stop both motor and trigger feedback with one coherent device report. */
   protected async stopFeedback(): Promise<void> {
     this.outputStopping = true;
+    this.closePcm();
     this.outputStopRetriesRemaining = OUTPUT_STOP_RETRY_LIMIT;
     this.rumbleLow = 0;
     this.rumbleHigh = 0;
@@ -421,13 +453,15 @@ export class DualSenseController extends AbstractDualSenseController {
   private buildOutputReport(): Uint8Array {
     const data = new Uint8Array(OUTPUT_REPORT_SIZE);
     data[0] = OUTPUT_REPORT_ID;
-    data[OFFSET_VALID_FLAG0] = VALID_COMPATIBLE_RUMBLE |
-      VALID_DISABLE_AUDIO_HAPTICS | VALID_RIGHT_TRIGGER | VALID_LEFT_TRIGGER;
+    data[OFFSET_VALID_FLAG0] = VALID_RIGHT_TRIGGER | VALID_LEFT_TRIGGER;
+    if (!this.pcmPlaying) {
+      data[OFFSET_VALID_FLAG0] |= VALID_COMPATIBLE_RUMBLE | VALID_DISABLE_AUDIO_HAPTICS;
+      data[OFFSET_RUMBLE_RIGHT] = this.rumbleHigh;
+      data[OFFSET_RUMBLE_LEFT] = this.rumbleLow;
+    }
     // Leave validFlag1 at zero so rumble/trigger updates do not modify LEDs,
     // power saving, microphone state, or audio controls.
     data[OFFSET_VALID_FLAG1] = 0;
-    data[OFFSET_RUMBLE_RIGHT] = this.rumbleHigh;
-    data[OFFSET_RUMBLE_LEFT] = this.rumbleLow;
     const rightType = this.rightAdaptiveTriggerActive
       ? this.rightAdaptiveTriggerEffectType
       : this.rightLegacyTriggerEffectType;

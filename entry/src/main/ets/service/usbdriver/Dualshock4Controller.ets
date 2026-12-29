@@ -148,6 +148,7 @@ export class Dualshock4Controller extends AbstractDualSenseController {
     
     // IMU 数据
     if (buffer.length >= 24) {
+      this.hasMotionSample = true;
       const GYRO_SCALE = 2000.0 / 32768.0;
       const ACCEL_SCALE = 4.0 / 32768.0;
       const G_TO_MS2 = 9.81;

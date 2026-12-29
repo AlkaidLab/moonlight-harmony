@@ -68,6 +68,11 @@ export class DeviceSensorService {
 
   // 数据回调
   private dataCallback: SensorDataCallback | null = null;
+  private assistCallback: SensorDataCallback | null = null;
+  private assistRateHz: number = 0;
+  private hostGyroRateHz: number = 0;
+  private nextHostGyroNs: number = 0;
+  private gyroGeneration: number = 0;
 
   // 去重：上一次值
   private lastGyroValues: number[] = [0, 0, 0];
@@ -218,16 +223,35 @@ export class DeviceSensorService {
    */
   setMotionEventState(motionType: number, reportRateHz: number): void {
     if (motionType === LI_MOTION_TYPE_GYRO) {
-      this.setGyroState(reportRateHz);
+      if (reportRateHz === 0 && this.hostGyroRateHz > 0) {
+        this.dataCallback?.(this.controllerNumber, LI_MOTION_TYPE_GYRO, 0, 0, 0);
+      }
+      this.hostGyroRateHz = reportRateHz;
+      this.nextHostGyroNs = 0;
+      this.syncGyro();
     } else if (motionType === LI_MOTION_TYPE_ACCEL) {
       this.setAccelState(reportRateHz);
     }
+  }
+
+  // The local assistant and host can start and stop independently.
+  setGyroAssist(callback: SensorDataCallback | null, rateHz: number): boolean {
+    this.assistCallback = callback;
+    this.assistRateHz = callback ? rateHz : 0;
+    this.syncGyro();
+    return this.gyroEnabled && callback !== null;
+  }
+
+  private syncGyro(): void {
+    const rate = Math.max(this.hostGyroRateHz, this.assistRateHz);
+    if (rate !== this.gyroReportRateHz || (rate > 0 && !this.gyroEnabled)) this.setGyroState(rate);
   }
 
   /**
    * 启用/禁用陀螺仪
    */
   private setGyroState(reportRateHz: number): void {
+    const generation = ++this.gyroGeneration;
     // 先取消已有订阅
     if (this.gyroEnabled) {
       try {
@@ -242,10 +266,6 @@ export class DeviceSensorService {
 
     if (reportRateHz === 0) {
       Logger.info('DeviceSensorService', '[DeviceSensor] 陀螺仪已禁用');
-      // 发送归零事件以确保虚拟控制器静止
-      if (this.dataCallback) {
-        this.dataCallback(this.controllerNumber, LI_MOTION_TYPE_GYRO, 0, 0, 0);
-      }
       return;
     }
 
@@ -256,15 +276,12 @@ export class DeviceSensorService {
 
     try {
       sensor.on(sensor.SensorId.GYROSCOPE, (data: sensor.GyroscopeResponse) => {
-        // 去重
-        if (data.x === this.lastGyroValues[0] &&
-            data.y === this.lastGyroValues[1] &&
-            data.z === this.lastGyroValues[2]) {
-          return;
-        }
-        this.lastGyroValues[0] = data.x;
-        this.lastGyroValues[1] = data.y;
-        this.lastGyroValues[2] = data.z;
+        if (generation !== this.gyroGeneration) return;
+        const hostDue = this.hostGyroRateHz > 0 && (this.hostGyroRateHz >= this.gyroReportRateHz ||
+          data.timestamp >= this.nextHostGyroNs);
+        const changed = this.nextHostGyroNs === 0 || data.x !== this.lastGyroValues[0] || data.y !== this.lastGyroValues[1] ||
+          data.z !== this.lastGyroValues[2];
+        if (!this.assistCallback && (!hostDue || !changed)) return;
 
         // 设备传感器返回 rad/s，需要转换为 deg/s
         const rawX = data.x * RAD_TO_DEG;
@@ -277,7 +294,15 @@ export class DeviceSensorService {
         const cy = corrected[1];
         const cz = corrected[2];
 
-        if (this.dataCallback) {
+        this.assistCallback?.(0, LI_MOTION_TYPE_GYRO, cx, cy, cz);
+        if (hostDue && changed && this.dataCallback) {
+          const period = NANOSECONDS_PER_SECOND / this.hostGyroRateHz;
+          // Carry the fractional interval when the shared sensor runs at e.g. 120 Hz for a 100 Hz host.
+          this.nextHostGyroNs = this.nextHostGyroNs + period > data.timestamp ?
+            this.nextHostGyroNs + period : data.timestamp + period;
+          this.lastGyroValues[0] = data.x;
+          this.lastGyroValues[1] = data.y;
+          this.lastGyroValues[2] = data.z;
           this.dataCallback(this.controllerNumber, LI_MOTION_TYPE_GYRO, cx, cy, cz);
         }
       }, { interval: intervalNs });
@@ -355,7 +380,7 @@ export class DeviceSensorService {
    * 禁用所有传感器
    */
   disableAll(): void {
-    this.setGyroState(0);
+    this.setMotionEventState(LI_MOTION_TYPE_GYRO, 0);
     this.setAccelState(0);
     this.dataCallback = null;
     Logger.info('DeviceSensorService', '[DeviceSensor] 所有传感器已禁用');

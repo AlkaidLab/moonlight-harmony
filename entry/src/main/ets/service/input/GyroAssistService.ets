@@ -8,28 +8,10 @@
  * (at your option) any later version.
  */
 
-/**
- * 体感助手服务 — 将陀螺仪角速度映射到右摇杆
- *
- * 移植自 Android Moonlight ControllerHandler.applyGyroToRightStick()
- *
- * 数据流:
- *   DeviceSensorService (deg/s) → GyroAssistService.onGyroData()
- *   → 灵敏度缩放 + 轴反转 → gyroStickX/Y (±32766)
- *   → StreamPage.handleGamepadInput() 中与物理摇杆叠加
- *
- * 轴映射 (与 Android 一致):
- *   陀螺仪 Z轴 (Yaw/偏航)  → 右摇杆 X (水平瞄准)
- *   陀螺仪 X轴 (Pitch/俯仰) → 右摇杆 Y (垂直瞄准)
- *
- * 灵敏度模型:
- *   effectiveSensitivity = 180° / multiplier
- *   旋转速度达到 effectiveSensitivity deg/s 时摇杆满偏
- *   multiplier=1.0 → 180°/s 满偏; multiplier=10.0 → 18°/s 满偏
- */
-
-import { DeviceSensorService, LI_MOTION_TYPE_GYRO, SensorDataCallback } from './DeviceSensorService';
-import { Logger } from '../../common/Logger';
+// 移植自 Android ControllerHandler.applyGyroToRightStick()。
+// 偏航 Z、俯仰 X 分别叠加到右摇杆 X、Y，角速度达到 180°/s ÷ 灵敏度倍率时满偏。
+import { DeviceSensorService } from './DeviceSensorService';
+import { GamepadState, GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE, normalizeGyroSource } from './GamepadTypes';
 
 // ==================== 常量 ====================
 
@@ -60,441 +42,277 @@ const GYRO_REPORT_RATE_HZ: number = 120;
  */
 const PHYS_EPSILON: number = 512;
 
-/**
- * 即时发送回调类型
- * 当陀螺仪数据更新时，GyroAssist 会通过此回调立即发送融合后的手柄状态
- * 参数含义与 sendGamepadState 一致
- */
-export type GyroSendCallback = (
-  deviceId: number,
-  buttons: number,
-  leftStickX: number,
-  leftStickY: number,
-  rightStickX: number,
-  rightStickY: number,
-  leftTrigger: number,
-  rightTrigger: number,
-  controllerType: number
-) => void;
+type GyroSendCallback = (slot: number, state: GamepadState) => void;
 
-// ==================== 服务 ====================
+const CONTROLLER_TIMEOUT_MS = 250;
+
+export enum GyroStatus {
+  Disabled = 'disabled',
+  Controller = 'controller',
+  Device = 'device',
+  Mixed = 'mixed',
+  Unavailable = 'unavailable'
+}
+
+export interface GyroAssistSettings {
+  source: string;
+  sensitivity: number;
+  invertX: boolean;
+  invertY: boolean;
+  activationKey: number;
+}
+
+export interface StickXY {
+  x: number;
+  y: number;
+}
+
+class GyroSlot {
+  state: GamepadState = {
+    buttons: 0, leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0, leftTrigger: 0, rightTrigger: 0
+  };
+  lastMotionMs: number = -1;
+  lastSendMs: number = -1;
+  pendingSend: boolean = false;
+  x: number = 0;
+  y: number = 0;
+}
 
 export class GyroAssistService {
   private static instance: GyroAssistService | null = null;
-
-  // —— 配置 ——
   private _enabled: boolean = false;
+  private _source: string = GYRO_SOURCE_AUTO;
   private _sensitivityMultiplier: number = DEFAULT_SENSITIVITY;
   private _invertX: boolean = false;
   private _invertY: boolean = false;
   private _activationKey: number = GYRO_ACTIVATION_ALWAYS;
-
-  // —— 运行时状态 ——
-  private gyroStickX: number = 0;
-  private gyroStickY: number = 0;
-  private holdActive: boolean = false;
-  private sensorListening: boolean = false;
-  private controllerNumber: number = 0;
-
-  // —— 即时发送状态（对齐 Android updateContextWithGyroData） ——
-  // 存储最近一次手柄完整状态，以便陀螺仪更新时能立即构造并发送融合后的数据包
-  private lastDeviceId: number = 0;
-  private lastButtons: number = 0;
-  private lastLeftStickX: number = 0;
-  private lastLeftStickY: number = 0;
-  private lastPhysRightStickX: number = 0;
-  private lastPhysRightStickY: number = 0;
-  private lastLeftTrigger: number = 0;
-  private lastRightTrigger: number = 0;
-  private lastControllerType: number = 1; // Xbox
+  private sensorService: DeviceSensorService = DeviceSensorService.getInstance();
+  private deviceListening: boolean = false;
+  private watchdog: number = -1;
+  private slots: Map<number, GyroSlot> = new Map();
   private sendCallback: GyroSendCallback | null = null;
+  private statusCallback: ((status: GyroStatus) => void) | null = null;
 
-  // —— 依赖 ——
-  private sensorService: DeviceSensorService;
-
-  // —— 原始传感器回调（保存引用以便解除） ——
-  private originalSensorCallback: SensorDataCallback | null = null;
-
-  private constructor() {
-    this.sensorService = DeviceSensorService.getInstance();
-  }
+  private constructor() {}
 
   static getInstance(): GyroAssistService {
-    if (!GyroAssistService.instance) {
-      GyroAssistService.instance = new GyroAssistService();
-    }
+    if (!GyroAssistService.instance) GyroAssistService.instance = new GyroAssistService();
     return GyroAssistService.instance;
   }
 
-  // ==================== 属性访问器 ====================
+  get enabled(): boolean { return this._enabled; }
+  get source(): string { return this._source; }
+  get sensitivityMultiplier(): number { return this._sensitivityMultiplier; }
+  get invertX(): boolean { return this._invertX; }
+  get invertY(): boolean { return this._invertY; }
+  get activationKey(): number { return this._activationKey; }
 
-  get enabled(): boolean {
-    return this._enabled;
+  loadSettings(settings: GyroAssistSettings): void {
+    this.setSensitivity(settings.sensitivity);
+    this.setInvertX(settings.invertX);
+    this.setInvertY(settings.invertY);
+    this.setActivationKey(settings.activationKey);
+    this.setSource(settings.source);
   }
 
-  get sensitivityMultiplier(): number {
-    return this._sensitivityMultiplier;
-  }
-
-  get invertX(): boolean {
-    return this._invertX;
-  }
-
-  get invertY(): boolean {
-    return this._invertY;
-  }
-
-  get activationKey(): number {
-    return this._activationKey;
-  }
-
-  // ==================== 配置方法 ====================
-
-  /**
-   * 启用/禁用体感助手
-   */
-  setEnabled(enabled: boolean): void {
-    if (this._enabled === enabled) {
-      // 串流页面退出时 dispose() 会停止传感器监听；如果持久化设置仍为开启，
-      // 下次进入串流会再次 setEnabled(true)。此时运行态可能是 enabled=true
-      // 但 sensorListening=false，必须补启动，否则需要用户手动关/开一次才生效。
-      if (enabled && !this.sensorListening) {
-        this.startListening();
-      } else if (!enabled && this.sensorListening) {
-        this.stopListening();
-      }
-      return;
-    }
-    this._enabled = enabled;
-
-    if (enabled) {
-      this.startListening();
-    } else {
-      this.stopListening();
-    }
-  }
-
-  /**
-   * 设置灵敏度倍率 (0.5 ~ 10.0)
-   * 倍率越高，越小的旋转幅度即可让摇杆满偏
-   */
   setSensitivity(multiplier: number): void {
-    this._sensitivityMultiplier = Math.max(GYRO_SENSITIVITY_MIN,
-      Math.min(GYRO_SENSITIVITY_MAX, multiplier));
+    this._sensitivityMultiplier = Math.max(GYRO_SENSITIVITY_MIN, Math.min(GYRO_SENSITIVITY_MAX, multiplier));
   }
 
-  /**
-   * 设置 X 轴反转
-   */
-  setInvertX(invert: boolean): void {
-    this._invertX = invert;
-  }
+  setInvertX(invert: boolean): void { this._invertX = invert; }
+  setInvertY(invert: boolean): void { this._invertY = invert; }
 
-  /**
-   * 设置 Y 轴反转
-   */
-  setInvertY(invert: boolean): void {
-    this._invertY = invert;
-  }
-
-  /**
-   * 设置激活键
-   * @param key GYRO_ACTIVATION_ALWAYS / GYRO_ACTIVATION_LT / GYRO_ACTIVATION_RT
-   */
   setActivationKey(key: number): void {
     this._activationKey = key;
-    // 更新 hold 状态
-    if (key === GYRO_ACTIVATION_ALWAYS) {
-      this.holdActive = true;
-    } else {
-      this.holdActive = false;
-      // 切换激活键时清零当前陀螺仪数据
-      this.gyroStickX = 0;
-      this.gyroStickY = 0;
-    }
+    this.slots.forEach((pad: GyroSlot, slot: number) => {
+      if (!this.active(pad)) this.resetStick(slot, pad);
+    });
   }
 
-  /**
-   * 从设置加载配置
-   */
-  loadSettings(settings: GyroAssistSettings): void {
-    this._sensitivityMultiplier = Math.max(GYRO_SENSITIVITY_MIN,
-      Math.min(GYRO_SENSITIVITY_MAX, settings.sensitivity));
-    this._invertX = settings.invertX;
-    this._invertY = settings.invertY;
-    this._activationKey = settings.activationKey;
-
-    this.holdActive = this._activationKey === GYRO_ACTIVATION_ALWAYS;
-    if (!this.holdActive) {
-      this.gyroStickX = 0;
-      this.gyroStickY = 0;
-    }
-  }
-
-  // ==================== 核心逻辑 ====================
-
-  /**
-   * 处理陀螺仪数据 — 映射为右摇杆值
-   *
-   * 与 Android ControllerHandler.applyGyroToRightStick() 对齐:
-   *   - gyroZ (yaw/偏航) → 右摇杆 X
-   *   - gyroX (pitch/俯仰) → 右摇杆 Y
-   *   - 灵敏度: effectiveSensitivity = 180 / multiplier
-   *   - scaledX = -clamp(gz / sensitivity, -1, 1) → 左转为负
-   *   - scaledY = clamp(gx / sensitivity, -1, 1) → 抬头为正
-   */
-  private onGyroData(controllerNumber: number, motionType: number,
-    gx: number, gy: number, gz: number): void {
-    if (motionType !== LI_MOTION_TYPE_GYRO) return;
-    if (!this._enabled || !this.holdActive) {
-      this.gyroStickX = 0;
-      this.gyroStickY = 0;
-      return;
-    }
-
-    const effectiveSensitivity = 180.0 / this._sensitivityMultiplier;
-
-    // 轴映射: Z(yaw) → 水平, X(pitch) → 垂直
-    // 与 Android applyGyroToRightStick(gz, gx) 一致:
-    //   scaledX = -clamp(gz / sensitivity)  → 左偏航为负(视角左移)
-    //   scaledY =  clamp(gx / sensitivity)  → 俯仰向上为正
-    let scaledX = -this.clampFloat(gz / effectiveSensitivity, -1.0, 1.0);
-    let scaledY = this.clampFloat(gx / effectiveSensitivity, -1.0, 1.0);
-
-    // 轴反转
-    if (this._invertX) scaledX = -scaledX;
-    if (this._invertY) scaledY = -scaledY;
-
-    // 映射到摇杆值范围
-    this.gyroStickX = Math.round(scaledX * STICK_MAX);
-    this.gyroStickY = Math.round(scaledY * STICK_MAX);
-
-    // 即时发送（对齐 Android updateContextWithGyroData → sendControllerInputPacket）
-    // 每次陀螺仪数据更新时立即构造融合后的手柄状态并发送，以实现 120Hz 的响应率
-    if (this.sendCallback !== null) {
-      const px = this.denoisePhys(this.lastPhysRightStickX);
-      const py = this.denoisePhys(this.lastPhysRightStickY);
-      const fusedX = this.clampShort(px + this.gyroStickX);
-      const fusedY = this.clampShort(py + this.gyroStickY);
-      this.sendCallback(
-        this.lastDeviceId,
-        this.lastButtons,
-        this.lastLeftStickX,
-        this.lastLeftStickY,
-        fusedX,
-        fusedY,
-        this.lastLeftTrigger,
-        this.lastRightTrigger,
-        this.lastControllerType
-      );
-    }
-  }
-
-  /**
-   * 更新激活状态（根据当前手柄扳机值）
-   * 在 handleGamepadInput 中每帧调用
-   */
-  updateActivation(leftTrigger: number, rightTrigger: number): void {
-    if (this._activationKey === GYRO_ACTIVATION_ALWAYS) {
-      this.holdActive = true;
-      return;
-    }
-
-    const wasActive = this.holdActive;
-
-    if (this._activationKey === GYRO_ACTIVATION_LT) {
-      this.holdActive = leftTrigger >= TRIGGER_ACTIVATE_THRESHOLD;
-    } else if (this._activationKey === GYRO_ACTIVATION_RT) {
-      this.holdActive = rightTrigger >= TRIGGER_ACTIVATE_THRESHOLD;
-    }
-
-    // 释放时清零陀螺仪数据
-    if (wasActive && !this.holdActive) {
-      this.gyroStickX = 0;
-      this.gyroStickY = 0;
-    }
-  }
-
-  /**
-   * 将物理摇杆值与陀螺仪值融合
-   * 与 Android 一致：按轴叠加 + 限幅
-   *
-   * @param physRsX 物理右摇杆 X (-32768~32767)
-   * @param physRsY 物理右摇杆 Y (-32768~32767)
-   * @returns 融合后的右摇杆值
-   */
-  fuseRightStick(physRsX: number, physRsY: number): StickXY {
-    const result: StickXY = { x: physRsX, y: physRsY };
-    if (!this._enabled || !this.holdActive) {
-      return result;
-    }
-
-    result.x = this.clampShort(this.denoisePhys(physRsX) + this.gyroStickX);
-    result.y = this.clampShort(this.denoisePhys(physRsY) + this.gyroStickY);
-    return result;
-  }
-
-  /**
-   * 更新最近一次手柄完整状态（每次手柄事件时由 StreamPage 调用）
-   * 陀螺仪即时发送时使用此状态来构造完整的数据包
-   */
-  updateGamepadState(
-    deviceId: number,
-    buttons: number,
-    leftStickX: number,
-    leftStickY: number,
-    physRightStickX: number,
-    physRightStickY: number,
-    leftTrigger: number,
-    rightTrigger: number,
-    controllerType: number
-  ): void {
-    this.lastDeviceId = deviceId;
-    this.lastButtons = buttons;
-    this.lastLeftStickX = leftStickX;
-    this.lastLeftStickY = leftStickY;
-    this.lastPhysRightStickX = physRightStickX;
-    this.lastPhysRightStickY = physRightStickY;
-    this.lastLeftTrigger = leftTrigger;
-    this.lastRightTrigger = rightTrigger;
-    this.lastControllerType = controllerType;
-  }
-
-  /**
-   * 设置即时发送回调
-   * 当陀螺仪数据更新时会通过此回调立即发送融合后的手柄状态
-   * 对齐 Android 的 updateContextWithGyroData → sendControllerInputPacket 流程
-   */
   setSendCallback(callback: GyroSendCallback | null): void {
     this.sendCallback = callback;
   }
 
-  /**
-   * 获取当前陀螺仪映射的摇杆值（调试用）
-   */
-  getGyroStickValues(): StickXY {
-    const values: StickXY = { x: this.gyroStickX, y: this.gyroStickY };
-    return values;
+  setStatusCallback(callback: ((status: GyroStatus) => void) | null): void {
+    this.statusCallback = callback;
+    this.notifyStatus();
   }
 
-  /**
-   * 是否处于激活状态
-   */
-  isHoldActive(): boolean {
-    return this.holdActive;
+  setEnabled(enabled: boolean): void {
+    if (this._enabled === enabled) return;
+    this._enabled = enabled;
+    if (!enabled) {
+      clearInterval(this.watchdog);
+      this.watchdog = -1;
+      this.slots.forEach((pad: GyroSlot, slot: number) => {
+        pad.lastMotionMs = -1;
+        this.resetStick(slot, pad);
+      });
+    }
+    this.syncSource();
   }
 
-  // ==================== 传感器管理 ====================
+  setSource(source: string): void {
+    const next = normalizeGyroSource(source);
+    if (this._source === next) return;
+    this._source = next;
+    this.slots.forEach((pad: GyroSlot, slot: number) => this.resetStick(slot, pad));
+    this.syncSource();
+  }
 
-  /**
-   * 开始监听陀螺仪（作为 DeviceSensorService 的数据消费者）
-   * 注意：这里直接启动设备传感器，不依赖主机请求
-   */
-  private startListening(): void {
-    if (this.sensorListening) return;
-    if (!this.sensorService.hasGyroscope()) {
-      Logger.warn('GyroAssistService', '[GyroAssist] 设备没有陀螺仪');
+  private slotFor(slot: number): GyroSlot {
+    let pad = this.slots.get(slot);
+    if (!pad) {
+      pad = new GyroSlot();
+      this.slots.set(slot, pad);
+    }
+    return pad;
+  }
+
+  private active(pad: GyroSlot): boolean {
+    if (!this._enabled) return false;
+    if (this._activationKey === GYRO_ACTIVATION_LT) return pad.state.leftTrigger >= TRIGGER_ACTIVATE_THRESHOLD;
+    if (this._activationKey === GYRO_ACTIVATION_RT) return pad.state.rightTrigger >= TRIGGER_ACTIVATE_THRESHOLD;
+    return this._activationKey === GYRO_ACTIVATION_ALWAYS;
+  }
+
+  // Each USB IMU belongs to its own slot. The tablet controls only the primary
+  // slot, so a second controller never inherits another player's stick/buttons.
+  private useController(pad: GyroSlot): boolean {
+    return this._source !== GYRO_SOURCE_DEVICE && pad.lastMotionMs >= 0;
+  }
+
+  private syncSource(): void {
+    const primary = this.slots.get(0);
+    const wantDevice = this._enabled && this._source !== GYRO_SOURCE_CONTROLLER &&
+      (!primary || !this.useController(primary));
+    if (wantDevice && !this.deviceListening && this.sensorService.hasGyroscope()) {
+      this.deviceListening = this.sensorService.setGyroAssist(
+        (_slot: number, _type: number, x: number, _y: number, z: number) => {
+          if (!this.deviceListening || !this._enabled) return;
+          const pad = this.slotFor(0);
+          if (!this.useController(pad)) this.applyMotion(0, pad, x, z);
+        }, GYRO_REPORT_RATE_HZ);
+      if (!this.deviceListening) this.sensorService.setGyroAssist(null, 0);
+    } else if (!wantDevice && this.deviceListening) {
+      this.deviceListening = false;
+      this.sensorService.setGyroAssist(null, 0);
+    }
+    this.notifyStatus();
+  }
+
+  private notifyStatus(): void {
+    if (!this.statusCallback) return;
+    let controller = false;
+    this.slots.forEach((pad: GyroSlot) => {
+      if (this.useController(pad)) controller = true;
+    });
+    if (!this._enabled) this.statusCallback(GyroStatus.Disabled);
+    else if (controller && this.deviceListening) this.statusCallback(GyroStatus.Mixed);
+    else if (controller) this.statusCallback(GyroStatus.Controller);
+    else if (this.deviceListening) this.statusCallback(GyroStatus.Device);
+    else this.statusCallback(GyroStatus.Unavailable);
+  }
+
+  // Select a physical gyro only after receiving a valid sample, including a
+  // stationary zero. A capabilities bit alone does not prove that it works.
+  onControllerGyro(slot: number, x: number, y: number, z: number): void {
+    if (!this._enabled || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    const pad = this.slotFor(slot);
+    const first = pad.lastMotionMs < 0;
+    pad.lastMotionMs = Date.now();
+    if (first) {
+      this.syncSource();
+      if (this.watchdog === -1) this.watchdog = setInterval(() => this.checkControllers(), 100);
+    }
+    if (this.useController(pad)) this.applyMotion(slot, pad, x, z);
+  }
+
+  private checkControllers(): void {
+    const now = Date.now();
+    let changed = false;
+    let live = false;
+    this.slots.forEach((pad: GyroSlot, slot: number) => {
+      if (pad.lastMotionMs < 0) return;
+      if (now - pad.lastMotionMs < CONTROLLER_TIMEOUT_MS) {
+        live = true;
+        return;
+      }
+      const wasController = this.useController(pad);
+      pad.lastMotionMs = -1;
+      if (wasController) this.resetStick(slot, pad);
+      changed = true;
+    });
+    if (!live) {
+      clearInterval(this.watchdog);
+      this.watchdog = -1;
+    }
+    if (changed) this.syncSource();
+  }
+
+  removeController(slot: number): void {
+    this.slots.delete(slot);
+    this.syncSource();
+  }
+
+  private applyMotion(slot: number, pad: GyroSlot, gx: number, gz: number): void {
+    if (!this.active(pad) || !Number.isFinite(gx) || !Number.isFinite(gz)) return;
+    const scale = STICK_MAX * this._sensitivityMultiplier / 180;
+    const x = this.clamp(gz * scale * (this._invertX ? 1 : -1), STICK_MAX);
+    const y = this.clamp(gx * scale * (this._invertY ? -1 : 1), STICK_MAX);
+    if (x === pad.x && y === pad.y && !pad.pendingSend) return;
+    pad.x = x;
+    pad.y = y;
+    // DDK already delivers normal stick reports at the USB polling rate.
+    // Bound extra immediate sends, but never postpone a return to neutral.
+    const now = Date.now();
+    if (this.useController(pad) && (x !== 0 || y !== 0) && pad.lastSendMs >= 0 && now - pad.lastSendMs < 8) {
+      pad.pendingSend = true;
       return;
     }
+    pad.pendingSend = false;
+    pad.lastSendMs = now;
+    this.sendCallback?.(slot, pad.state);
+  }
 
-    // 保存并设置数据回调
-    this.sensorService.setControllerNumber(this.controllerNumber);
-    this.sensorService.setDataCallback(
-      (cn: number, mt: number, x: number, y: number, z: number) => {
-        this.onGyroData(cn, mt, x, y, z);
-        // 同时转发给原始回调（如果存在），保持 motion event 直通
-        if (this.originalSensorCallback) {
-          this.originalSensorCallback(cn, mt, x, y, z);
-        }
-      }
-    );
+  private resetStick(slot: number, pad: GyroSlot): void {
+    pad.lastSendMs = -1;
+    pad.pendingSend = false;
+    if (!pad.x && !pad.y) return;
+    pad.x = 0;
+    pad.y = 0;
+    this.sendCallback?.(slot, pad.state);
+  }
 
-    // 启动陀螺仪
-    this.sensorService.setMotionEventState(LI_MOTION_TYPE_GYRO, GYRO_REPORT_RATE_HZ);
-    this.sensorListening = true;
-
-    if (this._activationKey === GYRO_ACTIVATION_ALWAYS) {
-      this.holdActive = true;
+  updateGamepadState(slot: number, state: GamepadState): StickXY {
+    const pad = this.slotFor(slot);
+    pad.state = state;
+    pad.pendingSend = false;
+    if (!this.active(pad)) {
+      pad.x = 0;
+      pad.y = 0;
     }
-
-    Logger.info('GyroAssistService', `[GyroAssist] 体感助手已启动 (灵敏度: ${this._sensitivityMultiplier}x, ` +
-      `激活键: ${this._activationKey === GYRO_ACTIVATION_ALWAYS ? '始终' :
-        this._activationKey === GYRO_ACTIVATION_LT ? 'LT' : 'RT'})`);
+    return this.fuse(pad);
   }
 
-  /**
-   * 停止监听陀螺仪
-   */
-  private stopListening(): void {
-    if (!this.sensorListening) return;
-
-    this.sensorService.setMotionEventState(LI_MOTION_TYPE_GYRO, 0);
-    this.sensorListening = false;
-    this.holdActive = false;
-    this.gyroStickX = 0;
-    this.gyroStickY = 0;
-
-    Logger.info('GyroAssistService', '[GyroAssist] 体感助手已停止');
+  private fuse(pad: GyroSlot): StickXY {
+    const x = pad.state.rightStickX;
+    const y = pad.state.rightStickY;
+    if (!this.active(pad) || (!pad.x && !pad.y)) return { x, y };
+    return {
+      x: this.clamp((Math.abs(x) <= PHYS_EPSILON ? 0 : x) + pad.x, 32767),
+      y: this.clamp((Math.abs(y) <= PHYS_EPSILON ? 0 : y) + pad.y, 32767)
+    };
   }
 
-  /**
-   * 设置原始传感器回调（用于 motion event 直通）
-   * 当体感助手活跃时，传感器数据同时发给助手和此回调
-   */
-  setOriginalSensorCallback(callback: SensorDataCallback | null): void {
-    this.originalSensorCallback = callback;
+  private clamp(value: number, limit: number): number {
+    return Math.max(-limit, Math.min(limit, Math.round(value)));
   }
 
-  /**
-   * 设置绑定的控制器编号
-   */
-  setControllerNumber(num: number): void {
-    this.controllerNumber = num;
-  }
-
-  /**
-   * 清理资源
-   */
   dispose(): void {
-    this.stopListening();
-    this._enabled = false;
-    this.holdActive = false;
-    this.gyroStickX = 0;
-    this.gyroStickY = 0;
-    this.originalSensorCallback = null;
     this.sendCallback = null;
+    this.statusCallback = null;
+    this.setEnabled(false);
+    this.slots.clear();
   }
-
-  // ==================== 工具方法 ====================
-
-  private clampFloat(value: number, min: number, max: number): number {
-    return Math.max(min, Math.min(max, value));
-  }
-
-  private clampShort(value: number): number {
-    return Math.max(-32767, Math.min(32767, Math.round(value)));
-  }
-
-  /**
-   * 物理摇杆去噪（对齐 Android ControllerHandler.denoisePhys）
-   * 消除微小抖动，避免物理摇杆的细微噪声干扰陀螺仪瞄准
-   */
-  private denoisePhys(v: number): number {
-    return Math.abs(v) <= PHYS_EPSILON ? 0 : v;
-  }
-}
-
-// ==================== 配置接口 ====================
-
-export interface GyroAssistSettings {
-  sensitivity: number;     // 灵敏度倍率 (0.5 ~ 10.0)
-  invertX: boolean;        // X轴反转
-  invertY: boolean;        // Y轴反转
-  activationKey: number;   // 激活键 (-1=始终, 0=LT, 1=RT)
-}
-
-/** 摇杆 XY 值对 */
-export interface StickXY {
-  x: number;
-  y: number;
 }

@@ -8,14 +8,16 @@ const { stripTypeScriptTypes } = require('node:module');
 
 /**
  * strip-only 模式不支持 enum（会生成运行时代码）。
- * 测试只需读取枚举值，这里把显式赋值的字符串/数字枚举转成等价的常量对象。
+ * 测试只需读取枚举值，这里把显式赋值的字符串/数字枚举和从零递增的枚举转成等价的常量对象。
  */
 function enumsToObjects(source) {
   return source.replace(/^([ \t]*)(?:export\s+)?enum\s+(\w+)\s*\{([\s\S]*?)\}/gm,
     (match, indent, name, body) => {
       // Ignore trailing comments before splitting enum members (e.g. audio channel masks).
-      const members = body.replace(/(^|\s)\/\/.*$/gm, '$1').split(',').map(entry => entry.trim()).filter(Boolean);
-      const properties = members.map(entry => {
+      const members = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1').split(',').map(entry => entry.trim()).filter(Boolean);
+      const implicit = members.every(entry => /^\w+$/.test(entry));
+      const properties = members.map((entry, index) => {
+        if (implicit) return entry + ': ' + index;
         const parts = entry.split('=');
         if (parts.length < 2) {
           throw new Error(`load-arkts: 枚举 ${name} 的成员 ${entry} 缺少显式初始值`);
@@ -64,10 +66,11 @@ function loadArkTsModule(relativePath, bindings, exportNames) {
     // Load plain data builders before the ArkUI component DSL.
     .split(/^@Component(?:V2)?\s*$/m)[0]
     .replace(/^import\s[\s\S]*?;\s*$/gm, '')
+    .replace(/^export\s*\{[^}]*\}\s*from\s*[^;]+;\s*$/gm, '')
     // OHOS 编译期注解无运行时语义，装饰器也无法被类型擦除
     .replace(/^\s*@SuppressWarnings\(.*\)\s*$/gm, '')
     .replace(/^\s*@Observed\s*$/gm, '')
-    .replace(/^export\s+(?=(?:class|interface|const|(?:async\s+)?function|type|enum)\s)/gm, ''));
+    .replace(/^export\s+(?=(?:abstract class|class|interface|const|(?:async\s+)?function|type|enum)\s)/gm, ''));
   const context = vm.createContext({
     Error, console, setTimeout, clearTimeout, setInterval, clearInterval,
     ...bindings

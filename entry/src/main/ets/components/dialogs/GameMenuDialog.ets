@@ -21,8 +21,10 @@ import { ShortcutManager, Shortcut } from '../ShortcutManager';
 import { ActionDialog, ActionDialogConfig, ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 import { DisplayScaleOptions, DisplayScaleResult, SuperCmd } from '../../service/streaming/NvHttp';
 import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem } from './OptionPickerDialog';
+import { GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE } from '../../service/input/GamepadTypes';
 import {
   GyroAssistService,
+  GyroStatus,
   GYRO_ACTIVATION_ALWAYS,
   GYRO_ACTIVATION_LT,
   GYRO_ACTIVATION_RT,
@@ -31,7 +33,6 @@ import {
 } from '../../service/input/GyroAssistService';
 import { SettingsKeys } from '../../service/SettingsService';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
-import { DeviceSensorService } from '../../service/input/DeviceSensorService';
 import { ToastQueue } from '../../utils/ToastQueue';
 import { TOUCH_MODE_MENU_OPTIONS } from '../TouchModeMenuOptions';
 import {
@@ -200,7 +201,8 @@ export struct GameMenuDialog {
   @State private gyroInvertX: boolean = false;
   @State private gyroInvertY: boolean = false;
   @State private gyroActivationKey: number = GYRO_ACTIVATION_ALWAYS;
-  private hasGyroscope: boolean = false;
+  @State private gyroSource: string = GYRO_SOURCE_AUTO;
+  @State private gyroStatus: GyroStatus = GyroStatus.Disabled;
 
   // 关闭动画状态
   private isClosing: boolean = false;
@@ -237,6 +239,7 @@ export struct GameMenuDialog {
   }
 
   aboutToDisappear(): void {
+    GyroAssistService.getInstance().setStatusCallback(null);
     this.isDpiMenuVisible = false;
     this.dpiMenuGeneration++;
     this.dpiPickerDialogController?.close();
@@ -765,9 +768,23 @@ export struct GameMenuDialog {
     return MENU_ITEMS[index].textColor;
   }
 
-  private async loadGyroSettings(): Promise<void> {
-    this.hasGyroscope = DeviceSensorService.getInstance().hasGyroscope();
+  private gyroStatusText(): string {
+    switch (this.gyroStatus) {
+      case GyroStatus.Mixed: return '主手柄使用设备，其他手柄使用自身陀螺仪';
+      case GyroStatus.Controller: return '正在使用手柄陀螺仪';
+      case GyroStatus.Device: return '正在使用设备陀螺仪';
+      case GyroStatus.Unavailable:
+        if (this.gyroSource === GYRO_SOURCE_CONTROLLER) return '未收到手柄陀螺仪数据';
+        if (this.gyroSource === GYRO_SOURCE_DEVICE) return '设备陀螺仪不可用';
+        return '暂无可用的陀螺仪';
+      default: return '陀螺仪 → 右摇杆映射';
+    }
+  }
+
+  private loadGyroSettings(): void {
     const gyroAssist = GyroAssistService.getInstance();
+    this.gyroSource = gyroAssist.source;
+    gyroAssist.setStatusCallback((status: GyroStatus) => { this.gyroStatus = status; });
     this.gyroEnabled = gyroAssist.enabled;
     this.gyroSensitivity = gyroAssist.sensitivityMultiplier;
     this.gyroInvertX = gyroAssist.invertX;
@@ -924,12 +941,10 @@ export struct GameMenuDialog {
             this.ButtonCardsRow()
           }
           // "更多设置"折叠区（左列下方）
-          if (this.hasMoreCards()) {
-            this.MoreCardsToggle()
-            if (this.showMoreCards) {
-              if (this.viewModel.inputSettings?.enableOnscreenControls) this.VirtualControllerCard()
-              if (this.hasGyroscope) this.GyroAssistCard()
-            }
+          this.MoreCardsToggle()
+          if (this.showMoreCards) {
+            if (this.viewModel.inputSettings?.enableOnscreenControls) this.VirtualControllerCard()
+            this.GyroAssistCard()
           }
         }
         .alignItems(HorizontalAlign.Start)
@@ -966,12 +981,10 @@ export struct GameMenuDialog {
           this.ButtonCardsRow()
         }
         // "更多设置"折叠区
-        if (this.hasMoreCards()) {
-          this.MoreCardsToggle()
-          if (this.showMoreCards) {
-            if (this.viewModel.inputSettings?.enableOnscreenControls) this.VirtualControllerCard()
-            if (this.hasGyroscope) this.GyroAssistCard()
-          }
+        this.MoreCardsToggle()
+        if (this.showMoreCards) {
+          if (this.viewModel.inputSettings?.enableOnscreenControls) this.VirtualControllerCard()
+          this.GyroAssistCard()
         }
       }
       .alignItems(HorizontalAlign.Start)
@@ -1184,11 +1197,6 @@ export struct GameMenuDialog {
     })
   }
 
-  /** 是否有可折叠的低频卡片 */
-  private hasMoreCards(): boolean {
-    return !!(this.viewModel.inputSettings?.enableOnscreenControls) || this.hasGyroscope;
-  }
-
   @Builder
   MoreCardsToggle() {
     Row() {
@@ -1199,7 +1207,7 @@ export struct GameMenuDialog {
       Text('更多设置')
         .fontSize(OV_FONT_MD)
         .fontColor(StreamMenuColors.TextDim)
-      Text(` · 虚拟手柄${this.hasGyroscope ? '、体感助手' : ''}`)
+      Text(this.viewModel.inputSettings?.enableOnscreenControls ? ' · 虚拟手柄、体感助手' : ' · 体感助手')
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
     }
@@ -1798,14 +1806,23 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text(this.hasGyroscope ? '陀螺仪 → 右摇杆映射' : '⚠ 设备无陀螺仪')
+      Text(this.gyroStatusText())
         .fontSize(OV_FONT_SM)
-        .fontColor(this.hasGyroscope ? StreamMenuColors.TextFaint : StreamMenuColors.AccentPinkText)
+        .fontColor(StreamMenuColors.TextFaint)
         .width('100%')
         .padding({ left: 16, right: 16, bottom: this.gyroEnabled ? 8 : 14 })
 
       if (this.gyroEnabled) {
         Row().width('85%').height(1).backgroundColor(StreamMenuColors.Divider)
+
+        Column() {
+          Text('陀螺仪来源').fontSize(OV_FONT_MD).fontColor(StreamMenuColors.TextMedium).width('100%').padding({ bottom: 6 })
+          Row({ space: 8 }) {
+            this.GyroSourceButton('自动', GYRO_SOURCE_AUTO)
+            this.GyroSourceButton('手柄', GYRO_SOURCE_CONTROLLER)
+            this.GyroSourceButton('设备', GYRO_SOURCE_DEVICE)
+          }.width('100%').justifyContent(FlexAlign.Center)
+        }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 })
 
         Column() {
           Row() {
@@ -1900,20 +1917,34 @@ export struct GameMenuDialog {
   }
 
   @Builder
+  GyroSourceButton(label: string, source: string) {
+    this.GyroChoice(label, this.gyroSource === source, () => {
+      this.gyroSource = source;
+      GyroAssistService.getInstance().setSource(source);
+      this.saveGyroSetting(SettingsKeys.GYRO_SOURCE, source);
+    })
+  }
+
+  @Builder
   ActivationButton(label: string, key: number) {
+    this.GyroChoice(label, this.gyroActivationKey === key, () => {
+      this.gyroActivationKey = key;
+      GyroAssistService.getInstance().setActivationKey(key);
+      this.saveGyroSetting(SettingsKeys.GYRO_ACTIVATION_KEY, key);
+    })
+  }
+
+  @Builder
+  GyroChoice(label: string, selected: boolean, action: () => void) {
     Text(label)
       .fontSize(OV_FONT_MD)
-      .fontWeight(this.gyroActivationKey === key ? FontWeight.Bold : FontWeight.Normal)
-      .fontColor(this.gyroActivationKey === key ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
+      .fontWeight(selected ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor(selected ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
       .padding({ left: 16, right: 16, top: 6, bottom: 6 })
       .borderRadius(14)
-      .backgroundColor(this.gyroActivationKey === key ? StreamMenuColors.SelectedSurface : StreamMenuColors.Control)
-      .border({ width: 1, color: this.gyroActivationKey === key ? StreamMenuColors.AccentBlue : StreamMenuColors.Border })
-      .onClick(() => {
-        this.gyroActivationKey = key;
-        GyroAssistService.getInstance().setActivationKey(key);
-        this.saveGyroSetting(SettingsKeys.GYRO_ACTIVATION_KEY, key);
-      })
+      .backgroundColor(selected ? StreamMenuColors.SelectedSurface : StreamMenuColors.Control)
+      .border({ width: 1, color: selected ? StreamMenuColors.AccentBlue : StreamMenuColors.Border })
+      .onClick(action)
   }
 
   @Builder

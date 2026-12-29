@@ -85,6 +85,7 @@ export const LI_ROT_UNKNOWN = 0xFFFF;
 // 主机功能标志
 export const LI_FF_PEN_TOUCH_EVENTS = 0x01;
 export const LI_FF_CONTROLLER_TOUCH_EVENTS = 0x02;
+export const LI_FF_DS5_HAPTICS_PCM = 0x80;
 export const LI_FF_DYNAMIC_SDR_WHITE = 0x100;
 export const LI_ERR_UNSUPPORTED = -5501;
 
@@ -126,6 +127,9 @@ export const LI_CCAP_ACCEL = 0x10;
 export const LI_CCAP_GYRO = 0x20;
 export const LI_CCAP_BATTERY_STATE = 0x40;
 export const LI_CCAP_RGB_LED = 0x80;
+// Foundation Sunshine 扩展，PCM 输出能力与手柄身份独立。
+export const LI_CCAP_DS5_HAPTICS_PCM = 0x0200;
+export const LI_CCAP_DUALSENSE = 0x0400;
 
 // 与 moonlight-common-c Limelight.h 的 LI_BATTERY_STATE_* 保持一致
 export const LI_BATTERY_STATE_UNKNOWN = 0x00;

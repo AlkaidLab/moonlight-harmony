@@ -36,6 +36,8 @@ extern void MicCapturerUpdatePacketLossPercent(int percent);
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <memory>
+#include <new>
 #include <qos/qos.h>
 #include <sched.h>
 #include <unistd.h>
@@ -821,6 +823,52 @@ static void CallJs_AudioHapticFrame(napi_env env,
 // 回调初始化
 // =============================================================================
 
+// common-c owns pcmData only during its callback. Keep a bounded copy and
+// discard stale samples instead of replaying vibration after a busy JS turn.
+struct Ds5PcmChunk {
+    std::chrono::steady_clock::time_point received = std::chrono::steady_clock::now();
+    uint32_t slot, sequence, flags, size;
+    std::array<uint8_t, 480 * 4> data;
+};
+
+static void CallJs_Ds5Pcm(napi_env env, napi_value fn, void*, void* data) {
+    std::unique_ptr<Ds5PcmChunk> chunk(static_cast<Ds5PcmChunk*>(data));
+    if (!env || !fn || !chunk ||
+        std::chrono::steady_clock::now() - chunk->received > std::chrono::milliseconds(40)) return;
+    napi_value args[4], receiver;
+    void* dest = nullptr;
+    if (napi_create_uint32(env, chunk->slot, &args[0]) != napi_ok ||
+        napi_create_uint32(env, chunk->sequence, &args[1]) != napi_ok ||
+        napi_create_uint32(env, chunk->flags, &args[2]) != napi_ok ||
+        napi_create_arraybuffer(env, chunk->size, &dest, &args[3]) != napi_ok ||
+        napi_get_undefined(env, &receiver) != napi_ok) return;
+    if (chunk->size) std::memcpy(dest, chunk->data.data(), chunk->size);
+    napi_call_function(env, receiver, fn, 4, args, nullptr);
+}
+
+bool Callbacks_HasDs5Pcm(void) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_connCallbacks.tsfn_ds5HapticsPcm != nullptr;
+}
+
+void BridgeClDs5HapticsPcm(const LI_DS5_HAPTICS_PCM_FRAME* frame) {
+    if (!frame || frame->sampleRate != 48000 || frame->channelCount != 2 || frame->bitsPerSample != 16 ||
+        frame->frameCount > 480 || frame->pcmDataLength != frame->frameCount * 4u ||
+        (frame->pcmDataLength && !frame->pcmData)) return;
+    std::unique_ptr<Ds5PcmChunk> chunk(new (std::nothrow) Ds5PcmChunk);
+    if (!chunk) return;
+    chunk->slot = frame->controllerNumber;
+    chunk->sequence = frame->sequenceNumber;
+    chunk->flags = frame->flags;
+    chunk->size = frame->pcmDataLength;
+    if (chunk->size) std::memcpy(chunk->data.data(), frame->pcmData, chunk->size);
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const auto fn = g_connCallbacks.tsfn_ds5HapticsPcm;
+    if (fn && napi_call_threadsafe_function(fn, chunk.get(), napi_tsfn_nonblocking) == napi_ok) {
+        chunk.release();
+    }
+}
+
 void Callbacks_Init(napi_env env, napi_value callbacks) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_env = env;
@@ -891,6 +939,12 @@ void Callbacks_Init(napi_env env, napi_value callbacks) {
     if (napi_get_named_property(env, callbacks, "rumble", &callback) == napi_ok) {
         CreateThreadsafeFunction(env, callback, "rumble", CallJs_Rumble, &g_connCallbacks.tsfn_rumble);
     }
+    napi_valuetype pcmType;
+    if (napi_get_named_property(env, callbacks, "ds5HapticsPcm", &callback) == napi_ok &&
+        napi_typeof(env, callback, &pcmType) == napi_ok && pcmType == napi_function) {
+        CreateThreadsafeFunction(env, callback, "ds5HapticsPcm", CallJs_Ds5Pcm,
+                                 &g_connCallbacks.tsfn_ds5HapticsPcm, 12);
+    }
     if (napi_get_named_property(env, callbacks, "ds5HapticsIrV2", &callback) == napi_ok) {
         CreateThreadsafeFunction(env, callback, "ds5HapticsIrV2",
                                  CallJs_Ds5HapticsIrV2,
@@ -960,6 +1014,7 @@ void Callbacks_Cleanup(void) {
     if (g_connCallbacks.tsfn_connectionTerminated) napi_release_threadsafe_function(g_connCallbacks.tsfn_connectionTerminated, napi_tsfn_release);
     if (g_connCallbacks.tsfn_rumble) napi_release_threadsafe_function(g_connCallbacks.tsfn_rumble, napi_tsfn_release);
     if (g_connCallbacks.tsfn_ds5HapticsIrV2) napi_release_threadsafe_function(g_connCallbacks.tsfn_ds5HapticsIrV2, napi_tsfn_release);
+    if (g_connCallbacks.tsfn_ds5HapticsPcm) napi_release_threadsafe_function(g_connCallbacks.tsfn_ds5HapticsPcm, napi_tsfn_abort);
     if (g_connCallbacks.tsfn_connectionStatusUpdate) napi_release_threadsafe_function(g_connCallbacks.tsfn_connectionStatusUpdate, napi_tsfn_release);
     if (g_connCallbacks.tsfn_setHdrMode) napi_release_threadsafe_function(g_connCallbacks.tsfn_setHdrMode, napi_tsfn_release);
     if (g_connCallbacks.tsfn_setMotionEventState) napi_release_threadsafe_function(g_connCallbacks.tsfn_setMotionEventState, napi_tsfn_release);

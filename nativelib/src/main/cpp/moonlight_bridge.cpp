@@ -156,9 +156,7 @@ static CONNECTION_LISTENER_CALLBACKS g_connCallbacksStruct = {
     .setAdaptiveTriggers = BridgeClSetAdaptiveTriggers,
     .resolutionChanged = (void (*)(uint32_t, uint32_t))BridgeClResolutionChanged,
     .clipboardData = BridgeClClipboardData,
-    // HarmonyOS accepts the device-independent IR stream and renders it in the
-    // source-aware ArkTS mixer. It intentionally does not advertise the
-    // Windows-only PCM endpoint, so Sunshine selects simulated DualSense mode.
+    // IR is the default. Only a successfully probed DDK audio interface opts in to PCM.
     .ds5HapticsPcm = nullptr,
     .ds5HapticsIrV2 = BridgeClDs5HapticsIrV2,
 };
@@ -560,10 +558,16 @@ static int StartConnectionWithPreparedInfo(SERVER_INFORMATION* serverInfo, STREA
                 serverInfo->address ? serverInfo->address : "",
                 streamConfig->width, streamConfig->height, streamConfig->fps, streamConfig->bitrate);
 
+    // common-c rejects simultaneous physical PCM and simulated IR offers.
+    auto listener = g_connCallbacksStruct;
+    if (Callbacks_HasDs5Pcm()) {
+        listener.ds5HapticsIrV2 = nullptr;
+        listener.ds5HapticsPcm = BridgeClDs5HapticsPcm;
+    }
     int ret = LiStartConnection(
         serverInfo,
         streamConfig,
-        &g_connCallbacksStruct,
+        &listener,
         &g_videoCallbacksStruct,
         &g_audioCallbacksStruct,
         nullptr, 0,
@@ -597,9 +601,10 @@ napi_value MoonBridge_Init(napi_env env, napi_callback_info info) {
     }
     
     g_initialized = true;
-    
+    bool requestedPcm = false;
+    if (argc >= 1) napi_has_named_property(env, args[0], "ds5HapticsPcm", &requestedPcm);
     napi_value result;
-    napi_get_boolean(env, true, &result);
+    napi_get_boolean(env, !requestedPcm || Callbacks_HasDs5Pcm(), &result);
     return result;
 }
 

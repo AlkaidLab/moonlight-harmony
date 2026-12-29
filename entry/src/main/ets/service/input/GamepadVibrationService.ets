@@ -21,6 +21,7 @@ import { vibrator } from '@kit.SensorServiceKit';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { UsbDriverService, AbstractController } from '../usbdriver/index';
 import { AudioHapticFrameFlag } from '../AudioHapticFrame';
+import { Ds5IrFlag, pcmToIr } from '../Ds5Haptics';
 import { RUMBLE_MAX } from './GamepadTypes';
 import { DeviceVibrationCoordinator } from './DeviceVibrationCoordinator';
 import {
@@ -90,9 +91,6 @@ export class GamepadVibrationService {
    */
   private static readonly BODY_LOW_BAND_GAIN = 0.72;
   private static readonly BODY_HIGH_BAND_GAIN = 0.28;
-  private static readonly IR_FLAG_DISCONTINUITY = 0x01;
-  private static readonly IR_FLAG_STREAM_END = 0x04;
-  private static readonly IR_FLAG_SILENT = 0x08;
   /** IR authored output takes the game slot while active; ordinary state resumes afterwards. */
   private static readonly IR_PRIORITY_OVER_GAME = true;
   private usbDriverService: UsbDriverService;
@@ -224,6 +222,15 @@ export class GamepadVibrationService {
     }
   }
 
+  // PCM and host IR are mutually exclusive. After a USB failure estimate the
+  // two lane envelopes locally and reuse the IR gate, mixer and stop watchdog.
+  handlePcmFallback(slot: number, sequence: number, flags: number, data: ArrayBuffer): void {
+    if (!this.vibrationFeedbackEnabled || this.gameVibrationStrength <= 0 ||
+      !this.isValidControllerNumber(slot)) return;
+    const frame = pcmToIr(slot, sequence, flags, data, Date.now() * 1000);
+    if (frame) this.handleDs5HapticsIrV2(frame);
+  }
+
   /**
    * 处理设备无关的 DualSense IR v2 authored haptics。
    *
@@ -244,10 +251,10 @@ export class GamepadVibrationService {
     const state = this.getOrCreateIrStreamState(controllerNumber);
     const flags = this.clampFlags(frame.flags);
     const discontinuity =
-      (flags & GamepadVibrationService.IR_FLAG_DISCONTINUITY) !== 0;
+      (flags & Ds5IrFlag.DISCONTINUITY) !== 0;
     const streamEnd =
-      (flags & GamepadVibrationService.IR_FLAG_STREAM_END) !== 0;
-    const silent = (flags & GamepadVibrationService.IR_FLAG_SILENT) !== 0;
+      (flags & Ds5IrFlag.STREAM_END) !== 0;
+    const silent = (flags & Ds5IrFlag.SILENT) !== 0;
 
     if (discontinuity) {
       // A discontinuity starts a new sequence domain. The current frame is
@@ -819,6 +826,11 @@ export class GamepadVibrationService {
 
   private isIrSequenceNewer(next: number, previous: number): boolean {
     return this.isSequenceNewer(next, previous);
+  }
+
+  getUsbPcmGain(): number {
+    return this.vibrationFeedbackEnabled && this.shouldRenderUsbOutput()
+      ? this.gameVibrationStrength / GAME_VIBRATION_STRENGTH_ORIGINAL : 0;
   }
 
   private shouldRenderUsbOutput(): boolean {

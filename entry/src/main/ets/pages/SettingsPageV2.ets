@@ -55,6 +55,7 @@ import { ComputerManager } from '../service/ComputerManager';
 import { parseStoredUsbSubnets, parseUsbSubnetList } from '../service/network/ComputerNetworkPolicy';
 import { UsbTetherMonitor } from '../service/network/UsbTetherMonitor';
 import { METERED_BANDWIDTH_PROBE_MAX_BYTES } from '../service/network/BandwidthProbeService';
+import { GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE, normalizeGyroSource } from '../service/input/GamepadTypes';
 import { GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX } from '../service/input/GyroAssistService';
 import { Logger } from '../common/Logger';
 import { StringUtil } from '../utils/StringUtil';
@@ -260,6 +261,7 @@ struct SettingsPageV2 {
   
   // 体感助手设置
   @State gyroAssistEnabled: boolean = false;
+  @State gyroSource: string = GYRO_SOURCE_AUTO;
   @State gyroSensitivity: number = 1.0;
   @State gyroInvertX: boolean = false;
   @State gyroInvertY: boolean = false;
@@ -665,6 +667,7 @@ struct SettingsPageV2 {
       
       // 体感助手设置
       this.gyroAssistEnabled = await this.loadBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false);
+      this.gyroSource = normalizeGyroSource(await PreferencesUtil.get<string>(SettingsKeys.GYRO_SOURCE, GYRO_SOURCE_AUTO));
       this.gyroSensitivity = await PreferencesUtil.get<number>(SettingsKeys.GYRO_SENSITIVITY, 1.0);
       this.gyroInvertX = await this.loadBoolean(SettingsKeys.GYRO_INVERT_X, false);
       this.gyroInvertY = await this.loadBoolean(SettingsKeys.GYRO_INVERT_Y, false);
@@ -1863,12 +1866,25 @@ struct SettingsPageV2 {
               },
               {
                 title: '体感助手',
-                subtitle: '本机陀螺仪直接操控右摇杆，无需游戏支持体感',
+                subtitle: '用陀螺仪控制右摇杆，无需游戏支持体感。USB/IP 直通手柄不适用',
                 type: 'toggle',
                 value: this.gyroAssistEnabled,
                 action: () => {
                   this.gyroAssistEnabled = !this.gyroAssistEnabled;
                   this.saveSetting(SettingsKeys.GYRO_ASSIST_ENABLED, this.gyroAssistEnabled);
+                }
+              },
+              {
+                title: '陀螺仪来源',
+                subtitle: '自动优先使用 USB 手柄陀螺仪，收不到数据时使用本机陀螺仪',
+                type: 'segment',
+                visible: this.gyroAssistEnabled,
+                value: this.gyroSource,
+                segmentLabels: ['自动', '手柄', '设备'],
+                segmentValues: [GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE],
+                onSegmentChange: (value: string) => {
+                  this.gyroSource = normalizeGyroSource(value);
+                  this.saveSetting(SettingsKeys.GYRO_SOURCE, this.gyroSource);
                 }
               },
               {

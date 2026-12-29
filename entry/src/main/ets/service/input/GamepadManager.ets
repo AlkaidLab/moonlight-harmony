@@ -11,7 +11,7 @@
 import { inputDevice } from '@kit.InputKit';
 import {
   UsbDriverService, UsbDriverListener, AbstractController, ButtonFlags,
-  ControllerCapabilities, KnownUsbGamepadInfo
+  ControllerCapabilities, KnownUsbGamepadInfo, DualSenseController
 } from '../usbdriver/index';
 import {
   gameControllerService, 
@@ -20,6 +20,7 @@ import {
 import { SettingsService, SettingsKeys } from '../SettingsService';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { DeviceSensorService, LI_MOTION_TYPE_ACCEL, LI_MOTION_TYPE_GYRO } from './DeviceSensorService';
+import { GyroAssistService } from './GyroAssistService';
 import { MoonBridge, Ds5HapticsIrV2Frame, AdaptiveTriggersFrame,
   TOUCH_EVENT_DOWN, TOUCH_EVENT_MOVE, TOUCH_EVENT_UP, TOUCH_EVENT_CANCEL,
   LI_BATTERY_STATE_UNKNOWN, LI_BATTERY_STATE_DISCHARGING, LI_BATTERY_STATE_CHARGING,
@@ -45,6 +46,12 @@ export {
   MoonlightControllerType
 } from './GamepadTypes';
 export { MouseEmulationCallback } from './MouseEmulationService';
+
+/** 一次串流持有一条输出通道，ISO 写入失败后仍可接收主机的 PCM。 */
+export interface Ds5PcmSession {
+  push: (slot: number, sequence: number, flags: number, data: ArrayBuffer) => void;
+  close: () => void;
+}
 
 // ==================== 手柄输入管理器 ====================
 
@@ -783,7 +790,8 @@ export class GamepadManager implements UsbDriverListener {
           this.notifyGamepadConnectedOnce(`gc_${device.deviceId}`, slot, device.name, ctrlType);
         }
       } else {
-        // 传统模式
+        // 会话重置只清空槽位，已运行的 USB 驱动不会再次发出连接事件。
+        this.restoreUsbControllers();
         Logger.info('GamepadManager', `GamepadManager: 设置监听器，已连接设备数: ${this.connectedDevices.size}`);
         this.connectedDevices.forEach((name, deviceId) => {
           const info = this.deviceInfoMap.get(deviceId);
@@ -2165,10 +2173,13 @@ export class GamepadManager implements UsbDriverListener {
     y: number,
     z: number
   ): void {
-    if (!this.gamepadMotionSensorsEnabled) return;
-
     const slot = this.usbControllerIdToSlot.get(controllerId);
     if (slot === undefined) return;
+    // Local aiming is independent of host motion requests and forwarding preferences.
+    if (motionType === LI_MOTION_TYPE_GYRO) {
+      GyroAssistService.getInstance().onControllerGyro(slot, x, y, z);
+    }
+    if (!this.gamepadMotionSensorsEnabled) return;
     if (this.requestedPhysicalMotion.has(`${slot}:${motionType}`) && this.sensorDataCallback) {
       this.sensorDataCallback(slot, motionType, x, y, z);
     }
@@ -2361,13 +2372,65 @@ export class GamepadManager implements UsbDriverListener {
     return this.clickSlots.has(controllerNumber);
   }
 
-  /** 获取指定槽位 USB 驱动报告的触摸板/电池能力（用于 arrival 能力包）。 */
+  private restoreUsbControllers(): void {
+    if (this.useGameControllerKit) return;
+    for (const pad of this.usbDriverService.getControllers()) {
+      if (pad.isReady() && !this.connectedDevices.has(pad.getControllerId())) this.deviceAdded(pad);
+    }
+  }
+
+  // PCM and IR negotiation is session-wide. Do not take IR away from a second pad.
+  async prepareDs5Pcm(): Promise<Ds5PcmSession | null> {
+    try {
+      // No extra startup wait for an absent controller or a pending permission dialog.
+      const pads = this.usbDriverService.getControllers();
+      const pad = pads[0];
+      if (pads.length !== 1 || !(pad instanceof DualSenseController) || !pad.isReady() ||
+        !pad.isDdkPolling() || pad.getProductId() !== ProductId.DUALSENSE ||
+        this.vibrationService.getUsbPcmGain() <= 0) return null;
+      const settings = await SettingsService.getInstance().getInputSettings();
+      if (settings.usbForwardingEnabled || !settings.ddkHighSpeedPolling || !settings.usbDriverEnabled ||
+        !pad.isReady() || this.usbDriverService.getControllerCount() !== 1) return null;
+      if (this.getUsbControllerSlot(pad) === undefined) return null;
+      if (!await pad.openPcm()) {
+        Logger.warn('GamepadManager', 'DualSense ISO OUT 不可用，保留 IR 触觉');
+        return null;
+      }
+      if (!pad.isReady() || this.getUsbControllerSlot(pad) === undefined ||
+        this.usbDriverService.getControllerCount() !== 1) {
+        pad.closePcm();
+        return null;
+      }
+      Logger.info('GamepadManager', 'DualSense ISO OUT 探测成功，启用原生 PCM 触觉');
+      let closed = false;
+      const session: Ds5PcmSession = {
+        push: (slot: number, sequence: number, flags: number, data: ArrayBuffer): void => {
+          if (closed || !pad.isReady() || this.getUsbControllerSlot(pad) !== slot) return;
+          if (pad.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) {
+            pad.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
+          } else {
+            this.vibrationService.handlePcmFallback(slot, sequence, flags, data);
+          }
+        },
+        close: (): void => {
+          if (closed) return;
+          closed = true;
+          pad.closePcm();
+        }
+      };
+      return session;
+    } catch (err) {
+      Logger.warn('GamepadManager', `PCM 探测失败，保留 IR 触觉: ${err}`);
+    }
+    return null;
+  }
+
+  /** 获取指定槽位 USB 驱动报告的设备身份和能力。 */
   getPhysicalControllerCapabilities(controllerNumber: number): number {
     let capabilities = 0;
     for (const controller of this.usbDriverService.getControllers()) {
       if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
-      capabilities |= controller.getCapabilities() &
-        (ControllerCapabilities.TOUCHPAD | ControllerCapabilities.BATTERY);
+      capabilities |= controller.getCapabilities();
     }
     return capabilities;
   }
@@ -2488,7 +2551,7 @@ export class GamepadManager implements UsbDriverListener {
     }
 
     const requestKey = `${controllerNumber}:${motionType}`;
-    const physicalCapabilities = this.getPhysicalSensorCapabilities(controllerNumber);
+    const physicalCapabilities = this.getPhysicalControllerCapabilities(controllerNumber);
     if ((physicalCapabilities & requestedCapability) !== 0) {
       if (reportRateHz > 0) {
         this.requestedPhysicalMotion.add(requestKey);
@@ -2538,37 +2601,13 @@ export class GamepadManager implements UsbDriverListener {
     Logger.info('GamepadManager', `[GAMEPAD] 设备传感器回退: ${this.usingDeviceSensorFallback ? '启用' : '禁用'}`);
   }
 
-  /**
-   * 检查是否需要在控制器到达事件中报告传感器能力
-   * @returns 传感器能力标志位 (LI_CCAP_ACCEL | LI_CCAP_GYRO)
-   */
-  getSensorCapabilities(controllerNumber: number = 0): number {
-    if (!this.gamepadMotionSensorsEnabled) {
-      return 0;
-    }
-
-    let capabilities = this.getPhysicalSensorCapabilities(controllerNumber);
-
-    // 检查设备传感器回退
+  /** 仅对启用运动上报的槽位声明传感器，设备传感器只补充槽位 0。 */
+  getSensorCapabilities(controllerNumber: number, physicalCaps: number): number {
+    if (!this.gamepadMotionSensorsEnabled) return 0;
+    let capabilities = physicalCaps & (ControllerCapabilities.ACCEL | ControllerCapabilities.GYRO);
     if (this.sensorFallbackEnabled && controllerNumber === 0) {
-      if (this.deviceSensorService.hasAccelerometer()) {
-        capabilities |= ControllerCapabilities.ACCEL;
-      }
-      if (this.deviceSensorService.hasGyroscope()) {
-        capabilities |= ControllerCapabilities.GYRO;
-      }
-    }
-
-    return capabilities;
-  }
-
-  /** 获取指定串流槽位上由 USB 驱动提供的运动传感器能力。 */
-  private getPhysicalSensorCapabilities(controllerNumber: number): number {
-    let capabilities = 0;
-    for (const controller of this.usbDriverService.getControllers()) {
-      if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
-      capabilities |= controller.getCapabilities() &
-        (ControllerCapabilities.ACCEL | ControllerCapabilities.GYRO);
+      if (this.deviceSensorService.hasAccelerometer()) capabilities |= ControllerCapabilities.ACCEL;
+      if (this.deviceSensorService.hasGyroscope()) capabilities |= ControllerCapabilities.GYRO;
     }
     return capabilities;
   }
@@ -2577,6 +2616,7 @@ export class GamepadManager implements UsbDriverListener {
    * 停止所有传感器（串流断开时调用）
    */
   stopAllSensors(): void {
+    GyroAssistService.getInstance().dispose();
     this.deviceSensorService.disableAll();
     this.requestedPhysicalMotion.clear();
     this.usingDeviceSensorFallback = false;
@@ -2589,6 +2629,8 @@ export class GamepadManager implements UsbDriverListener {
    */
   deviceRemoved(controller: AbstractController): void {
     const controllerId = controller.getControllerId();
+    const gyroSlot = this.usbControllerIdToSlot.get(controllerId);
+    if (gyroSlot !== undefined) GyroAssistService.getInstance().removeController(gyroSlot);
     const deviceKey = controller.getDeviceKey();
     Logger.info('GamepadManager', `[GAMEPAD-USB] 设备移除: ID=${controllerId}, Key=${deviceKey}`);
 
