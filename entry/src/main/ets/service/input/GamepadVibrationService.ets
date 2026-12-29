@@ -21,6 +21,7 @@ import { vibrator } from '@kit.SensorServiceKit';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { UsbDriverService, AbstractController } from '../usbdriver/index';
 import { AudioHapticFrameFlag } from '../AudioHapticFrame';
+import { Ds5IrFlag, pcmToIr } from '../Ds5Haptics';
 import { RUMBLE_MAX } from './GamepadTypes';
 import { DeviceVibrationCoordinator } from './DeviceVibrationCoordinator';
 import {
@@ -90,9 +91,6 @@ export class GamepadVibrationService {
    */
   private static readonly BODY_LOW_BAND_GAIN = 0.72;
   private static readonly BODY_HIGH_BAND_GAIN = 0.28;
-  private static readonly IR_FLAG_DISCONTINUITY = 0x01;
-  private static readonly IR_FLAG_STREAM_END = 0x04;
-  private static readonly IR_FLAG_SILENT = 0x08;
   /** IR authored output takes the game slot while active; ordinary state resumes afterwards. */
   private static readonly IR_PRIORITY_OVER_GAME = true;
   private usbDriverService: UsbDriverService;
@@ -228,44 +226,9 @@ export class GamepadVibrationService {
   // two lane envelopes locally and reuse the IR gate, mixer and stop watchdog.
   handlePcmFallback(slot: number, sequence: number, flags: number, data: ArrayBuffer): void {
     if (!this.vibrationFeedbackEnabled || this.gameVibrationStrength <= 0 ||
-      !this.isValidControllerNumber(slot) || data.byteLength > 1920 || data.byteLength % 4 !== 0) return;
-    const samples = new Int16Array(data);
-    const count = samples.length / 2;
-    const lanes: Ds5HapticsIrLaneV2[] = [];
-    let silent = true;
-    for (let channel = 0; channel < 2; channel++) {
-      let sum = 0;
-      let peak = 0;
-      let lowEnergy = 0;
-      let highEnergy = 0;
-      let low = 0;
-      let crossings = 0;
-      for (let i = channel; i < samples.length; i += 2) {
-        const sample = samples[i] / 32768;
-        if (i >= 2 && (samples[i - 2] < 0) !== (sample < 0)) crossings++;
-        peak = Math.max(peak, Math.abs(sample));
-        sum += sample * sample;
-        // One-pole 150 Hz crossover at 48 kHz.
-        low += 0.01944 * (sample - low);
-        lowEnergy += low * low;
-        highEnergy += (sample - low) * (sample - low);
-      }
-      if (peak > 0) silent = false;
-      const rms = count ? Math.sqrt(sum / count) : 0;
-      lanes.push({
-        rmsAmplitude: rms, peakAmplitude: peak, transientStrength: Math.max(0, peak - 1.5 * rms),
-        lowBandRatio: sum ? lowEnergy / (lowEnergy + highEnergy) : 0,
-        zeroCrossingRateHz: count ? crossings * 48000 / count : 0
-      });
-    }
-    // PCM uses START=1, END=2, DISCONTINUITY=4. IR has different flag values.
-    let irFlags = (flags & 5) ? GamepadVibrationService.IR_FLAG_DISCONTINUITY : 0;
-    if (flags & 2) irFlags |= GamepadVibrationService.IR_FLAG_STREAM_END;
-    if (silent) irFlags |= GamepadVibrationService.IR_FLAG_SILENT;
-    this.handleDs5HapticsIrV2({
-      controllerNumber: slot, sourceSequenceNumber: sequence, flags: irFlags,
-      timestampUs: Date.now() * 1000, sourceFrameCount: count, lanes, laneCorrelation: 0
-    });
+      !this.isValidControllerNumber(slot)) return;
+    const frame = pcmToIr(slot, sequence, flags, data, Date.now() * 1000);
+    if (frame) this.handleDs5HapticsIrV2(frame);
   }
 
   /**
@@ -288,10 +251,10 @@ export class GamepadVibrationService {
     const state = this.getOrCreateIrStreamState(controllerNumber);
     const flags = this.clampFlags(frame.flags);
     const discontinuity =
-      (flags & GamepadVibrationService.IR_FLAG_DISCONTINUITY) !== 0;
+      (flags & Ds5IrFlag.DISCONTINUITY) !== 0;
     const streamEnd =
-      (flags & GamepadVibrationService.IR_FLAG_STREAM_END) !== 0;
-    const silent = (flags & GamepadVibrationService.IR_FLAG_SILENT) !== 0;
+      (flags & Ds5IrFlag.STREAM_END) !== 0;
+    const silent = (flags & Ds5IrFlag.SILENT) !== 0;
 
     if (discontinuity) {
       // A discontinuity starts a new sequence domain. The current frame is

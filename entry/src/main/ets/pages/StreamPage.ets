@@ -770,8 +770,7 @@ struct StreamPage {
       activationKey: settings.gyroActivationKey
     });
 
-    // 设置即时发送回调（对齐 Android 的 updateContextWithGyroData → sendControllerInputPacket）
-    // 陀螺仪每次数据更新（120Hz）都会通过此回调立即发送融合后的手柄状态
+    // 手柄没有按键或摇杆变化时，也要发送体感融合后的状态。
     gyroAssist.setSendCallback((
       deviceId: number,
       buttons: number,

@@ -29,7 +29,7 @@
  */
 
 import { DeviceSensorService } from './DeviceSensorService';
-import { GamepadState } from './GamepadTypes';
+import { GamepadState, GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE, normalizeGyroSource } from './GamepadTypes';
 
 // ==================== 常量 ====================
 
@@ -77,13 +77,14 @@ export type GyroSendCallback = (
   controllerType: number
 ) => void;
 
-export const GYRO_SOURCE_AUTO = 'auto';
-export const GYRO_SOURCE_CONTROLLER = 'controller';
-export const GYRO_SOURCE_DEVICE = 'device';
 const CONTROLLER_TIMEOUT_MS = 250;
 
-export function normalizeGyroSource(source: string): string {
-  return source === GYRO_SOURCE_CONTROLLER || source === GYRO_SOURCE_DEVICE ? source : GYRO_SOURCE_AUTO;
+export enum GyroStatus {
+  Disabled = 'disabled',
+  Controller = 'controller',
+  Device = 'device',
+  Mixed = 'mixed',
+  Unavailable = 'unavailable'
 }
 
 export interface GyroAssistSettings {
@@ -124,7 +125,7 @@ export class GyroAssistService {
   private watchdog: number = -1;
   private slots: Map<number, GyroSlot> = new Map();
   private sendCallback: GyroSendCallback | null = null;
-  private statusCallback: ((status: string) => void) | null = null;
+  private statusCallback: ((status: GyroStatus) => void) | null = null;
 
   private constructor() {}
 
@@ -166,7 +167,7 @@ export class GyroAssistService {
     this.sendCallback = callback;
   }
 
-  setStatusCallback(callback: ((status: string) => void) | null): void {
+  setStatusCallback(callback: ((status: GyroStatus) => void) | null): void {
     this.statusCallback = callback;
     this.notifyStatus();
   }
@@ -240,16 +241,11 @@ export class GyroAssistService {
     this.slots.forEach((pad: GyroSlot) => {
       if (this.useController(pad)) controller = true;
     });
-    let status = '陀螺仪 → 右摇杆映射';
-    if (this._enabled) {
-      if (controller && this.deviceListening) status = '主手柄使用设备，其他手柄使用自身陀螺仪';
-      else if (controller) status = '正在使用手柄陀螺仪';
-      else if (this.deviceListening) status = '正在使用设备陀螺仪';
-      else if (this._source === GYRO_SOURCE_CONTROLLER) status = '未收到手柄陀螺仪数据';
-      else if (this._source === GYRO_SOURCE_DEVICE) status = '设备陀螺仪不可用';
-      else status = '暂无可用的陀螺仪';
-    }
-    this.statusCallback(status);
+    if (!this._enabled) this.statusCallback(GyroStatus.Disabled);
+    else if (controller && this.deviceListening) this.statusCallback(GyroStatus.Mixed);
+    else if (controller) this.statusCallback(GyroStatus.Controller);
+    else if (this.deviceListening) this.statusCallback(GyroStatus.Device);
+    else this.statusCallback(GyroStatus.Unavailable);
   }
 
   // Select a physical gyro only after receiving a valid sample, including a

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
+const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
 const root = 'entry/src/main/ets/service/input/';
 const state = { buttons: 4, leftStickX: 1000, leftStickY: 2000, rightStickX: 0, rightStickY: 0,
   leftTrigger: 0, rightTrigger: 0 };
@@ -21,22 +21,21 @@ function fixture(withDevice = true) {
   const service = device.DeviceSensorService.getInstance();
   service.setDataCallback((...args) => host.push(args));
   const gyro = loadArkTsModule(root + 'GyroAssistService.ets', {
+    ...loadArkTsModule(root + 'GamepadTypes.ets', {},
+      ['GYRO_SOURCE_AUTO', 'GYRO_SOURCE_CONTROLLER', 'GYRO_SOURCE_DEVICE', 'normalizeGyroSource']),
     ...device, Date: { now: () => now },
     setInterval(fn) { poll = fn; return 1; }, clearInterval() { poll = null; }
   }, ['GyroAssistService']);
   const assist = gyro.GyroAssistService.getInstance();
-  assist.setStatusCallback(text => { status = text; });
+  assist.setStatusCallback(value => { status = value; });
   assist.setSendCallback((...args) => packets.push(args));
   assist.updateGamepadState(0, state, 2);
   const manager = {
     gamepadMotionSensorsEnabled: false, requestedPhysicalMotion: new Set(),
     usbControllerIdToSlot: new Map([[10, 0], [20, 1]]), sensorDataCallback: (...args) => host.push(args)
   };
-  const source = require('node:fs').readFileSync(root + 'GamepadManager.ets', 'utf8');
-  const method = source.match(/^  reportControllerMotion\([\s\S]*?^  }/m)[0];
-  const report = require('node:vm').runInNewContext(
-    stripTypes('class Manager {\n' + method + '\n}\nManager.prototype.reportControllerMotion'),
-    { ...gyro, ...device }).bind(manager);
+  const { GamepadManager } = loadArkTsModule(root + 'GamepadManager.ets', { ...gyro, ...device }, ['GamepadManager']);
+  const report = GamepadManager.prototype.reportControllerMotion.bind(manager);
   const tablet = (x, y) => listeners.get(2)({ x, y, z: 0, timestamp: now * 1e6 });
   return { assist, service, manager, report, host, packets, listeners, tablet,
     tick(ms) { now += ms; poll?.(); }, status: () => status };
@@ -47,6 +46,7 @@ test('auto prefers live USB gyro without host requests and recovers after lost r
   const { assist, report, listeners, packets } = f;
   assert.equal(assist.source, 'auto');
   assist.setEnabled(true);
+  assert.equal(f.status(), 'device');
   const delayed = listeners.get(2);
   f.tablet(0, Math.PI / 4);
   assert.equal(packets.at(-1)[4], 16383);
@@ -57,6 +57,7 @@ test('auto prefers live USB gyro without host requests and recovers after lost r
   report(10, 2, 0, 0, 0); // a stationary hand controller still wins
   assert.equal(listeners.has(2), false);
   assert.equal(packets.at(-1)[4], 0);
+  assert.equal(f.status(), 'controller');
   delayed({ x: 1, y: 1, z: 1, timestamp: 0 });
   assert.equal(packets.at(-1)[4], 0);
   f.tick(10);
@@ -81,7 +82,7 @@ test('manual sources are exclusive, host gyro forwarding remains independent', (
   const { assist, service, manager, listeners, report, host, packets } = f;
   assist.setSource('controller');
   assist.setEnabled(true);
-  assert.match(f.status(), /未收到/);
+  assert.equal(f.status(), 'unavailable');
   assert.equal(listeners.has(2), false);
   manager.gamepadMotionSensorsEnabled = true;
   manager.requestedPhysicalMotion.add('0:2');
@@ -129,7 +130,7 @@ test('controller-only hardware preserves trigger activation, physical input and 
   report(20, 2, -90, 0, -90);
   assert.equal(packets.at(-1)[5], 16383);
   assist.setSource('device');
-  assert.match(f.status(), /不可用/);
+  assert.equal(f.status(), 'unavailable');
   assert.deepEqual(packets.at(-1).slice(4, 6), [25000, 0]);
   assist.dispose();
 });
@@ -144,10 +145,7 @@ test('DualSense short reports keep buttons but cannot replay old IMU samples', (
     Logger: { info() {}, warn() {} }
   };
   for (const name of ['AbstractController', 'AbstractDualSenseController', 'DualSenseController']) {
-    const src = require('node:fs').readFileSync(usb + name + '.ets', 'utf8')
-      .replace(/^import\s[\s\S]*?;\s*$/gm, '').replace(/^export /gm, '');
-    const js = require('node:module').stripTypeScriptTypes(src, { mode: 'transform' });
-    ctx[name] = require('node:vm').runInNewContext(js + '\n' + name, { ...ctx });
+    ctx[name] = loadArkTsModule(usb + name + '.ets', ctx, [name])[name];
   }
   const motions = [];
   const pad = new ctx.DualSenseController({ vendorId: 0x54c, productId: 0xce6 }, {}, 10, {

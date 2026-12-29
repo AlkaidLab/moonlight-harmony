@@ -2,6 +2,25 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 
+const { Ds5Pcm, Ds5IrFlag, pcmToIr } = loadArkTsModule('entry/src/main/ets/service/Ds5Haptics.ets', {},
+  ['Ds5Pcm', 'Ds5IrFlag', 'pcmToIr']);
+
+test('PCM to IR preserves channel energy, sequence and independent wire flags', () => {
+  const data = new Int16Array([16384, 0, -16384, 0]).buffer;
+  const frame = pcmToIr(1, 8, 1, data, 1234);
+  assert.equal(frame.controllerNumber, 1);
+  assert.equal(frame.sourceSequenceNumber, 8);
+  assert.equal(frame.timestampUs, 1234);
+  assert.equal(frame.sourceFrameCount, 2);
+  assert.equal(frame.lanes[0].rmsAmplitude, 0.5);
+  assert.equal(frame.lanes[1].peakAmplitude, 0);
+  assert.equal(frame.flags, 1);
+  assert.equal(pcmToIr(0, 9, 4, data, 0).flags, 1);
+  assert.equal(pcmToIr(0, 10, 2, new ArrayBuffer(0), 0).flags, 4 | 8);
+  assert.equal(pcmToIr(0, 11, 0, new Int16Array([-1, 1]).buffer, 0).flags, Ds5IrFlag.SILENT);
+  for (const size of [2, 1924]) assert.equal(pcmToIr(0, 0, 0, new ArrayBuffer(size), 0), null);
+});
+
 function device(address, productName, ifaceClass) {
   return {
     busNum: 1, devAddress: address, vendorId: 7, productId: 8, productName,
@@ -30,7 +49,7 @@ function fixture(autoEnabled, extraBindings = {}) {
   const deviceInfo = { sdkApiVersion: 26 };
   const { UsbIsoTransferService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbIsoTransferService.ets', {
-      usbManager, deviceInfo, Logger: { info() {}, warn() {} }
+      Ds5Pcm, usbManager, deviceInfo, Logger: { info() {}, warn() {} }
     }, ['UsbIsoTransferService']);
   const { UsbForwardingService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbForwardingService.ets', {
@@ -116,7 +135,7 @@ function pcmFixture() {
   ]);
   f.usbManager.getRawDescriptor = () => raw;
   const { DualSensePcm } = loadArkTsModule('entry/src/main/ets/service/usbdriver/DualSensePcm.ets', {
-    usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: { warn() {} }
+    Ds5Pcm, usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: { warn() {} }
   }, ['DualSensePcm']);
   const modes = [];
   const pcm = new DualSensePcm(on => modes.push(on), () => modes.push('closed'));

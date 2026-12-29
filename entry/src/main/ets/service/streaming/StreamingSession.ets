@@ -27,10 +27,9 @@ import { CryptoUtil } from '../../utils/CryptoUtil';
 import { parseAddressAndPort, parseRtspSessionHost } from '../../utils/NetHelper';
 import { common, abilityAccessCtrl, bundleManager, Permissions } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
-import { GamepadManager } from '../input/GamepadManager';
+import { GamepadManager, Ds5PcmSession } from '../input/GamepadManager';
 import { MoonlightButton } from '../input/GamepadTypes';
 import { UsbForwardingService } from '../usbdriver/UsbForwardingService';
-import { DualSenseController } from '../usbdriver/DualSenseController';
 import { MicrophoneStream } from '../microphone/MicrophoneStream';
 import { AudioHapticFrame } from '../AudioHapticFrame';
 import { AudioVibrationService } from '../AudioVibrationService';
@@ -399,6 +398,15 @@ const SDR_WHITE_MIN_DELTA_RATIO = 0.05;
 // StreamingSession
 // =============================================================================
 
+interface ControllerArrival {
+  type: number;
+  buttons: number;
+  capabilities: number;
+  // 本地输入来源可能与上报给主机的类型不同。换手时仅作废本地缓存。
+  sourceType?: number;
+  hasClick?: boolean;
+}
+
 interface ControllerReplacement {
   controllerType?: number; // 未指定时仅重新声明屏幕手柄
   timer?: number;
@@ -415,11 +423,11 @@ interface ControllerReplacement {
  * - 性能统计
  */
 export class StreamingSession implements Ds5TouchpadInputSink {
-  private pcmPad: DualSenseController | null = null;
+  private pcmSession: Ds5PcmSession | null = null;
 
   private closePcm(): void {
-    this.pcmPad?.closePcm();
-    this.pcmPad = null;
+    this.pcmSession?.close();
+    this.pcmSession = null;
   }
 
   // Native connection and surface resources are process-wide. A later page must
@@ -569,9 +577,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   // 成员变量 — 手柄状态
   // ---------------------------------------------------------------------------
 
-  private virtualControllerArrived: boolean = false;
-  private physicalControllerArrived = new Set<number>();
-  private announcedGckClick = new Set<number>();
+  private arrivals = new Map<number, ControllerArrival>();
   // 仅换手期间阻止普通输入和虚拟 arrival 抢先恢复旧配置。
   private replacingControllers = new Map<number, ControllerReplacement>();
   private activeGamepadMask: number = 0;
@@ -584,7 +590,6 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private ds5TouchpadButtonPressed: boolean = false;
   /** 每个槽位最近一次完整状态，触控板点击必须在此状态上合并。 */
   private controllerStates: Map<number, ControllerState> = new Map();
-  private physicalControllerTypes: Map<number, number> = new Map();
   private controllerState: ControllerState = {
     buttonFlags: 0,
     leftTrigger: 0,
@@ -1168,7 +1173,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     const changed = this.ds5TouchpadEnabled !== enabled;
     this.ds5TouchpadEnabled = enabled;
     if (changed && this.isRunning && (this.activeGamepadMask & 1) !== 0) {
-      this.rebuildSlot(0, this.physicalControllerTypes.get(0));
+      this.rebuildSlot(0, this.arrivals.get(0)?.sourceType);
     }
   }
 
@@ -1218,7 +1223,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
     if (this.ds5TouchpadEnabled) {
       this.ensureVirtualControllerArrival(0);
-    } else if (!this.virtualControllerArrived && !this.physicalControllerArrived.has(0)) {
+    } else if (!this.arrivals.has(0)) {
       return;
     }
     this.ds5TouchpadButtonPressed = pressed;
@@ -1303,8 +1308,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     controllerIndex: number,
     controllerType: number = CONTROLLER_TYPE_XBOX
   ): void {
-    if (this.isRunning && this.physicalControllerArrived.has(controllerIndex)) {
-      this.rebuildSlot(controllerIndex, controllerType);
+    if (this.isRunning && this.arrivals.has(controllerIndex)) {
+      this.ensurePhysicalControllerArrival(controllerIndex, controllerType, true);
     }
   }
 
@@ -1698,9 +1703,9 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.info('StreamingSession', '连接已建立');
         this.isRunning = true;
         this.readHostFeatureFlags();
-        if (this.pcmPad && !(this.hostFeatureFlags & LI_FF_DS5_HAPTICS_PCM)) {
+        if (this.pcmSession && !(this.hostFeatureFlags & LI_FF_DS5_HAPTICS_PCM)) {
           Logger.info('StreamingSession', '主机未声明 PCM 触觉，释放 USB 音频接口');
-          this.pcmPad.closePcm();
+          this.closePcm();
         }
         if (this.lastMeasuredSdrNits > 0) {
           this.sendDynamicSdrWhite(this.lastMeasuredSdrNits);
@@ -1836,21 +1841,20 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       }
     );
 
-    const manager = GamepadManager.getInstance();
-    const pad = await manager.prepareDs5Pcm();
+    const pcm = await GamepadManager.getInstance().prepareDs5Pcm();
     if (this.userInitiatedStop || generation !== StreamingSession.callbackGeneration) {
-      pad?.closePcm();
+      pcm?.close();
       return;
     }
-    if (pad) {
-      this.pcmPad = pad;
+    if (pcm) {
+      this.pcmSession = pcm;
       callbacks.ds5HapticsPcm = (slot: number, sequence: number, flags: number, data: ArrayBuffer): void => {
-        if (this.isRunning && this.pcmPad === pad && generation === StreamingSession.callbackGeneration) {
-          manager.handleDs5Pcm(pad, slot, sequence, flags, data);
+        if (this.isRunning && this.pcmSession === pcm && generation === StreamingSession.callbackGeneration) {
+          pcm.push(slot, sequence, flags, data);
         }
       };
     }
-    if (!this.nativeModule.init(callbacks) && pad) this.closePcm();
+    if (!this.nativeModule.init(callbacks) && pcm) this.closePcm();
   }
 
   // ---------------------------------------------------------------------------
@@ -2158,58 +2162,39 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private ensureVirtualControllerArrival(controllerIndex: number): void {
     // A screen touchpad augments the primary physical controller. Reuse its
     // slot instead of sending a duplicate arrival packet for controller 0.
-    if (this.replacingControllers.has(controllerIndex) || this.virtualControllerArrived ||
-      this.physicalControllerArrived.has(controllerIndex)) return;
+    if (this.replacingControllers.has(controllerIndex) || this.arrivals.has(controllerIndex)) return;
     this.announceVirtual(controllerIndex);
   }
 
-  private announceVirtual(controllerIndex: number): void {
-    const nextMask = this.activeGamepadMask | (1 << controllerIndex);
-    const touchpadEnabled = this.ds5TouchpadEnabled;
-    const supportedButtons = touchpadEnabled
-      ? STANDARD_BUTTON_FLAGS | TOUCHPAD_FLAG
-      : STANDARD_BUTTON_FLAGS;
-    const controllerType = touchpadEnabled ? CONTROLLER_TYPE_PS : CONTROLLER_TYPE_XBOX;
-    const capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE |
-      (touchpadEnabled ? LI_CCAP_TOUCHPAD : 0);
-    const ret = this.nativeModule.sendControllerArrivalEvent(
-      controllerIndex, nextMask,
-      controllerType, supportedButtons, capabilities
-    );
-
-    if (ret === 0) {
-      this.activeGamepadMask = nextMask;
-      this.virtualControllerArrived = true;
-      Logger.info('StreamingSession', `[VirtualCtrl] arrival sent, index=${controllerIndex}, mask=0x${this.activeGamepadMask.toString(16)}`);
-    } else {
-      Logger.warn('StreamingSession', `[VirtualCtrl] arrival failed (ret=${ret}), will retry`);
-    }
+  private announceVirtual(slot: number): void {
+    const touchpad = this.ds5TouchpadEnabled && slot === 0;
+    this.announceController(slot, {
+      type: touchpad ? CONTROLLER_TYPE_PS : CONTROLLER_TYPE_XBOX,
+      buttons: STANDARD_BUTTON_FLAGS | (touchpad ? TOUCHPAD_FLAG : 0),
+      capabilities: LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE | (touchpad ? LI_CCAP_TOUCHPAD : 0)
+    });
   }
 
-  private ensurePhysicalControllerArrival(controllerIndex: number, controllerType: number = CONTROLLER_TYPE_XBOX): void {
-    const pending = this.replacingControllers.get(controllerIndex);
+  private ensurePhysicalControllerArrival(slot: number, controllerType: number = CONTROLLER_TYPE_XBOX,
+    refresh: boolean = false): void {
+    const pending = this.replacingControllers.get(slot);
     if (pending) {
       pending.controllerType = controllerType;
       return;
     }
-    const hasClick = GamepadManager.getInstance().hasDualSenseClick(controllerIndex);
-    if (this.physicalControllerArrived.has(controllerIndex)) {
-      if (this.announcedGckClick.has(controllerIndex) === hasClick) {
-        if (!this.physicalControllerTypes.has(controllerIndex)) this.physicalControllerTypes.set(controllerIndex, controllerType);
-        return;
-      }
-    } else if (this.virtualControllerArrived && controllerIndex === 0) {
-      if (!hasClick || this.ds5TouchpadEnabled) {
-        this.physicalControllerArrived.add(controllerIndex);
-        this.physicalControllerTypes.set(controllerIndex, controllerType);
-        if (hasClick) this.announcedGckClick.add(controllerIndex);
-        return;
-      }
+    const current = this.arrivals.get(slot);
+    const click = GamepadManager.getInstance().hasDualSenseClick(slot);
+    // 普通输入走缓存，只有新来源、触摸板变化或显式能力通知才查询 USB。
+    if (!refresh && current && current.sourceType === controllerType && current.hasClick === click) return;
+    const next = this.physicalArrival(slot, controllerType, click);
+    if (!current) {
+      this.announceController(slot, next);
+    } else if (current.type === next.type && current.buttons === next.buttons &&
+      current.capabilities === next.capabilities) {
+      this.arrivals.set(slot, next);
     } else {
-      this.announcePhysical(controllerIndex, controllerType, hasClick);
-      return;
+      this.rebuildSlot(slot, controllerType);
     }
-    this.rebuildSlot(controllerIndex, controllerType);
   }
 
   /** 物理连接更替时作废本次重试和输入快照，保留已发送的槽位声明。 */
@@ -2218,8 +2203,11 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     if (timer !== undefined) clearTimeout(timer);
     this.replacingControllers.delete(slot);
     this.controllerStates.delete(slot);
-    this.physicalControllerTypes.delete(slot);
-    if (!connected && this.isRunning && this.physicalControllerArrived.has(slot)) {
+    const current = this.arrivals.get(slot);
+    if (!current) return;
+    const wasPhysical = current.sourceType !== undefined;
+    current.sourceType = undefined;
+    if (!connected && this.isRunning && wasPhysical) {
       const neutral: ControllerState = { buttonFlags: 0, leftTrigger: 0, rightTrigger: 0,
         leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0 };
       this.sendControllerStateSnapshot(slot, slot === 0 ? this.controllerState : neutral);
@@ -2243,7 +2231,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     if (!this.isRunning || this.replacingControllers.get(slot) !== pending) return;
     if (this.removeSlot(slot)) {
       if (pending.controllerType === undefined) this.announceVirtual(slot);
-      else this.announcePhysical(slot, pending.controllerType, GamepadManager.getInstance().hasDualSenseClick(slot));
+      else this.announceController(slot, this.physicalArrival(slot, pending.controllerType,
+        GamepadManager.getInstance().hasDualSenseClick(slot)));
       if ((this.activeGamepadMask & (1 << slot)) !== 0) {
         this.replacingControllers.delete(slot);
         if (attempt > 0) this.sendControllerStateSnapshot(slot, this.getControllerState(slot));
@@ -2263,19 +2252,17 @@ export class StreamingSession implements Ds5TouchpadInputSink {
     if (remaining === this.activeGamepadMask) return true;
     if (this.nativeModule.sendMultiControllerInput(slot, remaining, 0, 0, 0, 0, 0, 0, 0) !== 0) return false;
     this.activeGamepadMask = remaining;
-    if (slot === 0) this.virtualControllerArrived = false;
-    this.physicalControllerArrived.delete(slot);
-    this.announcedGckClick.delete(slot);
+    this.arrivals.delete(slot);
     return true;
   }
 
-  private announcePhysical(controllerIndex: number, controllerType: number, hasClick: boolean): void {
+  private physicalArrival(controllerIndex: number, controllerType: number, hasClick: boolean): ControllerArrival {
     let capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE;
     capabilities |= GamepadManager.getInstance().getSensorCapabilities(controllerIndex);
     // USB 驱动的能力位与 Moonlight 协议对齐。
     const physicalCaps = GamepadManager.getInstance().getPhysicalControllerCapabilities(controllerIndex);
     capabilities |= physicalCaps & (LI_CCAP_TRIGGER_RUMBLE | LI_CCAP_BATTERY_STATE | LI_CCAP_DUALSENSE);
-    if (this.pcmPad) capabilities |= physicalCaps & LI_CCAP_DS5_HAPTICS_PCM;
+    if (this.pcmSession) capabilities |= physicalCaps & LI_CCAP_DS5_HAPTICS_PCM;
     const hasPhysicalTouchpad = (physicalCaps & LI_CCAP_TOUCHPAD) !== 0;
     // GCK 只上报触摸板按键，不能据此声明触点坐标能力。
     if (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
@@ -2291,36 +2278,32 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       reportedType = CONTROLLER_TYPE_UNKNOWN;
     }
 
-    const nextMask = this.activeGamepadMask | (1 << controllerIndex);
-    const ret = this.nativeModule.sendControllerArrivalEvent(
-      controllerIndex, nextMask,
-      reportedType,
-      (hasClick || hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0))
-        ? STANDARD_BUTTON_FLAGS | TOUCHPAD_FLAG
-        : STANDARD_BUTTON_FLAGS,
-      capabilities
-    );
+    return {
+      type: reportedType,
+      buttons: STANDARD_BUTTON_FLAGS | (hasClick || (capabilities & LI_CCAP_TOUCHPAD) !== 0 ? TOUCHPAD_FLAG : 0),
+      capabilities, sourceType: controllerType, hasClick
+    };
+  }
 
-    if (ret === 0) {
-      this.activeGamepadMask = nextMask;
-      if (hasClick) this.announcedGckClick.add(controllerIndex);
-      else this.announcedGckClick.delete(controllerIndex);
-      this.physicalControllerArrived.add(controllerIndex);
-      this.physicalControllerTypes.set(controllerIndex, controllerType);
-      Logger.info('StreamingSession', `[Gamepad] arrival: index=${controllerIndex}, type=${reportedType}(orig=${controllerType}), ` +
-        `caps=0x${capabilities.toString(16)}, mask=0x${this.activeGamepadMask.toString(16)}`);
+  private announceController(slot: number, arrival: ControllerArrival): void {
+    const mask = this.activeGamepadMask | (1 << slot);
+    const ret = this.nativeModule.sendControllerArrivalEvent(slot, mask, arrival.type, arrival.buttons, arrival.capabilities);
+    if (ret !== 0) {
+      Logger.warn('StreamingSession', '[Gamepad] arrival failed, slot=' + slot + ', ret=' + ret);
+      return;
     }
+    this.activeGamepadMask = mask;
+    this.arrivals.set(slot, arrival);
+    Logger.info('StreamingSession', '[Gamepad] arrival slot=' + slot + ', type=' + arrival.type +
+      ', caps=0x' + arrival.capabilities.toString(16));
   }
 
   private resetControllerState(): void {
-    this.virtualControllerArrived = false;
     this.replacingControllers.forEach((pending: ControllerReplacement) => {
       if (pending.timer !== undefined) clearTimeout(pending.timer);
     });
     this.replacingControllers.clear();
-    this.announcedGckClick.clear();
-    this.physicalControllerArrived.clear();
-    this.physicalControllerTypes.clear();
+    this.arrivals.clear();
     this.activeGamepadMask = 0;
     this.hostFeatureFlags = 0;
     this.hostFeatureFlagsKnown = false;

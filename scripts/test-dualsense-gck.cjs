@@ -67,22 +67,22 @@ const { gameControllerService: service } = loadArkTsModule(root + 'GameControlle
   PreferencesUtil: { get: async () => { if (enabled === null) throw Error('preferences'); return enabled; } },
   setTimeout: wait, inputDevice: { getDeviceList: () => enumerate(), getDeviceInfoSync: id => inputs.find(i => i.id === id) }
 }, ['gameControllerService']);
-// Exercise individual methods without loading ArkUI decorators or native USB drivers.
+function gamepadMethods(bindings = {}) {
+  return loadArkTsModule(root + 'GamepadManager.ets', bindings, ['GamepadManager']).GamepadManager.prototype;
+}
+// Only the ArkUI test component needs method extraction.
 function loadMethod(file, name, bindings) {
   const text = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', root, file), 'utf8');
   const method = text.match(new RegExp('^  (?:private )?(?:async )?' + name + '\\([\\s\\S]*?^  }', 'm'))[0];
   const js = require('node:module').stripTypeScriptTypes('class Handler {\n' + method + '\n}');
   return require('node:vm').runInNewContext(js + '\nHandler.prototype.' + name, bindings);
 }
-function keyHandler(file, bindings) {
-  return loadMethod(file, 'handleKeyEvent', bindings);
-}
 function testKeyEvents() {
   const ids = [];
-  const route = keyHandler('GamepadManager.ets', {
-    ...quirk, GamepadManager: { DEBUG: false }, buttonMap: new Map(),
+  const route = gamepadMethods({
+    ...quirk, buttonMap: new Map(),
     gameControllerService: { handleDualSenseKey: id => { ids.push(id); } }
-  });
+  }).handleKeyEvent;
   const manager = {
     modeInitialized: true, useGameControllerKit: false, deviceStates: new Map([[0, {}], [7, {}]]),
     isSpecialKeyCode: () => false, resolveDeviceIdForKeyEvent(id) { ids.push(id); return id; }
@@ -93,7 +93,7 @@ function testKeyEvents() {
   route.call(manager, -1, 2306, true);
   assert.deepEqual(ids, [0, 7, -1]);
 
-  const testPage = keyHandler('../../components/test/GameControllerTestView.ets', {
+  const testPage = loadMethod('../../components/test/GameControllerTestView.ets', 'handleKeyEvent', {
     ...quirk, ButtonEventLog: { getButtonName: () => 'Z' },
     gameControllerService: { handleDualSenseKey: (id, code, pressed) => events.push([id, code, pressed]) }
   });
@@ -104,11 +104,7 @@ function testKeyEvents() {
     testPage.call(view, { keyCode: 2306, deviceId: 9, type: 0 });
   }
   assert.deepEqual(events, [[9, 2306, true]]);
-  const page = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', root,
-    '../../components/test/GameControllerTestView.ets'), 'utf8');
-  const stop = page.match(/^  private stopMonitoring\([\s\S]*?^  }/m)[0];
-  const js = require('node:module').stripTypeScriptTypes('class Page {\n' + stop + '\n}');
-  const stopListening = require('node:vm').runInNewContext(js + '\nPage.prototype.stopMonitoring', {
+  const stopListening = loadMethod('../../components/test/GameControllerTestView.ets', 'stopMonitoring', {
     ControllerInputState: class { buttons = 0; }
   });
   Object.assign(view, { isMonitoring: true, internalState: { buttons: 32 }, restoreGamepadManagerCallbacks() {} });
@@ -116,6 +112,21 @@ function testKeyEvents() {
   assert.equal(view.internalState.buttons, 0);
   assert.equal(view.stateDirty, true);
 }
+function testUsbSessionRestore() {
+  const pads = [true, false, true].map((ready, id) => ({ isReady: () => ready, getControllerId: () => id }));
+  const restored = [];
+  const manager = { usbDriverService: { getControllers: () => pads }, connectedDevices: new Map(),
+    deviceAdded(pad) { restored.push(pad); this.connectedDevices.set(pad.getControllerId(), pad); } };
+  const restore = gamepadMethods().restoreUsbControllers.bind(manager);
+  restore();
+  restore();
+  assert.deepEqual(restored, [pads[0], pads[2]]);
+  manager.connectedDevices.clear();
+  manager.useGameControllerKit = true;
+  restore();
+  assert.equal(restored.length, 2);
+}
+
 async function testPcmFallback() {
   const { ControllerCapabilities } = loadArkTsModule(root + '../usbdriver/ControllerConstants.ets', {},
     ['ControllerCapabilities']);
@@ -129,6 +140,7 @@ async function testPcmFallback() {
     getCapabilities() { return this.caps; }
     async openPcm() { this.caps |= 0x200; return true; }
     playPcm() { motors.push('pcm'); }
+    closePcm() { motors.push('closed'); }
     rumble(low, high) { motors.push([low, high]); }
   }
   const pad = new DualSenseController();
@@ -137,34 +149,40 @@ async function testPcmFallback() {
   const settings = { usbForwardingEnabled: true, ddkHighSpeedPolling: true, usbDriverEnabled: true };
   const Logger = { warn() {}, info() {} };
   const { GamepadVibrationService } = loadArkTsModule(root + 'GamepadVibrationService.ets', {
+    ...loadArkTsModule(root + '../Ds5Haptics.ets', {}, ['Ds5IrFlag', 'pcmToIr']),
     DeviceVibrationCoordinator: { getInstance: () => ({ setSourceResumeCallback() {} }) },
     GAME_VIBRATION_STRENGTH_DEFAULT: 100, GAME_VIBRATION_STRENGTH_ORIGINAL: 100, RUMBLE_MAX: 65535, Logger
   }, ['GamepadVibrationService']);
   const vibrationService = new GamepadVibrationService(usb, new Map([['pad', 0]]));
   vibrationService.renderMixedDevice = () => {};
   const manager = { usbDriverService: usb, vibrationService, getUsbControllerSlot: () => 0 };
-  const prepare = loadMethod('GamepadManager.ets', 'prepareDs5Pcm', {
-    DualSenseController, ...types, Logger,
+  const prepare = gamepadMethods({
+    DualSenseController, ControllerCapabilities, ...types, Logger,
     SettingsService: { getInstance: () => ({ getInputSettings: async () => settings }) }
-  }).bind(manager);
-  const route = loadMethod('GamepadManager.ets', 'handleDs5Pcm', { ControllerCapabilities }).bind(manager);
+  }).prepareDs5Pcm.bind(manager);
   assert.equal(await prepare(), null); // USB/IP owns the device.
   settings.usbForwardingEnabled = false;
   pads.push(new DualSenseController());
   assert.equal(await prepare(), null);
   pads.pop();
-  assert.equal(await prepare(), pad);
+  const output = await prepare();
+  assert.ok(output);
   const bytes = new Int16Array(480).fill(8000).buffer;
-  route(pad, 0, 1, 1, bytes);
+  output.push(0, 1, 1, bytes);
   pad.caps &= ~0x200; // ISO short write or timeout closed the playback pipe.
-  route(pad, 1, 2, 0, bytes);
+  output.push(1, 2, 0, bytes);
   assert.deepEqual(motors, ['pcm']);
-  route(pad, 0, 2, 0, bytes);
+  output.push(0, 2, 0, bytes);
   assert.ok(motors[1][0] > 0 && motors[1][1] > 0);
-  route(pad, 0, 1, 0, new ArrayBuffer(960));
+  output.push(0, 1, 0, new ArrayBuffer(960));
   assert.equal(motors.length, 2); // Old silence cannot stop a newer effect.
-  route(pad, 0, 3, 2, new ArrayBuffer(0));
+  output.push(0, 3, 2, new ArrayBuffer(0));
   assert.deepEqual(motors.at(-1), [0, 0]);
+  output.close();
+  output.close();
+  output.push(0, 4, 1, bytes);
+  assert.equal(motors.at(-1), 'closed');
+  assert.equal(motors.filter(x => x === 'closed').length, 1);
 }
 
 function testArrival() {
@@ -184,7 +202,7 @@ function testArrival() {
     hasDualSenseClick: () => click,
     usbDriverService: { getControllers: () => usbPads },
     getUsbControllerSlot: pad => pad.slot,
-    getPhysicalControllerCapabilities: loadMethod('GamepadManager.ets', 'getPhysicalControllerCapabilities', usbConstants),
+    getPhysicalControllerCapabilities: gamepadMethods(usbConstants).getPhysicalControllerCapabilities,
     getSensorCapabilities: slot => usbPads.find(pad => pad.slot === slot)?.getCapabilities() & 0x30
   };
   const { StreamingSession } = loadArkTsModule(root + '../streaming/StreamingSession.ets', {
@@ -202,6 +220,35 @@ function testArrival() {
     sendControllerArrivalEvent(...args) { calls.push(['arrival', ...args]); return 0; },
     sendMultiControllerInput(...args) { calls.push(['input', ...args]); return 0; }
   };
+  // A slot can outlive its original owner. Only identical wire metadata may be reused.
+  click = false;
+  const ds5 = Object.assign(new DualSenseController(), { slot: 0 });
+  ds5.capabilities |= 0x200;
+  for (const first of ['virtual', 'xbox', 'other PS']) {
+    session.resetControllerState();
+    calls.length = 0;
+    usbPads.length = 0;
+    if (first === 'virtual') session.ensureVirtualControllerArrival(0);
+    else {
+      session.ensurePhysicalControllerArrival(0, first === 'xbox' ? 1 : 2);
+      session.onPhysicalSlotChanged(0, false);
+    }
+    usbPads.push(ds5);
+    session.pcmSession = ds5;
+    session.onPhysicalSlotChanged(0, true);
+    session.ensurePhysicalControllerArrival(0, 2);
+    session.ensurePhysicalControllerArrival(0, 2);
+    const sent = calls.filter(c => c[0] === 'arrival');
+    assert.equal(sent.length, 2, first);
+    assert.equal(sent[1][3], 2);
+    assert.equal(sent[1][5], 0x67f);
+    session.refreshPhysicalControllerCapabilities(0, 2);
+    assert.equal(calls.filter(c => c[0] === 'arrival').length, 2, 'unchanged USB capabilities');
+  }
+  session.pcmSession = null;
+  session.resetControllerState();
+  usbPads.length = calls.length = 0;
+  click = true;
   session.ensureVirtualControllerArrival(0);
   session.ensurePhysicalControllerArrival(0, 1);
   session.ensurePhysicalControllerArrival(0, 1);
@@ -253,10 +300,10 @@ function testArrival() {
   usbPads[0].capabilities |= 0x200;
   session.refreshPhysicalControllerCapabilities(0, 2);
   assert.equal(calls.at(-1)[5], 0x47f); // The streaming session has not negotiated PCM.
-  session.pcmPad = usbPads[0];
+  session.pcmSession = usbPads[0];
   session.refreshPhysicalControllerCapabilities(0, 2);
   assert.equal(calls.at(-1)[5], 0x67f);
-  session.pcmPad = null;
+  session.pcmSession = null;
   usbPads.push({ slot: 1, getCapabilities: () => 0x7b });
   session.ensurePhysicalControllerArrival(1, 2);
   assert.equal(calls.at(-1)[5], 0x7b);
@@ -293,7 +340,7 @@ function testArrival() {
   assert.equal(retries.length, 1);
   arrivalError = 0;
   retries.shift()();
-  assert.equal(session.virtualControllerArrived, true);
+  assert.ok(session.arrivals.has(0));
   assert.equal(calls.at(-2)[5] & 8, 8);
   assert.equal(calls.at(-1)[3], 16);
   session.setDs5TouchpadEnabled(false);
@@ -381,6 +428,7 @@ async function run() {
   await testListenerSwitch();
   testKeyEvents();
   testArrival();
+  testUsbSessionRestore();
   await testPcmFallback();
   const events = [];
   listen(events);

@@ -213,11 +213,10 @@ function sessionFixture(pcm = {}) {
 
 test('PCM registration requires a probed controller and rejects callbacks from old sessions', async () => {
   const calls = [];
-  const pad = { closePcm: () => calls.push('close') };
+  const pcm = { close: () => calls.push('close'), push: slot => calls.push(slot) };
   let available = false;
   const { StreamingSession } = sessionFixture({
-    prepareDs5Pcm: async () => available ? pad : null,
-    handleDs5Pcm: (device, slot) => { assert.equal(device, pad); calls.push(slot); }
+    prepareDs5Pcm: async () => available ? pcm : null
   });
   const session = new StreamingSession();
   let callbacks;

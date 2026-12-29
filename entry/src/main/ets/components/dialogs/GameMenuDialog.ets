@@ -21,11 +21,10 @@ import { ShortcutManager, Shortcut } from '../ShortcutManager';
 import { ActionDialog, ActionDialogConfig, ConfirmDialog, ConfirmDialogConfig } from './ConfirmDialog';
 import { DisplayScaleOptions, DisplayScaleResult, SuperCmd } from '../../service/streaming/NvHttp';
 import { OptionPickerDialog, OptionPickerDialogConfig, OptionItem } from './OptionPickerDialog';
+import { GYRO_SOURCE_AUTO, GYRO_SOURCE_CONTROLLER, GYRO_SOURCE_DEVICE } from '../../service/input/GamepadTypes';
 import {
   GyroAssistService,
-  GYRO_SOURCE_AUTO,
-  GYRO_SOURCE_CONTROLLER,
-  GYRO_SOURCE_DEVICE,
+  GyroStatus,
   GYRO_ACTIVATION_ALWAYS,
   GYRO_ACTIVATION_LT,
   GYRO_ACTIVATION_RT,
@@ -203,7 +202,7 @@ export struct GameMenuDialog {
   @State private gyroInvertY: boolean = false;
   @State private gyroActivationKey: number = GYRO_ACTIVATION_ALWAYS;
   @State private gyroSource: string = GYRO_SOURCE_AUTO;
-  @State private gyroStatus: string = '';
+  @State private gyroStatus: GyroStatus = GyroStatus.Disabled;
 
   // 关闭动画状态
   private isClosing: boolean = false;
@@ -769,10 +768,23 @@ export struct GameMenuDialog {
     return MENU_ITEMS[index].textColor;
   }
 
-  private async loadGyroSettings(): Promise<void> {
+  private gyroStatusText(): string {
+    switch (this.gyroStatus) {
+      case GyroStatus.Mixed: return '主手柄使用设备，其他手柄使用自身陀螺仪';
+      case GyroStatus.Controller: return '正在使用手柄陀螺仪';
+      case GyroStatus.Device: return '正在使用设备陀螺仪';
+      case GyroStatus.Unavailable:
+        if (this.gyroSource === GYRO_SOURCE_CONTROLLER) return '未收到手柄陀螺仪数据';
+        if (this.gyroSource === GYRO_SOURCE_DEVICE) return '设备陀螺仪不可用';
+        return '暂无可用的陀螺仪';
+      default: return '陀螺仪 → 右摇杆映射';
+    }
+  }
+
+  private loadGyroSettings(): void {
     const gyroAssist = GyroAssistService.getInstance();
     this.gyroSource = gyroAssist.source;
-    gyroAssist.setStatusCallback((status: string) => { this.gyroStatus = status; });
+    gyroAssist.setStatusCallback((status: GyroStatus) => { this.gyroStatus = status; });
     this.gyroEnabled = gyroAssist.enabled;
     this.gyroSensitivity = gyroAssist.sensitivityMultiplier;
     this.gyroInvertX = gyroAssist.invertX;
@@ -1794,7 +1806,7 @@ export struct GameMenuDialog {
       .width('100%')
       .padding({ left: 16, right: 12, top: 14, bottom: 4 })
 
-      Text(this.gyroStatus)
+      Text(this.gyroStatusText())
         .fontSize(OV_FONT_SM)
         .fontColor(StreamMenuColors.TextFaint)
         .width('100%')

@@ -1,12 +1,7 @@
 import { usbManager } from '@kit.BasicServicesKit';
+import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 import { UsbIsoTransferService } from './UsbIsoTransferService';
-
-// 10 ms of 48 kHz interleaved S16LE: silent speaker L/R, haptics L/R.
-const BATCH_BYTES = 480 * 8;
-const START = 1;
-const END = 2;
-const DISCONTINUITY = 4;
 
 export class DualSensePcm {
   private pipe: usbManager.USBDevicePipe | null = null;
@@ -17,7 +12,7 @@ export class DualSensePcm {
   private last = -1;
   private idle = -1;
   private tail = -1;
-  private buffer = new Int16Array(BATCH_BYTES / 2);
+  private buffer = new Int16Array(Ds5Pcm.BATCH_BYTES / 2);
   private used = 0;
   private pending: Uint8Array | null = null;
   private timers: Map<number, number> = new Map();
@@ -38,7 +33,7 @@ export class DualSensePcm {
         // Verify all ten silent packets before committing the session to raw PCM.
         const ok = await new Promise<boolean>((resolve) => {
           this.probe = resolve;
-          this.submit(new Uint8Array(BATCH_BYTES));
+          this.submit(new Uint8Array(Ds5Pcm.BATCH_BYTES));
         });
         if (ok && !this.closed) {
           this.ready = true;
@@ -83,21 +78,21 @@ export class DualSensePcm {
   private flush(): void {
     if (!this.used) return;
     const bytes = new Uint8Array(this.buffer.buffer);
-    this.buffer = new Int16Array(BATCH_BYTES / 2);
+    this.buffer = new Int16Array(Ds5Pcm.BATCH_BYTES / 2);
     this.used = 0;
     this.submit(bytes);
   }
 
   push(sequence: number, flags: number, data: ArrayBuffer, gain: number): void {
-    if (!this.ready || this.closed || data.byteLength > 1920 || data.byteLength % 4 !== 0) return;
+    if (!this.ready || this.closed || !Ds5Pcm.validSize(data.byteLength)) return;
     if (gain <= 0) {
       this.silence();
       return;
     }
     const delta = (sequence - this.last) >>> 0;
-    if (this.last >= 0 && !(flags & START) && (delta === 0 || delta >= 0x80000000)) return;
+    if (this.last >= 0 && !(flags & Ds5Pcm.START) && (delta === 0 || delta >= 0x80000000)) return;
     clearTimeout(this.tail);
-    if (delta !== 1 || (flags & (START | DISCONTINUITY))) {
+    if (delta !== 1 || (flags & (Ds5Pcm.START | Ds5Pcm.DISCONTINUITY))) {
       this.used = 0;
       this.buffer.fill(0);
       this.pending = null;
@@ -108,7 +103,7 @@ export class DualSensePcm {
     // compatible rumble. Only non-silent haptics take over the motors.
     // Windows shared-mode rendering can dither digital silence to ±1 LSB.
     // Ignore that floor for mode selection only, preserving the PCM waveform.
-    const active = src.some((sample: number) => Math.abs(sample) > 1);
+    const active = src.some((sample: number) => Math.abs(sample) > Ds5Pcm.DITHER_LSB);
     if (active) this.onMode(true);
     for (let i = 0; i < src.length && !this.closed; i += 2) {
       this.buffer[this.used + 2] = Math.max(-32768, Math.min(32767, Math.round(src[i] * gain)));
@@ -116,15 +111,15 @@ export class DualSensePcm {
       this.used += 4;
       if (this.used === this.buffer.length) this.flush();
     }
-    if (flags & END) this.flush();
+    if (flags & Ds5Pcm.END) this.flush();
     if (this.closed) return;
-    // Sunshine may send a single short effect without a final END. Pad the
+    // Sunshine may send a single short effect without a final Ds5Pcm.END. Pad the
     // last packet with silence when the next 5 ms chunk does not arrive.
     if (this.used) this.tail = setTimeout(() => this.flush(), 12);
-    if (!active && !(flags & END)) return;
+    if (!active && !(flags & Ds5Pcm.END)) return;
     clearTimeout(this.idle);
     // A lost END must not permanently suppress ordinary motor reports.
-    this.idle = setTimeout(() => this.silence(), (flags & END) ? 35 : 80);
+    this.idle = setTimeout(() => this.silence(), (flags & Ds5Pcm.END) ? 35 : 80);
   }
 
   silence(): void {

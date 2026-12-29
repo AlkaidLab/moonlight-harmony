@@ -47,6 +47,12 @@ export {
 } from './GamepadTypes';
 export { MouseEmulationCallback } from './MouseEmulationService';
 
+/** 一次串流持有一条输出通道，ISO 写入失败后仍可接收主机的 PCM。 */
+export interface Ds5PcmSession {
+  push: (slot: number, sequence: number, flags: number, data: ArrayBuffer) => void;
+  close: () => void;
+}
+
 // ==================== 手柄输入管理器 ====================
 
 /**
@@ -784,7 +790,8 @@ export class GamepadManager implements UsbDriverListener {
           this.notifyGamepadConnectedOnce(`gc_${device.deviceId}`, slot, device.name, ctrlType);
         }
       } else {
-        // 传统模式
+        // 会话重置只清空槽位，已运行的 USB 驱动不会再次发出连接事件。
+        this.restoreUsbControllers();
         Logger.info('GamepadManager', `GamepadManager: 设置监听器，已连接设备数: ${this.connectedDevices.size}`);
         this.connectedDevices.forEach((name, deviceId) => {
           const info = this.deviceInfoMap.get(deviceId);
@@ -2365,8 +2372,15 @@ export class GamepadManager implements UsbDriverListener {
     return this.clickSlots.has(controllerNumber);
   }
 
+  private restoreUsbControllers(): void {
+    if (this.useGameControllerKit) return;
+    for (const pad of this.usbDriverService.getControllers()) {
+      if (pad.isReady() && !this.connectedDevices.has(pad.getControllerId())) this.deviceAdded(pad);
+    }
+  }
+
   // PCM and IR negotiation is session-wide. Do not take IR away from a second pad.
-  async prepareDs5Pcm(): Promise<DualSenseController | null> {
+  async prepareDs5Pcm(): Promise<Ds5PcmSession | null> {
     try {
       // No extra startup wait for an absent controller or a pending permission dialog.
       const pads = this.usbDriverService.getControllers();
@@ -2377,32 +2391,38 @@ export class GamepadManager implements UsbDriverListener {
       const settings = await SettingsService.getInstance().getInputSettings();
       if (settings.usbForwardingEnabled || !settings.ddkHighSpeedPolling || !settings.usbDriverEnabled ||
         !pad.isReady() || this.usbDriverService.getControllerCount() !== 1) return null;
-      // resetSession clears slot mappings but leaves an active DDK driver alive.
-      if (!this.useGameControllerKit && this.getUsbControllerSlot(pad) === undefined) this.deviceAdded(pad);
       if (this.getUsbControllerSlot(pad) === undefined) return null;
-      if (await pad.openPcm()) {
-        if (pad.isReady() && this.getUsbControllerSlot(pad) !== undefined &&
-          this.usbDriverService.getControllerCount() === 1) {
-          Logger.info('GamepadManager', 'DualSense ISO OUT 探测成功，启用原生 PCM 触觉');
-          return pad;
-        }
-        pad.closePcm();
+      if (!await pad.openPcm()) {
+        Logger.warn('GamepadManager', 'DualSense ISO OUT 不可用，保留 IR 触觉');
+        return null;
       }
-      Logger.warn('GamepadManager', 'DualSense ISO OUT 不可用，保留 IR 触觉');
+      if (!pad.isReady() || this.getUsbControllerSlot(pad) === undefined ||
+        this.usbDriverService.getControllerCount() !== 1) {
+        pad.closePcm();
+        return null;
+      }
+      Logger.info('GamepadManager', 'DualSense ISO OUT 探测成功，启用原生 PCM 触觉');
+      let closed = false;
+      const session: Ds5PcmSession = {
+        push: (slot: number, sequence: number, flags: number, data: ArrayBuffer): void => {
+          if (closed || !pad.isReady() || this.getUsbControllerSlot(pad) !== slot) return;
+          if (pad.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) {
+            pad.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
+          } else {
+            this.vibrationService.handlePcmFallback(slot, sequence, flags, data);
+          }
+        },
+        close: (): void => {
+          if (closed) return;
+          closed = true;
+          pad.closePcm();
+        }
+      };
+      return session;
     } catch (err) {
       Logger.warn('GamepadManager', `PCM 探测失败，保留 IR 触觉: ${err}`);
     }
     return null;
-  }
-
-  handleDs5Pcm(pad: DualSenseController, slot: number, sequence: number, flags: number, data: ArrayBuffer): void {
-    if (!pad.isReady() || this.getUsbControllerSlot(pad) !== slot) return;
-    if (pad.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) {
-      pad.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
-    } else {
-      // The host keeps sending PCM until the next SDP exchange.
-      this.vibrationService.handlePcmFallback(slot, sequence, flags, data);
-    }
   }
 
   /** 获取指定槽位 USB 驱动报告的设备身份和非传感器能力。 */

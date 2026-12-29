@@ -14,6 +14,7 @@
  * 统一管理应用设置的读取和转换
  * 将设置值转换为串流配置
  */
+import { GYRO_SOURCE_AUTO } from './input/GamepadTypes';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { Logger } from '../common/Logger';
 import { AppearanceSettingsWriter, OVERLAY_PADDING_KEY, OVERLAY_FONT_SIZE_KEY } from './OverlayAppearanceSettings';
@@ -901,7 +902,7 @@ export class SettingsService {
 
       // 体感助手
       gyroAssistEnabled: await this.getBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false),
-      gyroSource: await this.getString(SettingsKeys.GYRO_SOURCE, 'auto'),
+      gyroSource: await this.getString(SettingsKeys.GYRO_SOURCE, GYRO_SOURCE_AUTO),
       gyroSensitivity: await this.getNumber(SettingsKeys.GYRO_SENSITIVITY, 1.0),
       gyroInvertX: await this.getBoolean(SettingsKeys.GYRO_INVERT_X, false),
       gyroInvertY: await this.getBoolean(SettingsKeys.GYRO_INVERT_Y, false),

@@ -15,6 +15,14 @@
 
 // ==================== 类型定义 ====================
 
+export const GYRO_SOURCE_AUTO = 'auto';
+export const GYRO_SOURCE_CONTROLLER = 'controller';
+export const GYRO_SOURCE_DEVICE = 'device';
+
+export function normalizeGyroSource(source: string): string {
+  return source === GYRO_SOURCE_CONTROLLER || source === GYRO_SOURCE_DEVICE ? source : GYRO_SOURCE_AUTO;
+}
+
 /**
  * 手柄状态数据结构
  */

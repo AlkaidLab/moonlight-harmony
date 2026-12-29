@@ -1,4 +1,5 @@
 import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 
 export interface IsoCommand {
@@ -119,7 +120,7 @@ export class UsbIsoTransferService {
           raw[i + 6] === 16 && raw[i + 7] === 1 && raw[i + 8] === 0x80 &&
           raw[i + 9] === 0xbb && raw[i + 10] === 0;
       } else if (type === 5 && len >= 7 && alt > 0 && pcm && fourChannels && raw[i + 2] === 1 &&
-        (raw[i + 3] & 3) === 1 && (raw[i + 4] | (raw[i + 5] << 8)) >= 384 && raw[i + 6] === 1) {
+        (raw[i + 3] & 3) === 1 && (raw[i + 4] | (raw[i + 5] << 8)) >= Ds5Pcm.PACKET_BYTES && raw[i + 6] === 1) {
         const service = UsbIsoTransferService.claim(device, pipe, iface);
         if (!service) return null;
         service.handle({ op: 'select', seq: 0, setting: alt, endpoint: 1, packets: 0,
@@ -133,14 +134,14 @@ export class UsbIsoTransferService {
   }
 
   submitPlayback(seq: number, data: Uint8Array, complete: (ok: boolean) => void): void {
-    if (!this.selected || this.micAllowed || data.length !== 3840) {
+    if (!this.selected || this.micAllowed || data.length !== Ds5Pcm.BATCH_BYTES) {
       complete(false);
       return;
     }
-    this.handle({ op: 'submit', seq, setting: this.selected, endpoint: 1, packets: 10, data },
+    this.handle({ op: 'submit', seq, setting: this.selected, endpoint: 1, packets: Ds5Pcm.PACKETS, data },
       (status: number, results?: ArrayBuffer) => {
-        complete(status === 0 && !!results && results.byteLength === 40 &&
-          new Int32Array(results).every((bytes: number) => bytes === 384));
+        complete(status === 0 && !!results && results.byteLength === Ds5Pcm.PACKETS * Int32Array.BYTES_PER_ELEMENT &&
+          new Int32Array(results).every((bytes: number) => bytes === Ds5Pcm.PACKET_BYTES));
       });
   }
 
@@ -273,8 +274,8 @@ export class UsbIsoTransferService {
             done(-5);
             return;
           }
-          if (!input && cmd.endpoint === 1 && cmd.packets === 10 && cmd.data.length === 3840) {
-            if (actual === 3840) ++this.fullOut;
+          if (!input && cmd.endpoint === 1 && cmd.packets === Ds5Pcm.PACKETS && cmd.data.length === Ds5Pcm.BATCH_BYTES) {
+            if (actual === Ds5Pcm.BATCH_BYTES) ++this.fullOut;
             else ++this.shortOut;
             const now = Date.now();
             if (!this.firstOut) this.firstOut = now;
