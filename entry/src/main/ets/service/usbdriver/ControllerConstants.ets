@@ -58,6 +58,8 @@ export class ControllerCapabilities {
   static readonly GYRO: number = 0x20;              // 陀螺仪
   static readonly BATTERY: number = 0x40;           // 电池状态
   static readonly RGB_LED: number = 0x80;           // RGB LED
+  static readonly DS5_HAPTICS_PCM: number = 0x0200;
+  static readonly DUALSENSE: number = 0x0400;      // Foundation Sunshine 的 DualSense 身份位
 }
 
 // 运动数据类型

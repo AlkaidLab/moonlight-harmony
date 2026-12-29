@@ -11,7 +11,7 @@
 import { inputDevice } from '@kit.InputKit';
 import {
   UsbDriverService, UsbDriverListener, AbstractController, ButtonFlags,
-  ControllerCapabilities, KnownUsbGamepadInfo
+  ControllerCapabilities, KnownUsbGamepadInfo, DualSenseController
 } from '../usbdriver/index';
 import {
   gameControllerService, 
@@ -2365,13 +2365,54 @@ export class GamepadManager implements UsbDriverListener {
     return this.clickSlots.has(controllerNumber);
   }
 
-  /** 获取指定槽位 USB 驱动报告的触摸板/电池能力（用于 arrival 能力包）。 */
+  // PCM and IR negotiation is session-wide. Do not take IR away from a second pad.
+  async prepareDs5Pcm(): Promise<DualSenseController | null> {
+    try {
+      // No extra startup wait for an absent controller or a pending permission dialog.
+      const pads = this.usbDriverService.getControllers();
+      const pad = pads[0];
+      if (pads.length !== 1 || !(pad instanceof DualSenseController) || !pad.isReady() ||
+        !pad.isDdkPolling() || pad.getProductId() !== ProductId.DUALSENSE ||
+        this.vibrationService.getUsbPcmGain() <= 0) return null;
+      const settings = await SettingsService.getInstance().getInputSettings();
+      if (settings.usbForwardingEnabled || !settings.ddkHighSpeedPolling || !settings.usbDriverEnabled ||
+        !pad.isReady() || this.usbDriverService.getControllerCount() !== 1) return null;
+      // resetSession clears slot mappings but leaves an active DDK driver alive.
+      if (!this.useGameControllerKit && this.getUsbControllerSlot(pad) === undefined) this.deviceAdded(pad);
+      if (this.getUsbControllerSlot(pad) === undefined) return null;
+      if (await pad.openPcm()) {
+        if (pad.isReady() && this.getUsbControllerSlot(pad) !== undefined &&
+          this.usbDriverService.getControllerCount() === 1) {
+          Logger.info('GamepadManager', 'DualSense ISO OUT 探测成功，启用原生 PCM 触觉');
+          return pad;
+        }
+        pad.closePcm();
+      }
+      Logger.warn('GamepadManager', 'DualSense ISO OUT 不可用，保留 IR 触觉');
+    } catch (err) {
+      Logger.warn('GamepadManager', `PCM 探测失败，保留 IR 触觉: ${err}`);
+    }
+    return null;
+  }
+
+  handleDs5Pcm(pad: DualSenseController, slot: number, sequence: number, flags: number, data: ArrayBuffer): void {
+    if (!pad.isReady() || this.getUsbControllerSlot(pad) !== slot) return;
+    if (pad.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) {
+      pad.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
+    } else {
+      // The host keeps sending PCM until the next SDP exchange.
+      this.vibrationService.handlePcmFallback(slot, sequence, flags, data);
+    }
+  }
+
+  /** 获取指定槽位 USB 驱动报告的设备身份和非传感器能力。 */
   getPhysicalControllerCapabilities(controllerNumber: number): number {
     let capabilities = 0;
     for (const controller of this.usbDriverService.getControllers()) {
       if (this.getUsbControllerSlot(controller) !== controllerNumber) continue;
       capabilities |= controller.getCapabilities() &
-        (ControllerCapabilities.TOUCHPAD | ControllerCapabilities.BATTERY);
+        (ControllerCapabilities.TRIGGER_RUMBLE | ControllerCapabilities.TOUCHPAD |
+          ControllerCapabilities.BATTERY | ControllerCapabilities.DUALSENSE | ControllerCapabilities.DS5_HAPTICS_PCM);
     }
     return capabilities;
   }

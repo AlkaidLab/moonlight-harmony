@@ -84,6 +84,7 @@ typedef struct {
     napi_threadsafe_function tsfn_connectionTerminated;
     napi_threadsafe_function tsfn_rumble;
     napi_threadsafe_function tsfn_ds5HapticsIrV2;
+    napi_threadsafe_function tsfn_ds5HapticsPcm;
     napi_threadsafe_function tsfn_connectionStatusUpdate;
     napi_threadsafe_function tsfn_setHdrMode;
     napi_threadsafe_function tsfn_rumbleTriggers;
@@ -138,6 +139,8 @@ void BridgeClSetAdaptiveTriggers(unsigned short controllerNumber, unsigned char 
 void BridgeClResolutionChanged(unsigned int width, unsigned int height);
 void BridgeClClipboardData(const char* data, int length);
 void BridgeClDs5HapticsIrV2(const LI_DS5_HAPTICS_IR_FRAME_V2* frame);
+void BridgeClDs5HapticsPcm(const LI_DS5_HAPTICS_PCM_FRAME* frame);
+bool Callbacks_HasDs5Pcm(void);
 void BridgeClLogMessage(const char* format, ...);
 
 #ifdef __cplusplus

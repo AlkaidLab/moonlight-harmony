@@ -505,6 +505,7 @@ function sessionFixture(socketsAvailable = true) {
   let callbacks;
   const gamepad = {
     setSensorDataCallback() {}, setControllerTouchCallback() {}, setControllerBatteryCallback() {},
+    async prepareDs5Pcm() { return null; },
     stopAllSensors() {}, stopAllVibration() {}
   };
   const { StreamingSession } = loadArkTsModule('entry/src/main/ets/service/streaming/StreamingSession.ets', {

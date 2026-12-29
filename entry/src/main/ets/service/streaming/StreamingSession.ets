@@ -30,6 +30,7 @@ import { display } from '@kit.ArkUI';
 import { GamepadManager } from '../input/GamepadManager';
 import { MoonlightButton } from '../input/GamepadTypes';
 import { UsbForwardingService } from '../usbdriver/UsbForwardingService';
+import { DualSenseController } from '../usbdriver/DualSenseController';
 import { MicrophoneStream } from '../microphone/MicrophoneStream';
 import { AudioHapticFrame } from '../AudioHapticFrame';
 import { AudioVibrationService } from '../AudioVibrationService';
@@ -49,11 +50,15 @@ import {
   CONTROLLER_TYPE_PS,
   LI_CCAP_ANALOG_TRIGGERS,
   LI_CCAP_RUMBLE,
+  LI_CCAP_TRIGGER_RUMBLE,
+  LI_CCAP_DUALSENSE,
+  LI_CCAP_DS5_HAPTICS_PCM,
   LI_CCAP_TOUCHPAD,
   LI_CCAP_BATTERY_STATE,
   LI_CCAP_ACCEL,
   LI_CCAP_GYRO,
   LI_FF_CONTROLLER_TOUCH_EVENTS,
+  LI_FF_DS5_HAPTICS_PCM,
   LI_FF_DYNAMIC_SDR_WHITE,
   LI_ERR_UNSUPPORTED,
   TOUCHPAD_FLAG,
@@ -187,7 +192,7 @@ export type ResolutionChangedCallback = (width: number, height: number) => void;
 // =============================================================================
 
 interface NativeModule {
-  init(callbacks: StreamCallbacks): void;
+  init(callbacks: StreamCallbacks): boolean;
   startConnection(
     address: string, appVersion: string, gfeVersion: string, rtspSessionUrl: string,
     serverCodecModeSupportFlags: number, width: number, height: number, fps: number,
@@ -283,6 +288,7 @@ interface StreamCallbacks {
     maxFullFrameLuminance: number) => void;
   rumble?: (controllerNumber: number, lowFreqMotor: number, highFreqMotor: number) => void;
   ds5HapticsIrV2?: (frame: Ds5HapticsIrV2Frame) => void;
+  ds5HapticsPcm?: (slot: number, sequence: number, flags: number, data: ArrayBuffer) => void;
   setAdaptiveTriggers?: (frame: AdaptiveTriggersFrame) => void;
   rumbleTriggers?: (controllerNumber: number, leftTrigger: number, rightTrigger: number) => void;
   setMotionEventState?: (controllerNumber: number, motionType: number, reportRateHz: number) => void;
@@ -409,6 +415,13 @@ interface ControllerReplacement {
  * - 性能统计
  */
 export class StreamingSession implements Ds5TouchpadInputSink {
+  private pcmPad: DualSenseController | null = null;
+
+  private closePcm(): void {
+    this.pcmPad?.closePcm();
+    this.pcmPad = null;
+  }
+
   // Native connection and surface resources are process-wide. A later page must
   // wait for an older session's in-flight startup and teardown to finish.
   private static shutdownBarrier: Promise<void> = Promise.resolve();
@@ -1681,9 +1694,14 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         Logger.error('StreamingSession', `连接阶段失败: stage=${stage} (${name}), error=${errorCode}`);
       },
       connectionStarted: (): void => {
+        if (generation !== StreamingSession.callbackGeneration) return;
         Logger.info('StreamingSession', '连接已建立');
         this.isRunning = true;
         this.readHostFeatureFlags();
+        if (this.pcmPad && !(this.hostFeatureFlags & LI_FF_DS5_HAPTICS_PCM)) {
+          Logger.info('StreamingSession', '主机未声明 PCM 触觉，释放 USB 音频接口');
+          this.pcmPad.closePcm();
+        }
         if (this.lastMeasuredSdrNits > 0) {
           this.sendDynamicSdrWhite(this.lastMeasuredSdrNits);
           this.scheduleBrightnessResample(SDR_WHITE_DEBOUNCE_MS);
@@ -1697,6 +1715,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
         this.startMicrophoneIfNeeded();
       },
       connectionTerminated: (errorCode: number): void => {
+        if (generation !== StreamingSession.callbackGeneration) return;
+        this.closePcm();
         Logger.info('StreamingSession', `连接已终止: ${errorCode}, userInitiated=${this.userInitiatedStop}`);
         this.isRunning = false;
         this.stopBrightnessUpdates();
@@ -1816,7 +1836,21 @@ export class StreamingSession implements Ds5TouchpadInputSink {
       }
     );
 
-    this.nativeModule.init(callbacks);
+    const manager = GamepadManager.getInstance();
+    const pad = await manager.prepareDs5Pcm();
+    if (this.userInitiatedStop || generation !== StreamingSession.callbackGeneration) {
+      pad?.closePcm();
+      return;
+    }
+    if (pad) {
+      this.pcmPad = pad;
+      callbacks.ds5HapticsPcm = (slot: number, sequence: number, flags: number, data: ArrayBuffer): void => {
+        if (this.isRunning && this.pcmPad === pad && generation === StreamingSession.callbackGeneration) {
+          manager.handleDs5Pcm(pad, slot, sequence, flags, data);
+        }
+      };
+    }
+    if (!this.nativeModule.init(callbacks) && pad) this.closePcm();
   }
 
   // ---------------------------------------------------------------------------
@@ -2238,21 +2272,19 @@ export class StreamingSession implements Ds5TouchpadInputSink {
   private announcePhysical(controllerIndex: number, controllerType: number, hasClick: boolean): void {
     let capabilities = LI_CCAP_ANALOG_TRIGGERS | LI_CCAP_RUMBLE;
     capabilities |= GamepadManager.getInstance().getSensorCapabilities(controllerIndex);
-    // 物理触摸板/电池能力（USB DS5）；位值与 ControllerCapabilities 对齐
+    // USB 驱动的能力位与 Moonlight 协议对齐。
     const physicalCaps = GamepadManager.getInstance().getPhysicalControllerCapabilities(controllerIndex);
+    capabilities |= physicalCaps & (LI_CCAP_TRIGGER_RUMBLE | LI_CCAP_BATTERY_STATE | LI_CCAP_DUALSENSE);
+    if (this.pcmPad) capabilities |= physicalCaps & LI_CCAP_DS5_HAPTICS_PCM;
     const hasPhysicalTouchpad = (physicalCaps & LI_CCAP_TOUCHPAD) !== 0;
     // GCK 只上报触摸板按键，不能据此声明触点坐标能力。
     if (hasPhysicalTouchpad || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       capabilities |= LI_CCAP_TOUCHPAD;
     }
-    if ((physicalCaps & LI_CCAP_BATTERY_STATE) !== 0) {
-      capabilities |= LI_CCAP_BATTERY_STATE;
-    }
 
     let reportedType = controllerType;
-    if (hasClick || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
-      // A screen-provided touchpad is a PS-family capability. The host's
-      // explicit DS5 mode still decides whether the slot is backed by DS5.
+    // 屏幕触摸板可声明 PS 类型，但只有 USB DualSense 驱动能提供身份位。
+    if ((physicalCaps & LI_CCAP_DUALSENSE) !== 0 || hasClick || (this.ds5TouchpadEnabled && controllerIndex === 0)) {
       reportedType = CONTROLLER_TYPE_PS;
     }
     if ((capabilities & (LI_CCAP_ACCEL | LI_CCAP_GYRO)) && reportedType !== CONTROLLER_TYPE_PS) {
@@ -2530,6 +2562,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
 
   private async cleanup(): Promise<void> {
     Logger.info('StreamingSession', '清理串流资源');
+    this.closePcm();
     this.releaseDirectLease();
     this.stopNetworkBoost();
     this.isRunning = false;

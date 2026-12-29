@@ -174,7 +174,7 @@ test('disposing during a pending quit does not replace it with stop', async () =
   assert.equal(vm.getSession(), null);
 });
 
-function sessionFixture() {
+function sessionFixture(pcm = {}) {
   const calls = [];
   const noop = () => {};
   const { StreamingSession } = loadArkTsModule('entry/src/main/ets/service/streaming/StreamingSession.ets', {
@@ -183,7 +183,7 @@ function sessionFixture() {
     MoonlightButton: {},
     AudioVibrationService: class { stop() {} },
     GamepadManager: { getInstance: () => ({ setControllerTouchCallback: noop, stopAllSensors: noop,
-      setSensorDataCallback: noop, setControllerBatteryCallback: noop }) },
+      setSensorDataCallback: noop, setControllerBatteryCallback: noop, prepareDs5Pcm: async () => null, ...pcm }) },
     Logger: { info: noop, warn: noop, error: noop },
     sampleDisplayBrightness: async () => null,
     ComputerManager: { getInstance: () => ({ invalidateServerInfoCache: () => calls.push('invalidate') }) },
@@ -210,6 +210,33 @@ function sessionFixture() {
   }
   return { makeSession, calls, StreamingSession };
 }
+
+test('PCM registration requires a probed controller and rejects callbacks from old sessions', async () => {
+  const calls = [];
+  const pad = { closePcm: () => calls.push('close') };
+  let available = false;
+  const { StreamingSession } = sessionFixture({
+    prepareDs5Pcm: async () => available ? pad : null,
+    handleDs5Pcm: (device, slot) => { assert.equal(device, pad); calls.push(slot); }
+  });
+  const session = new StreamingSession();
+  let callbacks;
+  session.nativeModule = { init(value) { callbacks = value; return true; } };
+  await session.initializeNative();
+  assert.equal(callbacks.ds5HapticsPcm, undefined);
+  available = true;
+  await session.initializeNative();
+  const old = callbacks.ds5HapticsPcm;
+  session.isRunning = true;
+  old(2, 1, 1, new ArrayBuffer(4));
+  session.closePcm();
+  await session.initializeNative();
+  old(3, 1, 1, new ArrayBuffer(4));
+  callbacks.ds5HapticsPcm(1, 1, 1, new ArrayBuffer(4));
+  session.closePcm();
+  callbacks.ds5HapticsPcm(1, 2, 0, new ArrayBuffer(4));
+  assert.deepEqual(calls, [2, 'close', 1, 'close']);
+});
 
 test('HDR report remembers actual HDR entry, not an SDR fallback after an HLG request', async () => {
   const { StreamingSession } = sessionFixture();
