@@ -220,15 +220,9 @@ export class NativeHidController extends AbstractController {
 
         this.interfaceId = iface.id;
 
-        try {
-          const ret = usbManager.claimInterface(this.pipe, iface, true);
-          if (ret === 0) {
-            Logger.info('NativeHidController', `${TAG} 成功声明 HID 接口 (id=${iface.id})`);
-          }
-        } catch (err) {
-          Logger.error('NativeHidController', `${TAG} 声明接口失败:`, err);
+        if (this.inputEndpoint !== 0 && !this.claimControllerInterface(this.pipe, iface)) {
+          this.inputEndpoint = 0;
         }
-
         break;
       }
     }
@@ -242,7 +236,7 @@ export class NativeHidController extends AbstractController {
     }
 
     if (this.inputEndpoint === 0) {
-      Logger.error('NativeHidController', `${TAG} 无法启动: 未找到输入端点`);
+      Logger.error('NativeHidController', `${TAG} 无法启动: 未找到可用的输入端点`);
       return false;
     }
 

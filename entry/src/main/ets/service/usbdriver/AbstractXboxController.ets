@@ -122,18 +122,7 @@ export abstract class AbstractXboxController extends AbstractController {
       return false;
     }
     
-    try {
-      const result = usbManager.claimInterface(this.pipe, this.usbInterface, true);
-      if (result !== 0) {
-        Logger.error('AbstractXboxController', `${TAG} 声明接口失败: ${result}`);
-        return false;
-      }
-      Logger.info('AbstractXboxController', `${TAG} 成功声明接口`);
-      return true;
-    } catch (err) {
-      Logger.error('AbstractXboxController', `${TAG} 声明接口异常:`, err);
-      return false;
-    }
+    return this.claimControllerInterface(this.pipe, this.usbInterface);
   }
   
   /**

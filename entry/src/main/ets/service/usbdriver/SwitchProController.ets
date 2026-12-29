@@ -173,13 +173,7 @@ export class SwitchProController extends AbstractController {
       return false;
     }
     
-    try {
-      const result = usbManager.claimInterface(this.pipe, this.usbInterface, true);
-      return result === 0;
-    } catch (err) {
-      Logger.error('SwitchProController', `${TAG} 声明接口失败:`, err);
-      return false;
-    }
+    return this.claimControllerInterface(this.pipe, this.usbInterface);
   }
   
   /**

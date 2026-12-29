@@ -14,6 +14,9 @@
  * 参考 Android moonlight-android AbstractController
  */
 
+import { usbManager } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+import { claimUsbInterface } from './UsbInterfaceClaim';
 import { UsbDriverListener } from './UsbDriverListener';
 import { ControllerType, ControllerCapabilities, ButtonFlags } from './ControllerConstants';
 
@@ -281,6 +284,23 @@ export abstract class AbstractController {
    */
   protected markStopped(): void {
     this.controllerState = ControllerState.Stopped;
+  }
+
+  protected claimControllerInterface(pipe: usbManager.USBDevicePipe, iface: usbManager.USBInterface): boolean {
+    const context = `手柄 ID=${this.deviceId} iface=${iface.id}`;
+    try {
+      const result = claimUsbInterface(pipe, iface, () => {
+        if (this.controllerState === ControllerState.Stopped) return false;
+        Logger.warn('UsbController', `USB 接口冲突，停止${context}`);
+        this.stop();
+        return true;
+      });
+      if (result === 0) return true;
+      Logger.error('UsbController', `${context} 声明接口失败: ${result}`);
+    } catch (err) {
+      Logger.error('UsbController', `${context} 声明接口失败:`, err);
+    }
+    return false;
   }
   
   /**

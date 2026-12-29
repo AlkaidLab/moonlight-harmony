@@ -139,15 +139,9 @@ export class GenericHidController extends AbstractController {
         }
         
         // 声明接口
-        try {
-          const ret = usbManager.claimInterface(this.pipe, iface, true);
-          if (ret === 0) {
-            Logger.info('GenericHidController', `${TAG} 成功声明 HID 接口`);
-          }
-        } catch (err) {
-          Logger.error('GenericHidController', `${TAG} 声明接口失败:`, err);
+        if (this.inputEndpoint !== 0 && !this.claimControllerInterface(this.pipe, iface)) {
+          this.inputEndpoint = 0;
         }
-        
         break;
       }
     }
@@ -161,7 +155,7 @@ export class GenericHidController extends AbstractController {
     }
     
     if (this.inputEndpoint === 0) {
-      Logger.error('GenericHidController', `${TAG} 无法启动: 未找到输入端点`);
+      Logger.error('GenericHidController', `${TAG} 无法启动: 未找到可用的输入端点`);
       return false;
     }
     
@@ -181,6 +175,7 @@ export class GenericHidController extends AbstractController {
     }
     
     this.running = false;
+    this.markStopped();
     this.notifyDeviceRemoved();
     
     // 释放 USB 接口，确保系统 HID 驱动能重新接管设备

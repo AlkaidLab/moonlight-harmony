@@ -13,12 +13,11 @@
  * 用于测试 USB 手柄驱动是否正常工作
  */
 
-import { usbManager } from '@kit.BasicServicesKit';
+import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { UsbClaimDiagnostics } from '../../service/usbdriver/UsbInterfaceClaim';
 import { UsbDriverService, UsbDriverListener, ControllerType, AbstractController, ButtonFlags } from '../../service/usbdriver';
-import { GamepadManager } from '../../service/input/GamepadManager';
 import { AXIS_MAX } from '../../service/input/GamepadTypes';
 import { AppColors } from '../../common/Theme';
-import { Logger } from '../../common/Logger';
 
 // 手柄状态类
 class ControllerInputState {
@@ -115,6 +114,9 @@ class TestViewDriverListener implements UsbDriverListener {
 export struct UsbControllerTestView {
   @State isRunning: boolean = false;
   @State deviceCount: number = 0;
+  @State private lastIssue: string = UsbClaimDiagnostics.lastIssue;
+  @State private unsupported: boolean = UsbClaimDiagnostics.unsupported;
+  private supportsConflict: boolean = deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.1');
   @State connectedDevices: DeviceInfo[] = [];
   // 使用纯原始类型 @State —— ArkUI 对 number/boolean 的变化检测最可靠
   @State displayButtons: number = 0;
@@ -130,7 +132,7 @@ export struct UsbControllerTestView {
   @State pollCount: number = 0;
 
   private usbDriverService: UsbDriverService | null = null;
-  private listener: TestViewDriverListener | null = null;
+  private restoreListener: (() => void) | null = null;
   private pollCountInternal: number = 0;
   private lastPollStatTime: number = 0;
   private pollRateTimer: number = -1;
@@ -158,6 +160,8 @@ export struct UsbControllerTestView {
     
     this.pollRateTimer = setInterval(() => {
       const now = Date.now();
+      this.lastIssue = UsbClaimDiagnostics.lastIssue;
+      this.unsupported = UsbClaimDiagnostics.unsupported;
       const elapsed = (now - this.lastPollStatTime) / 1000;
       
       if (elapsed > 0) {
@@ -257,10 +261,8 @@ export struct UsbControllerTestView {
       return;
     }
 
-    this.listener = new TestViewDriverListener(this);
     this.usbDriverService = UsbDriverService.getInstance();
-    // 临时接管 listener 用于测试（覆盖 GamepadManager 的 listener）
-    this.usbDriverService.setListener(this.listener);
+    this.restoreListener = this.usbDriverService.useTestListener(new TestViewDriverListener(this));
     this.usbDriverService.start();
     this.isRunning = true;
     this.addLog('USB 驱动服务已启动（测试模式）');
@@ -274,14 +276,9 @@ export struct UsbControllerTestView {
       // 用户切回 USB Tab 时 startDriver() 会重新调用 start() 重新枚举设备。
       this.usbDriverService.stop();
       
-      // 重要：仅恢复 GamepadManager 的 listener 引用，但不重启 USB 驱动。
-      // 之前调用 reattachInputCallbacks() 会在传统模式下执行 usbDriverService.start()，
-      // 导致设备被立即重新独占，GCK 测试页面无法检测到手柄。
-      // GamepadManager 会在需要时（如串流启动）自行重启 USB 驱动。
-      this.restoreGamepadManagerListenerOnly();
-      
+      this.restoreListener?.();
+      this.restoreListener = null;
       this.usbDriverService = null;
-      this.listener = null;
       this.isRunning = false;
       this.connectedDevices = [];
       this.hasInput = false;
@@ -297,23 +294,6 @@ export struct UsbControllerTestView {
     }
   }
   
-  /**
-   * 仅恢复 GamepadManager 的 USB 驱动 listener，不重启驱动。
-   * 
-   * 与 reattachInputCallbacks() 不同，此方法不会调用 usbDriverService.start()，
-   * 避免在切换到 GCK 测试页时立即重新独占 USB 设备。
-   */
-  private restoreGamepadManagerListenerOnly(): void {
-    try {
-      const gamepadManager = GamepadManager.getInstance();
-      // 仅恢复 listener，不启动驱动
-      UsbDriverService.getInstance().setListener(gamepadManager);
-      Logger.info('UsbControllerTestView', '[UsbControllerTest] 已恢复 GamepadManager listener（未重启驱动）');
-    } catch (err) {
-      Logger.error('UsbControllerTestView', '[UsbControllerTest] 恢复 GamepadManager listener 失败:', err);
-    }
-  }
-
   private getControllerTypeName(type: number): string {
     if (type === ControllerType.XBOX) {
       return 'Xbox';
@@ -501,6 +481,27 @@ export struct UsbControllerTestView {
             })
           }
         }
+        .width('100%')
+        .padding(12)
+        .backgroundColor(AppColors.CardBackground)
+        .borderRadius(12)
+        .border({ width: 1, color: AppColors.CardBorder })
+
+        Column({ space: 6 }) {
+          Text('接口冲突诊断')
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.TextPrimary)
+          Text(this.supportsConflict && !this.unsupported ?
+            '标准 USB 通道支持冲突通知。DDK 高速轮询不提供此通知。' :
+            '当前系统使用兼容模式，只能记录接口申请失败。')
+            .fontSize(12)
+            .fontColor(AppColors.TextSecondary)
+          Text(this.lastIssue ? `最近异常 · ${this.lastIssue}` : '本次运行暂无接口异常记录')
+            .fontSize(12)
+            .fontColor(this.lastIssue ? AppColors.Error : AppColors.TextTertiary)
+        }
+        .alignItems(HorizontalAlign.Start)
         .width('100%')
         .padding(12)
         .backgroundColor(AppColors.CardBackground)
@@ -725,7 +726,9 @@ export struct UsbControllerTestView {
       }
       .padding(12)
       .width('100%')
+      .constraintSize({ maxWidth: 840 })
     }
+    .align(Alignment.Top)
     .width('100%')
     .height('100%')
     .backgroundColor(AppColors.Background)

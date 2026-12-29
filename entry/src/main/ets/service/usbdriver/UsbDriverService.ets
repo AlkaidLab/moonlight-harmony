@@ -116,6 +116,15 @@ export class UsbDriverService implements UsbDriverListener {
     return UsbDriverService.instance;
   }
   
+  // 测试页退出时只恢复原监听器，避免首次创建 GamepadManager 又启动 USB 驱动。
+  useTestListener(listener: UsbDriverListener): () => void {
+    const previous = this.listener;
+    this.setListener(listener);
+    return () => {
+      if (this.listener === listener) this.setListener(previous);
+    };
+  }
+
   /**
    * 设置输入监听器
    */
