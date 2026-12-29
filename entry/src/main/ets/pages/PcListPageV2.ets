@@ -60,7 +60,6 @@ struct PcListPageV2 {
   @State currentPin: string = '';
   @State pairingComputerName: string = '';
   @State backgroundImageUrl: string = '';
-  @State isLandscape: boolean = false;  // 横屏检测
   @State screenWidth: number = 0;       // 屏幕宽度
   @State canScanQrCode: boolean = true; // 当前设备是否支持系统扫码
 
@@ -72,8 +71,12 @@ struct PcListPageV2 {
   private backgroundLoadGeneration: number = 0;
   private backgroundPageVisible: boolean = true;
   private preflight: PcDirectPreflight = new PcDirectPreflight();
+  private preloadTimer: number = -1;
+  private settingsRequested: boolean = false;
+  private appsRequested: boolean = false;
   private appStateChanged = (state: AppState): void => {
     if (state === AppState.BACKGROUND) {
+      this.cancelPreload();
       this.preflight.stop(this.viewModel.computers);
     } else if (this.backgroundPageVisible) {
       this.syncViewModelFromManager();
@@ -422,6 +425,7 @@ struct PcListPageV2 {
     this.viewModel.computerCount = newList.length;
     this.viewModel.onlineCount = newList.filter(c => c.isOnline).length;
     if (this.backgroundPageVisible && AppStateService.getInstance().getCurrentState() === AppState.FOREGROUND) {
+      this.schedulePreload();
       const epoch = this.computerManager.getProbeNetworkEpoch();
       const context = UI.get().getHostContext();
       if (epoch < 0) {
@@ -430,6 +434,31 @@ struct PcListPageV2 {
         this.preflight.update(this.viewModel.computers, context, epoch);
       }
     }
+  }
+
+  private cancelPreload(): void {
+    if (this.preloadTimer !== -1) clearTimeout(this.preloadTimer);
+    this.preloadTimer = -1;
+  }
+
+  private schedulePreload(): void {
+    if (this.preloadTimer !== -1 || this.isInitializing || !this.backgroundPageVisible ||
+      (this.settingsRequested && this.appsRequested)) return;
+    if (this.settingsRequested && !this.viewModel.computers.some(c => c.isOnline && c.isPaired)) return;
+    this.preloadTimer = setTimeout(() => {
+      this.preloadTimer = -1;
+      if (!this.backgroundPageVisible || AppStateService.getInstance().getCurrentState() !== AppState.FOREGROUND ||
+        AppNav.stack.getAllPathName().pop() !== 'PcListPageV2') return;
+      const host = this.viewModel.computers.find(c => c.isOnline && c.isPaired);
+      if (host && !this.appsRequested) {
+        this.appsRequested = true;
+        AppNav.preload('AppListPageV2', host.uuid);
+        this.schedulePreload();
+      } else if (!this.settingsRequested) {
+        this.settingsRequested = true;
+        AppNav.preload('SettingsPageV2');
+      }
+    }, 1000);
   }
 
   private cancelDeferredRefresh(): void {
@@ -442,6 +471,7 @@ struct PcListPageV2 {
   aboutToDisappear(): void {
     AppStateService.getInstance().removeListener(this.appStateChanged);
     this.backgroundPageVisible = false;
+    this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
     try { display.off('change', this.displayChangeListener); } catch (e) {}
@@ -454,6 +484,9 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
+    this.settingsRequested = false;
+    this.appsRequested = false;
+    this.schedulePreload();
     if (!this.isInitializing) {
       // 首次加载由 initializeAsync 负责，返回时先展示缓存，避免刷新与转场争用主线程。
       this.cancelDeferredRefresh();
@@ -471,6 +504,7 @@ struct PcListPageV2 {
 
   onPageHide(): void {
     this.backgroundPageVisible = false;
+    this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
     // 页面隐藏时停止轮询（节省资源）
@@ -581,11 +615,7 @@ struct PcListPageV2 {
     .width('100%')
     .height('100%')
     .onAreaChange((oldValue: Area, newValue: Area) => {
-      // 检测屏幕尺寸变化（旋转屏幕时）
-      const width = newValue.width as number;
-      const height = newValue.height as number;
-      this.screenWidth = width;
-      this.isLandscape = width > height;
+      this.screenWidth = newValue.width as number;
     })
     }
     .hideTitleBar(true)
@@ -706,12 +736,12 @@ struct PcListPageV2 {
 
   /**
    * 计算网格列数
-   * 横屏或宽屏时使用多列布局
+   * 按窗口宽度分列，分屏和自由窗口下也为每张卡片留出足够宽度。
    */
   private getGridColumns(): number {
     if (this.screenWidth >= 900) return 3;  // 大屏幕 3 列
-    if (this.screenWidth >= 600 || this.isLandscape) return 2;  // 中等屏幕或横屏 2 列
-    return 1;  // 竖屏单列
+    if (this.screenWidth >= 600) return 2;
+    return 1;
   }
 
   @Builder

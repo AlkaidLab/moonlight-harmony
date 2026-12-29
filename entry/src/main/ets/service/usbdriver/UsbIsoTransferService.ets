@@ -1,4 +1,5 @@
 import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { claimUsbInterface } from './UsbInterfaceClaim';
 import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 
@@ -80,7 +81,12 @@ export class UsbIsoTransferService {
     const service = new UsbIsoTransferService(pipe, base, settings);
     service.micAllowed = micAllowed;
     try {
-      if (usbManager.claimInterface(pipe, base, true) === 0) {
+      if (claimUsbInterface(pipe, base, () => {
+        if (service.closed || service.disabled) return false;
+        service.disable(`USB 音频接口冲突 iface=${iface}`);
+        service.resumeSelection();
+        return true;
+      }) === 0) {
         Logger.info('UsbIso', `DualSense ISO ${micAllowed ? 'IN' : 'OUT'} 已接管接口 ${iface}`);
         return service;
       }

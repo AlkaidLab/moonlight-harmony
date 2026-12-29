@@ -10,10 +10,9 @@
 
 import { AppNav } from '../common/AppNav';
 import { AppListPageParams, StreamPageParams } from '../common/PageParams';
-import { display } from '@kit.ArkUI';
 import { ComputerManager } from '../service/ComputerManager';
 import { NvHttp, AppEntry, DisplayInfo } from '../service/streaming/NvHttp';
-import { AppCard } from '../components/AppCard';
+import { AppCard, appGridRows } from '../components/AppCard';
 import { AppListItem } from '../components/AppListItem';
 import { AppListViewModel, ObservableApp } from '../viewmodel/AppViewModel';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
@@ -36,12 +35,6 @@ import { DirectLease } from '../service/easytier/EasyTierTypes';
 /**
  * 应用列表页面 (现代化版本)
  */
-// 竖屏时，app数量小于等于此阈值时使用1行
-const VERTICAL_SINGLE_ROW_THRESHOLD = 5;
-// 默认行数
-const DEFAULT_VERTICAL_ROW_COUNT = 2;
-const DEFAULT_HORIZONTAL_ROW_COUNT = 1;
-
 @Component
 struct AppListPageV2 {
   @StorageProp('topSafeHeight') topSafeHeight: number = 56;  // 动态状态栏安全区高度
@@ -53,8 +46,10 @@ struct AppListPageV2 {
   @State showSearch: boolean = false;
   @State backgroundImageUrl: string = '';
   @State backgroundOpacity: number = 0; // 背景透明度（用于淡入动画）
-  @State rowCount: number = DEFAULT_HORIZONTAL_ROW_COUNT;
-  @State isLandscape: boolean = true;
+  @State rowCount: number = 1;
+  private gridWidth: number = 0;
+  private gridHeight: number = 0;
+  private firstShow: boolean = true;
   // 显示器选择相关
   @State availableDisplays: DisplayInfo[] = [];
   @State selectedDisplayIndex: number = -1; // -1 表示使用默认显示器
@@ -83,7 +78,7 @@ struct AppListPageV2 {
   private directLease: DirectLease | null = null;
   private directAttempted: boolean = false;
   private loadGeneration: number = 0;
-  private pageActive: boolean = true;
+  private pageActive: boolean = false;
   private enrollPrompted: boolean = false;
 
   // 空列表重试常量（匹配 Android EMPTY_LIST_THRESHOLD）
@@ -157,12 +152,13 @@ struct AppListPageV2 {
     this.confirmDialogController.open();
   }
 
-  aboutToAppear(): void {
+  // A preloaded destination is off-stack. Read parameters only after navigation.
+  private activate(): void {
+    if (this.pageActive) return;
     this.pageActive = true;
     this.preserveBandwidthProbeForLaunch = false;
     this.directAttempted = false;
     this.enrollPrompted = false;
-    this.updateLayoutConfig();
     
     const params = AppNav.topParams<AppListPageParams>();
     if (params?.computerId) {
@@ -204,6 +200,7 @@ struct AppListPageV2 {
   }
 
   aboutToDisappear(): void {
+    if (!this.pageActive) return;
     this.pageActive = false;
     this.loadGeneration++;
     this.releaseDirectLease();
@@ -232,17 +229,18 @@ struct AppListPageV2 {
    * 页面重新显示时刷新应用列表状态
    */
   onPageShow(): void {
-    this.updateLayoutConfig();
-    
+    // activate() already initiated the first request, even if a fast host
+    // answered before the transition finished.
+    if (this.firstShow) {
+      this.firstShow = false;
+      return;
+    }
+    if (!this.pageActive || this.isLoading) return;
     if (!this.nvHttp && this.computerId) {
       this.loadApps();
       return;
     }
-    
-    if (this.isLoading && this.nvHttp) {
-      this.isLoading = false;
-    }
-    
+
     // 页面重新展示时的自动刷新使用静默模式，不弹 toast
     // （退出串流或唤醒主机时 GFE 可能还未就绪，短暂失败是正常的）
     this.refreshApps(true).then(() => {
@@ -253,38 +251,8 @@ struct AppListPageV2 {
     });
   }
 
-  /**
-   * 更新布局配置（根据屏幕方向和app数量）
-   */
-  private updateLayoutConfig(): void {
-    try {
-      const displayInfo = display.getDefaultDisplaySync();
-      this.isLandscape = displayInfo.width > displayInfo.height;
-      this.calculateOptimalRowCount();
-    } catch (err) {
-      this.isLandscape = true;
-      this.rowCount = DEFAULT_HORIZONTAL_ROW_COUNT;
-    }
-  }
-
-  /**
-   * 计算最优行数（参考Android项目的逻辑）
-   */
   private calculateOptimalRowCount(): void {
-    if (this.isLandscape) {
-      // 横屏：固定1行
-      this.rowCount = DEFAULT_HORIZONTAL_ROW_COUNT;
-    } else {
-      // 竖屏：根据app数量判断
-      const appCount = this.viewModel.filteredApps.length;
-      if (appCount === 0) {
-        this.rowCount = DEFAULT_VERTICAL_ROW_COUNT;
-      } else if (appCount <= VERTICAL_SINGLE_ROW_THRESHOLD) {
-        this.rowCount = DEFAULT_HORIZONTAL_ROW_COUNT;
-      } else {
-        this.rowCount = DEFAULT_VERTICAL_ROW_COUNT;
-      }
-    }
+    this.rowCount = appGridRows(this.gridWidth, this.gridHeight, this.viewModel.filteredApps.length);
   }
 
   private async loadApps(): Promise<void> {
@@ -310,7 +278,7 @@ struct AppListPageV2 {
       
       this.computerName = computer.name;
       
-      // loadApps 会被 aboutToAppear 同步进入，此时组件未挂载，走全局 UI 载体取 context
+      // 页面切换期间通过全局 UI 载体取 context
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       this.releaseDirectLease();
       if (computer.directAddress) {
@@ -758,6 +726,7 @@ struct AppListPageV2 {
     .backgroundColor(Color.Transparent)
     }
     .hideTitleBar(true)
+    .onWillShow(() => this.activate())
     .onShown(() => this.onPageShow())
   }
 
@@ -821,6 +790,7 @@ struct AppListPageV2 {
           if (!this.showSearch) {
             this.searchText = '';
             this.viewModel.setSearchKeyword('');
+            this.calculateOptimalRowCount();
           }
         });
       })
@@ -900,6 +870,7 @@ struct AppListPageV2 {
             }
             this.searchDebounceTimer = setTimeout(() => {
               this.viewModel.setSearchKeyword(this.searchText);
+              this.calculateOptimalRowCount();
               this.searchDebounceTimer = -1;
             }, 300);
           })
@@ -922,6 +893,7 @@ struct AppListPageV2 {
             }
             this.searchText = '';
             this.viewModel.setSearchKeyword('');
+            this.calculateOptimalRowCount();
           })
         }
       }
@@ -1217,6 +1189,11 @@ struct AppListPageV2 {
       .width('100%')
       .height('100%')
       .align(Alignment.Center)
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
+        this.gridWidth = size.width as number;
+        this.gridHeight = size.height as number;
+        this.calculateOptimalRowCount();
+      })
     }
     .onRefreshing(() => this.refreshApps())
   }

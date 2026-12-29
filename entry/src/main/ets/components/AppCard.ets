@@ -9,13 +9,22 @@
  */
 
 import { ObservableApp } from '../viewmodel/AppViewModel';
-import { AppColors, AppSizes } from '../common/Theme';
+import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
 // 应用卡片尺寸常量
 const CARD_WIDTH = 160;
 const CARD_ICON_HEIGHT = 120;
 const CARD_TITLE_HEIGHT = 40;
+
+// Measure the actual scroll area, excluding search, title and display selector.
+export function appGridRows(width: number, height: number, count: number): number {
+  const twoRows = 2 * (CARD_ICON_HEIGHT + CARD_TITLE_HEIGHT) + AppSpacing.Medium +
+    AppSpacing.Small + AppSpacing.XLarge;
+  const columns = Math.max(1, Math.floor((width - 2 * AppSpacing.Large + AppSpacing.Medium) /
+    (CARD_WIDTH + AppSpacing.Medium)));
+  return height >= twoRows && count > columns ? 2 : 1;
+}
 
 /**
  * 应用卡片组件 - 简洁现代风格

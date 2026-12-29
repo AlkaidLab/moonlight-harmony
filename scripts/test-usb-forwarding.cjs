@@ -46,10 +46,12 @@ function fixture(autoEnabled, extraBindings = {}) {
     startServer: () => ({ code: 0 }), stopServer() {}, stopTunnel() {}, removeDevice() {},
     addDevice(bus, address) { added.push([bus, address]); return { code: 0, busId: '1-2' }; }
   };
-  const deviceInfo = { sdkApiVersion: 26 };
+  const deviceInfo = { sdkApiVersion: 26, apiAvailable: () => false };
+  const { claimUsbInterface } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbInterfaceClaim.ets', { deviceInfo, usbManager }, ['claimUsbInterface']);
   const { UsbIsoTransferService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbIsoTransferService.ets', {
-      Ds5Pcm, usbManager, deviceInfo, Logger: { info() {}, warn() {} }
+      Ds5Pcm, claimUsbInterface, usbManager, deviceInfo, Logger: { info() {}, warn() {} }
     }, ['UsbIsoTransferService']);
   const { UsbForwardingService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbForwardingService.ets', {
@@ -124,6 +126,112 @@ function audioFixture() {
   }, (status, packets) => replies.push([seq, status, ...new Int32Array(packets)]));
   return { ...f, pending, events, replies, dispatch };
 }
+
+test('USB claim respects legacy API levels and never retries a busy exclusive claim', () => {
+  const calls = [];
+  const deviceInfo = { sdkApiVersion: 12 };
+  const usbManager = {
+    claimInterface(...args) { calls.push(args); return 22; },
+    claimInterfaceExclusive() { throw Object.assign(new Error('busy'), { code: 14400007 }); }
+  };
+  const { claimUsbInterface } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbInterfaceClaim.ets', { deviceInfo, usbManager }, ['claimUsbInterface']);
+  const pipe = { busNum: 1, devAddress: 2 };
+  const iface = { id: 0, clazz: 3 };
+  const claim = () => claimUsbInterface(pipe, iface, () => true);
+  assert.equal(claim(), 22);
+  deviceInfo.sdkApiVersion = 26;
+  deviceInfo.apiAvailable = version => { assert.equal(version, '26.0.1'); return false; };
+  assert.equal(claim(), 22);
+  deviceInfo.apiAvailable = () => true;
+  assert.throws(claim, /busy/);
+  assert.equal(calls.length, 2);
+  usbManager.claimInterfaceExclusive = () => { throw { code: 801 }; };
+  assert.equal(claim(), 22);
+  assert.deepEqual(calls, Array(3).fill([pipe, iface, true]));
+});
+
+test('USB diagnostics distinguish claim failures, late callbacks and live audio conflicts', () => {
+  const usbManager = {};
+  const deviceInfo = { sdkApiVersion: 26, apiAvailable: () => true };
+  const { claimUsbInterface, UsbClaimDiagnostics } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbInterfaceClaim.ets', { deviceInfo, usbManager },
+    ['claimUsbInterface', 'UsbClaimDiagnostics']);
+  let active = false;
+  const claim = () => claimUsbInterface({ busNum: 2, devAddress: 7 }, { id: 3, clazz: 1 }, () => active);
+  for (const [code, reason] of [[14400001, /权限/], [14400008, /断开/], [14400007, /接口忙/]]) {
+    usbManager.claimInterfaceExclusive = () => { throw { code }; };
+    assert.throws(claim);
+    assert.match(UsbClaimDiagnostics.lastIssue, reason);
+  }
+  let conflict;
+  usbManager.claimInterfaceExclusive = (p, i, force, cb) => { conflict = cb; };
+  claim();
+  conflict();
+  assert.match(UsbClaimDiagnostics.lastIssue, /接口忙/);
+  active = true;
+  conflict();
+  assert.match(UsbClaimDiagnostics.lastIssue, /音频 2:7 · 接口 3 · 其他进程/);
+});
+
+test('HID conflict stops only the active controller and ignores late callbacks', () => {
+  const root = 'entry/src/main/ets/service/usbdriver/';
+  const deviceInfo = { sdkApiVersion: 26, apiAvailable: () => true };
+  let conflict;
+  const events = [];
+  const usbManager = {
+    claimInterfaceExclusive(pipe, iface, force, cb) {
+      assert.equal(force, true);
+      conflict = cb;
+    },
+    releaseInterface() { events.push('release'); },
+    closePipe() { events.push('close'); }
+  };
+  const { claimUsbInterface } = loadArkTsModule(root + 'UsbInterfaceClaim.ets',
+    { deviceInfo, usbManager }, ['claimUsbInterface']);
+  const bindings = { claimUsbInterface, usbManager, ControllerType: {}, ControllerCapabilities: {},
+    ButtonFlags: {}, UsbClass: { USB_CLASS_HID: 3 }, NativeGamepadType: {},
+    NativeHidParserService: { getInstance: () => ({ init() {}, getGamepadType() {}, getGamepadName() {} }) },
+    Logger: { info() {}, warn() {}, error() {} } };
+  const { AbstractController } = loadArkTsModule(root + 'AbstractController.ets', bindings, ['AbstractController']);
+  const { NativeHidController } = loadArkTsModule(root + 'NativeHidController.ets',
+    { ...bindings, AbstractController }, ['NativeHidController']);
+  const pad = device(1, 'pad', 3);
+  Object.assign(pad.configs[0].interfaces[0], { id: 3, endpoints: [{ address: 129, direction: 128 }] });
+  const create = () => {
+    const padController = new NativeHidController(pad, {}, 1, {
+      deviceAdded() { events.push('added'); }, deviceRemoved() { events.push('removed'); }
+    });
+    padController.inputLoop = () => events.push('poll');
+    return padController;
+  };
+  const controller = create();
+  assert.equal(controller.start(), true);
+  conflict({});
+  conflict({});
+  assert.equal(controller.isReady(), false);
+  usbManager.claimInterfaceExclusive = () => { throw new Error('busy'); };
+  assert.equal(create().start(), false);
+  assert.deepEqual(events, ['added', 'poll', 'removed', 'release', 'close']);
+});
+
+test('ISO conflict rejects queued and new transfers without closing a shared pipe', async () => {
+  const f = audioFixture();
+  f.deviceInfo.apiAvailable = () => true;
+  let conflict;
+  f.usbManager.claimInterfaceExclusive = (pipe, iface, force, cb) => { conflict = cb; };
+  await f.beginTunnel();
+  f.dispatch('submit', 1);
+  f.dispatch('select', 2);
+  conflict({});
+  f.dispatch('submit', 3);
+  f.pending[0].callback(null, { status: 0 });
+  assert.deepEqual(f.replies, [[2, -5], [3, -5], [1, -5]]);
+  assert.equal(f.pending.length, 1);
+  assert.ok(!f.events.includes('close'));
+  f.service.endStreamForwarding();
+  conflict({});
+});
 
 function pcmFixture() {
   const f = audioFixture();
@@ -678,6 +786,27 @@ test('import failure surfaces the reason and releases to the local driver', asyn
   f.emit('closed', '');
   assert.equal(f.service.getStatus().phase, 'error');
   assert.equal(f.messages.length, 1);
+});
+
+test('USB test restores the previous listener without restarting or replacing a new owner', () => {
+  const { UsbDriverService } = loadArkTsModule(
+    'entry/src/main/ets/service/usbdriver/UsbDriverService.ets',
+    { nativeLib: {}, Logger: { info() {}, warn() {} } }, ['UsbDriverService']);
+  const driver = UsbDriverService.getInstance();
+  driver.start = () => assert.fail('restoring a listener must not start the driver');
+  const owner = {};
+  const replacement = {};
+  const restoreEmpty = driver.useTestListener({});
+  restoreEmpty();
+  assert.equal(driver.listener, null);
+  driver.setListener(owner);
+  const restore = driver.useTestListener({});
+  restore();
+  assert.equal(driver.listener, owner);
+  const stale = driver.useTestListener({});
+  driver.setListener(replacement);
+  stale();
+  assert.equal(driver.listener, replacement);
 });
 
 test('delayed HID rebind waits until USB forwarding releases the device', () => {

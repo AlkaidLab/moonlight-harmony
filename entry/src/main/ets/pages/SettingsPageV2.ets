@@ -405,7 +405,8 @@ struct SettingsPageV2 {
   private nativeWidth: number = 0;
   private nativeHeight: number = 0;
 
-  aboutToAppear(): void {
+  private activateSettings(): void {
+    if (this.settingsPageVisible) return;
     this.settingsPageVisible = true;
     this.loadVersionInfo();
     this.loadNativeResolution();
@@ -414,6 +415,7 @@ struct SettingsPageV2 {
   }
 
   aboutToDisappear(): void {
+    if (!this.settingsPageVisible) return;
     this.settingsPageVisible = false;
     this.appearanceSettingsReady = false;
     this.appearanceSettingsWriter.detach(this.appearanceWriterOwner);
@@ -2936,6 +2938,7 @@ struct SettingsPageV2 {
               .padding({ left: AppSpacing.Large, right: AppSpacing.Large })
             }
           }
+          .constraintSize({ maxWidth: 960 })
         }
         .layoutWeight(1)
         .scrollBar(BarState.Off)
@@ -2950,7 +2953,8 @@ struct SettingsPageV2 {
     .backgroundColor(AppColors.Background)
     .onAreaChange((_oldValue: Area, newValue: Area) => {
       const width = newValue.width as number;
-      this.isWideScreen = width > 840;
+      this.isWideScreen = width >= 840;
+      if (this.isWideScreen && !this.expandedGroup) this.expandedGroup = 'video';
     })
     .bindSheet($$this.showTextInputDialog, this.BottomSheetContent(), {
       height: SheetSize.FIT_CONTENT,
@@ -2973,6 +2977,7 @@ struct SettingsPageV2 {
       height: SheetSize.LARGE,
       backgroundColor: AppColors.Background
     } as SheetOptions)
+    .onWillShow(() => this.activateSettings())
     .onShown(() => this.onPageShow())
   }
 
