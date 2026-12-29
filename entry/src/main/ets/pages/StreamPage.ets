@@ -588,6 +588,7 @@ struct StreamPage {
         ToastQueue.show({ message: `手柄已连接: ${name}` });
       },
       onGamepadDisconnected: (deviceId: number) => {
+        GyroAssistService.getInstance().removeController(deviceId);
         Logger.info('StreamPage', `手柄已断开: ID ${deviceId}`);
         this.viewModel.getSession()?.onPhysicalSlotChanged(deviceId, false);
         this.controllerTypes.delete(deviceId);
@@ -762,6 +763,7 @@ struct StreamPage {
 
     const gyroAssist = GyroAssistService.getInstance();
     gyroAssist.loadSettings({
+      source: settings.gyroSource,
       sensitivity: settings.gyroSensitivity,
       invertX: settings.gyroInvertX,
       invertY: settings.gyroInvertY,
@@ -781,7 +783,7 @@ struct StreamPage {
       rightTrigger: number,
       controllerType: number
     ) => {
-      if (this.viewModel.isConnected) {
+      if (this.viewModel.isConnected && !this.gamepadManager.isMouseEmulationActive()) {
         this.viewModel.sendGamepadState(
           deviceId, buttons, leftStickX, leftStickY,
           rightStickX, rightStickY,
@@ -808,26 +810,7 @@ struct StreamPage {
     
     // 体感助手：更新激活状态并融合右摇杆
     const gyroAssist = GyroAssistService.getInstance();
-    let rsX = state.rightStickX;
-    let rsY = state.rightStickY;
-    if (gyroAssist.enabled) {
-      gyroAssist.updateActivation(state.leftTrigger, state.rightTrigger);
-      // 更新存储的手柄状态，供陀螺仪即时发送使用
-      gyroAssist.updateGamepadState(
-        deviceId,
-        state.buttons,
-        state.leftStickX,
-        state.leftStickY,
-        state.rightStickX,
-        state.rightStickY,
-        state.leftTrigger,
-        state.rightTrigger,
-        controllerType
-      );
-      const fused = gyroAssist.fuseRightStick(state.rightStickX, state.rightStickY);
-      rsX = fused.x;
-      rsY = fused.y;
-    }
+    const fused = gyroAssist.updateGamepadState(deviceId, state, controllerType);
     
     // 直接发送完整的手柄状态
     this.viewModel.sendGamepadState(
@@ -835,8 +818,8 @@ struct StreamPage {
       state.buttons,
       state.leftStickX,
       state.leftStickY,
-      rsX,
-      rsY,
+      fused.x,
+      fused.y,
       state.leftTrigger,
       state.rightTrigger,
       controllerType

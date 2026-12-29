@@ -129,7 +129,8 @@ export class DualSenseController extends AbstractDualSenseController {
    * 处理输入报告
    */
   protected handleRead(buffer: Uint8Array): boolean {
-    if (buffer.length < 10) {
+    this.hasMotionSample = false;
+    if (buffer.length < 11) {
       Logger.warn('DualSenseController', `${TAG} 数据太短: ${buffer.length}`);
       return false;
     }
@@ -245,6 +246,7 @@ export class DualSenseController extends AbstractDualSenseController {
     const imuOffset = 16;
     const imuLength = 12;
     if (buffer.length >= imuOffset + imuLength) {
+      this.hasMotionSample = true;
       // Nominal uncalibrated ranges from Sony's DualSense report format.
       // Moonlight expects gyro in deg/s and acceleration in m/s^2.
       const GYRO_SCALE = 2048.0 / 32768.0;

@@ -20,6 +20,7 @@ import {
 import { SettingsService, SettingsKeys } from '../SettingsService';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
 import { DeviceSensorService, LI_MOTION_TYPE_ACCEL, LI_MOTION_TYPE_GYRO } from './DeviceSensorService';
+import { GyroAssistService } from './GyroAssistService';
 import { MoonBridge, Ds5HapticsIrV2Frame, AdaptiveTriggersFrame,
   TOUCH_EVENT_DOWN, TOUCH_EVENT_MOVE, TOUCH_EVENT_UP, TOUCH_EVENT_CANCEL,
   LI_BATTERY_STATE_UNKNOWN, LI_BATTERY_STATE_DISCHARGING, LI_BATTERY_STATE_CHARGING,
@@ -2165,10 +2166,13 @@ export class GamepadManager implements UsbDriverListener {
     y: number,
     z: number
   ): void {
-    if (!this.gamepadMotionSensorsEnabled) return;
-
     const slot = this.usbControllerIdToSlot.get(controllerId);
     if (slot === undefined) return;
+    // Local aiming is independent of host motion requests and forwarding preferences.
+    if (motionType === LI_MOTION_TYPE_GYRO) {
+      GyroAssistService.getInstance().onControllerGyro(slot, x, y, z);
+    }
+    if (!this.gamepadMotionSensorsEnabled) return;
     if (this.requestedPhysicalMotion.has(`${slot}:${motionType}`) && this.sensorDataCallback) {
       this.sensorDataCallback(slot, motionType, x, y, z);
     }
@@ -2577,6 +2581,7 @@ export class GamepadManager implements UsbDriverListener {
    * 停止所有传感器（串流断开时调用）
    */
   stopAllSensors(): void {
+    GyroAssistService.getInstance().dispose();
     this.deviceSensorService.disableAll();
     this.requestedPhysicalMotion.clear();
     this.usingDeviceSensorFallback = false;
@@ -2589,6 +2594,8 @@ export class GamepadManager implements UsbDriverListener {
    */
   deviceRemoved(controller: AbstractController): void {
     const controllerId = controller.getControllerId();
+    const gyroSlot = this.usbControllerIdToSlot.get(controllerId);
+    if (gyroSlot !== undefined) GyroAssistService.getInstance().removeController(gyroSlot);
     const deviceKey = controller.getDeviceKey();
     Logger.info('GamepadManager', `[GAMEPAD-USB] 设备移除: ID=${controllerId}, Key=${deviceKey}`);
 

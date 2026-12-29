@@ -41,6 +41,7 @@ export abstract class AbstractDualSenseController extends AbstractController {
   private stopPromise: Promise<void> | null = null;
   
   // IMU 数据
+  protected hasMotionSample: boolean = false;
   protected gyroX: number = 0;
   protected gyroY: number = 0;
   protected gyroZ: number = 0;
@@ -437,9 +438,10 @@ export abstract class AbstractDualSenseController extends AbstractController {
     this.ddkPoller = new DdkUsbPoller();
     const started = this.ddkPoller.start(
       ddkDeviceId, ifaceIndex, inEp, outEp, maxPkt,
-      (data: Uint8Array, _length: number) => {
+      (data: Uint8Array, length: number) => {
         if (this.stopped) return;
-        if (this.handleRead(data)) {
+        if (length <= 0 || length > data.length) return;
+        if (this.handleRead(length === data.length ? data : data.subarray(0, length))) {
           this.reportInput();
           this.reportExtendedInput();
         }
@@ -498,10 +500,10 @@ export abstract class AbstractDualSenseController extends AbstractController {
    * 普通 usbManager 轮询和 DDK 轮询必须经过同一条路径，避免高性能路径漏报 IMU。
    */
   private reportExtendedInput(): void {
-    if (this.capabilities & ControllerCapabilities.GYRO) {
+    if (this.hasMotionSample && (this.capabilities & ControllerCapabilities.GYRO)) {
       this.notifyControllerMotion(MotionType.GYRO, this.gyroX, this.gyroY, this.gyroZ);
     }
-    if (this.capabilities & ControllerCapabilities.ACCEL) {
+    if (this.hasMotionSample && (this.capabilities & ControllerCapabilities.ACCEL)) {
       this.notifyControllerMotion(MotionType.ACCEL, this.accelX, this.accelY, this.accelZ);
     }
     if (this.capabilities & ControllerCapabilities.TOUCHPAD) {

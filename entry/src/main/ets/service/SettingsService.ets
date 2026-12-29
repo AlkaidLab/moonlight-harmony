@@ -101,6 +101,7 @@ export class SettingsKeys {
 
   // 输入 - 体感助手（陀螺仪映射右摇杆）
   static readonly GYRO_ASSIST_ENABLED: string = 'settings_gyro_assist_enabled';
+  static readonly GYRO_SOURCE: string = 'settings_gyro_source';
   static readonly GYRO_SENSITIVITY: string = 'settings_gyro_sensitivity';
   static readonly GYRO_INVERT_X: string = 'settings_gyro_invert_x';
   static readonly GYRO_INVERT_Y: string = 'settings_gyro_invert_y';
@@ -237,6 +238,7 @@ export interface InputSettings {
 
   // 体感助手
   gyroAssistEnabled: boolean;
+  gyroSource: string;
   gyroSensitivity: number;
   gyroInvertX: boolean;
   gyroInvertY: boolean;
@@ -899,6 +901,7 @@ export class SettingsService {
 
       // 体感助手
       gyroAssistEnabled: await this.getBoolean(SettingsKeys.GYRO_ASSIST_ENABLED, false),
+      gyroSource: await this.getString(SettingsKeys.GYRO_SOURCE, 'auto'),
       gyroSensitivity: await this.getNumber(SettingsKeys.GYRO_SENSITIVITY, 1.0),
       gyroInvertX: await this.getBoolean(SettingsKeys.GYRO_INVERT_X, false),
       gyroInvertY: await this.getBoolean(SettingsKeys.GYRO_INVERT_Y, false),
