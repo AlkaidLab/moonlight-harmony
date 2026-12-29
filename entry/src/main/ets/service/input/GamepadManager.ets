@@ -2416,8 +2416,9 @@ export class GamepadManager implements UsbDriverListener {
             }
             return;
           }
-          if (!(current instanceof DualSenseController)) return;
-          if (current !== output && (!output.isReady() || !controllers.includes(output))) {
+          // 主机强制虚拟 DS5 时，换成普通手柄后仍可能收到 PCM，交给下方马达回退。
+          if (current instanceof DualSenseController && current !== output &&
+            (!output.isReady() || !controllers.includes(output))) {
             output.closePcm();
             output = current;
             // 每个新对象仅探测一次，等待期间以及失败后走马达回退。
@@ -2430,8 +2431,8 @@ export class GamepadManager implements UsbDriverListener {
               }).catch((err: Error) => Logger.warn('GamepadManager', 'PCM 重连失败: ' + err));
             }
           }
-          const nativePcm = current === output && (current.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) !== 0;
-          if (nativePcm) current.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
+          const nativePcm = current === output && (output.getCapabilities() & ControllerCapabilities.DS5_HAPTICS_PCM) !== 0;
+          if (nativePcm) output.playPcm(sequence, flags, data, this.vibrationService.getUsbPcmGain());
           this.vibrationService.handlePcmFrame(slot, sequence, flags, data, nativePcm);
         },
         close: (): void => {

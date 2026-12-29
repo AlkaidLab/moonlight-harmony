@@ -258,6 +258,30 @@ async function testPcmFallback() {
     slots.set(10, 0);
     vibrationService.submitAudioUsbRumble(0, 0, 0);
   }
+
+  // Sunshine can keep a virtual DS5 after the physical pad changes to an Xbox pad.
+  pads[0] = new DualSenseController();
+  const session = await prepare();
+  const xboxMotors = [];
+  const xbox = {
+    getControllerId: () => 30, getDeviceKey: () => 'xbox', isReady: () => true,
+    rumble: (low, high) => xboxMotors.push([low, high])
+  };
+  const other = Object.assign(new DualSenseController(), { id: 20 });
+  other.rumble = other.playPcm = () => assert.fail('wrong PCM destination');
+  pads[0].ready = false;
+  pads.splice(0, 1, other, xbox);
+  slots.delete(10);
+  slots.set(20, 1);
+  slots.set(30, 0);
+  session.push(0, 1, 1, bytes);
+  assert.ok(xboxMotors.length === 1 && xboxMotors[0].every(value => value > 0));
+  session.push(0, 2, 2, new ArrayBuffer(0));
+  assert.deepEqual(xboxMotors.at(-1), [0, 0]);
+  slots.delete(30);
+  session.push(0, 3, 1, bytes);
+  assert.equal(xboxMotors.length, 2);
+  session.close();
 }
 
 function testArrival() {
