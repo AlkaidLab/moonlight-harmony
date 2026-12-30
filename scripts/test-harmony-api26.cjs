@@ -655,11 +655,13 @@ test('landscape stays on one row, portrait switches only above five filtered app
   assert.equal(appGridRows(360, 500, 6, 364), 2);
 });
 
-test('box art keeps posters, squares and banners intact while near 4:3 covers fill the card', () => {
-  for (const [width, height] of [[600, 900], [512, 512], [1920, 1080], [460, 215], [351, 300], [400, 263]]) {
+test('box art fills 2:3 through 16:9 and preserves tall posters and wide banners', () => {
+  for (const [width, height] of [[599, 900], [1080, 1920], [460, 215], [1921, 1080]]) {
     assert.equal(needsBoxArtBackdrop(width, height), true);
   }
-  for (const [width, height] of [[800, 600], [500, 400], [600, 400], [352, 300], [400, 264], [0, 0]]) {
+  for (const [width, height] of [[600, 900], [414, 573], [360, 480], [512, 512], [500, 400],
+    [800, 600], [600, 400], [640, 400],
+    [396, 223], [1920, 1080], [0, 0]]) {
     assert.equal(needsBoxArtBackdrop(width, height), false);
   }
 });

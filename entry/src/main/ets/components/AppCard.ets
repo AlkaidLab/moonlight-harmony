@@ -15,23 +15,21 @@ import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
 // 应用卡片尺寸常量
 const CARD_WIDTH = 160;
-const CARD_ICON_HEIGHT = 120;
+const CARD_HEIGHT = 160;
 const CARD_TITLE_HEIGHT = 40;
 
 // Orientation follows the page, but the scroll area must fit both rows.
 export function appGridRows(width: number, height: number, count: number, gridHeight: number): number {
-  const twoRows = 2 * (CARD_ICON_HEIGHT + CARD_TITLE_HEIGHT) + AppSpacing.Medium +
+  const twoRows = 2 * CARD_HEIGHT + AppSpacing.Medium +
     AppSpacing.Small + AppSpacing.XLarge;
   return width > 0 && height >= width && count > 5 && gridHeight >= twoRows ? 2 : 1;
 }
 
-// Allow up to 12% total cropping on one axis, including 5:4 and 3:2. Other artwork
-// keeps its original framing over a blurred backdrop from the same file.
+// Fill standard posters through 16:9. Only taller portraits and wider
+// banners need a backdrop to keep the full artwork visible.
 export function needsBoxArtBackdrop(width: number, height: number): boolean {
   if (width <= 0 || height <= 0) return false;
-  const scaledWidth = width * CARD_ICON_HEIGHT;
-  const scaledHeight = height * CARD_WIDTH;
-  return Math.min(scaledWidth, scaledHeight) * 100 < Math.max(scaledWidth, scaledHeight) * 88;
+  return width * 3 < height * 2 || width * 9 > height * 16;
 }
 
 /**
@@ -85,7 +83,7 @@ export struct AppCard {
   @Builder
   private BoxArt(path: string) {
     Stack() {
-      if (this.backdropPath) {
+      if (this.useBackdrop && this.backdropPath) {
         Image('file://' + this.backdropPath)
           .width('100%')
           .height('100%')
@@ -111,43 +109,34 @@ export struct AppCard {
         })
     }
     .width('100%')
-    .height(CARD_ICON_HEIGHT)
+    .height('100%')
     .backgroundColor(this.useBackdrop ? '#101620' : AppColors.SurfaceDark)
-    .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
-    .clip(true)
   }
 
   build() {
-    Column() {
-      // 图标区域
+    Stack({ alignContent: Alignment.Bottom }) {
       if (this.app.localIconPath && !this.imageLoadFailed) {
         this.BoxArt(this.app.localIconPath)
-      } else if (!this.app.iconLoaded && this.app.iconUrl) {
-        Column() {
-          LoadingProgress()
-            .width(32)
-            .height(32)
-            .color(AppColors.TextSecondary)
-        }
-        .width('100%')
-        .height(CARD_ICON_HEIGHT)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(AppColors.SurfaceDark)
-        .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
       } else {
         Column() {
-          SymbolGlyph($r('sys.symbol.gamecontroller_fill'))
-            .fontSize(48)
-            .fontColor([AppColors.TextSecondary])
+          if (!this.app.iconLoaded && this.app.iconUrl) {
+            LoadingProgress()
+              .width(32)
+              .height(32)
+              .color(AppColors.TextSecondary)
+          } else {
+            SymbolGlyph($r('sys.symbol.gamecontroller_fill'))
+              .fontSize(48)
+              .fontColor([AppColors.TextSecondary])
+          }
         }
         .width('100%')
-        .height(CARD_ICON_HEIGHT)
+        .height('100%')
+        .padding({ bottom: CARD_TITLE_HEIGHT })
         .justifyContent(FlexAlign.Center)
         .backgroundColor(AppColors.SurfaceDark)
-        .borderRadius({ topLeft: AppSizes.RadiusMedium, topRight: AppSizes.RadiusMedium })
       }
 
-      // 状态放在名称栏，避免遮挡海报标题。
       Row({ space: 4 }) {
         Text(this.app.name)
           .fontSize(12)
@@ -171,8 +160,10 @@ export struct AppCard {
       .width('100%')
       .height(CARD_TITLE_HEIGHT)
       .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+      .backgroundColor(AppColors.CardBackground)
     }
     .width(CARD_WIDTH)
+    .height(CARD_HEIGHT)
     .onVisibleAreaChange([0], (visible: boolean) => {
       this.visible = visible;
       if (visible) this.requestBackdrop();
