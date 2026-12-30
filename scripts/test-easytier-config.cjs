@@ -558,7 +558,7 @@ function invitePage(overrides = {}) {
     DialogAlignment: { Center: 1 }, Color: { Transparent: 0 },
     ConfirmDialog: ({ config }) => config,
     CustomDialogController: class {
-      constructor({ builder }) { this.config = builder; }
+      constructor({ builder, cancel }) { this.config = builder; this.back = cancel; }
       open() { opened.push(this); }
       close() { closed.push(this); }
     },
@@ -599,6 +599,40 @@ test('ArkUI can bind each confirmation controller to its own page field', () => 
   const page = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
   assert.match(page, /this\.confirmDialogController\s*=\s*new CustomDialogController\(/);
   assert.match(page, /this\.inviteDialogController\s*=\s*new CustomDialogController\(/);
+});
+
+test('system back dismisses just the current invite and releases the next one', () => {
+  const { page, opened, timer } = invitePage();
+  page.receiveInvite();
+  opened[0].back();
+  assert.equal(page.invite, null);
+  assert.equal(page.inviteDialogController, null);
+  assert.equal(timer(), null);
+  page.receiveInvite();
+  opened[0].back();
+  assert.equal(page.inviteDialogController, opened[1]);
+  assert.equal(typeof timer(), 'function');
+});
+
+test('system back on fresh enrollment acts like Later without retrying or leaving approval pending', async () => {
+  const { page, opened } = invitePage();
+  let attempts = 0;
+  const PcListActions = loadPcActions({
+    EasyTierEnrollmentService: { async enrollAfterPairing() {
+      attempts++;
+      return { state: 'approval', approvalCode: 'abcd1234' };
+    } }
+  });
+  const actions = new PcListActions({
+    showConfirmDialog: config => page.showConfirmDialog(config, config.cancelButton.onClick)
+  });
+  const approval = actions.tryEnrollAfterPairing({ uuid: 'pc' }, () => true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(actions.awaitingApproval, true);
+  opened[0].back();
+  await approval;
+  assert.equal(actions.awaitingApproval, false);
+  assert.equal(attempts, 1);
 });
 
 test('invite expiry and cancellation leave a later confirmation open', () => {

@@ -125,7 +125,7 @@ struct PcListPageV2 {
   /**
    * 显示确认弹窗
    */
-  private showConfirmDialog(config: ConfirmDialogConfig): void {
+  private showConfirmDialog(config: ConfirmDialogConfig, onCancel?: () => void): void {
     // ArkUI 从组件字段赋值生成 setController，不能在工厂方法中直接返回构造表达式。
     this.confirmDialogController = new CustomDialogController({
       builder: ConfirmDialog({
@@ -134,8 +134,8 @@ struct PcListPageV2 {
       alignment: DialogAlignment.Center,
       customStyle: true,
       backgroundColor: Color.Transparent,
-      // Confirm dialogs require an explicit choice; a mask tap must not
-      // silently dismiss the background disclaimer and wedge its state.
+      // 系统返回与遮罩点击分开处理。只有明确指定的操作才映射到返回键。
+      cancel: () => { onCancel?.(); },
       autoCancel: false
     });
     this.confirmDialogController.open();
@@ -185,7 +185,7 @@ struct PcListPageV2 {
 
     // 初始化业务逻辑处理类
     this.actions = new PcListActions({
-      showConfirmDialog: (config: ConfirmDialogConfig) => this.showConfirmDialog(config),
+      showConfirmDialog: (config: ConfirmDialogConfig) => this.showConfirmDialog(config, config.cancelButton?.onClick),
       showInfoDialog: (config: InfoDialogConfig) => this.showInfoDialog(config),
       syncViewModel: () => { this.syncViewModelFromManager(); },
       showPinDialog: (pin: string, computerName: string) => {
@@ -1012,6 +1012,11 @@ struct PcListPageV2 {
     }, Math.max(0, invite.expiresAt - Date.now()));
     this.inviteTimer = timer;
     const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
+    const dismiss = (): void => {
+      if (this.invite !== invite || this.inviteRunning) return;
+      this.inviteDialogController = null;
+      this.cancelInvite();
+    };
     const config: ConfirmDialogConfig = {
       title: '接受远程配对邀请？',
       message: `${name}\n${uuid}\n${nodes.join('\n')}\n请只接受可信主机发来的邀请。`,
@@ -1021,13 +1026,10 @@ struct PcListPageV2 {
         this.inviteDialogController = null;
         this.acceptInvite();
       } },
-      cancelButton: { text: '取消', onClick: () => {
-        if (this.invite !== invite || this.inviteRunning) return;
-        this.inviteDialogController = null;
-        this.cancelInvite();
-      } }
+      cancelButton: { text: '取消', onClick: dismiss }
     };
     this.inviteDialogController = new CustomDialogController({
+      cancel: dismiss,
       builder: ConfirmDialog({ config: config }),
       alignment: DialogAlignment.Center,
       customStyle: true,
