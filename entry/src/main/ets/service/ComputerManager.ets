@@ -8,13 +8,11 @@
  * (at your option) any later version.
  */
 
-import { ComputerInfo, ComputerState, PairState, ComputerInfoBuilder, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo, ComputerState, PairState, ComputerInfoBuilder } from '../model/ComputerInfo';
 import { NvHttp, ServerInfo } from './streaming/NvHttp';
-import { PairingManager, PairState as PMPairState } from './network/PairingManager';
 import { MdnsDiscovery, DiscoveredComputer } from './network/MdnsDiscovery';
 import { ComputerPersistence } from './ComputerPersistence';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
-import { CryptoUtil } from '../utils/CryptoUtil';
 import { WakeOnLan } from './network/WakeOnLan';
 import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort, formatAddressForUrl } from '../utils/NetHelper';
 import {
@@ -30,7 +28,6 @@ import { UsbTetherMonitor } from './network/UsbTetherMonitor';
 import { UsbHostScanner } from './network/UsbHostScanner';
 import { connection } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
-import { buffer } from '@kit.ArkTS';
 import { Logger } from '../common/Logger';
 
 /**
@@ -1802,54 +1799,6 @@ export class ComputerManager {
   }
 
   /**
-   * 与电脑配对（使用完整的 PairingManager，匹配 Android 配对流程）
-   */
-  async pairComputer(uuid: string): Promise<string> {
-    const computer = this.computers.get(uuid);
-    if (!computer) {
-      throw new Error('电脑不存在');
-    }
-
-    const pin = this.generatePin();
-    computer.pairState = PairState.NOT_PAIRED;
-
-    try {
-      const pairingManager = new PairingManager(
-        selectBestAddress(computer), computer.uuid, this.context || undefined, computer.httpPort
-      );
-      const result = await pairingManager.pair(pin);
-
-      if (result.state === PMPairState.PAIRED) {
-        computer.pairState = PairState.PAIRED;
-        if (result.serverCert) {
-          const buf = buffer.from(result.serverCert);
-          computer.serverCert = buf.toString('base64');
-        }
-        computer.pairName = result.pairName || '';
-        await this.saveComputers();
-        return pin;
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        computer.pairState = PairState.FAILED;
-        throw new Error('PIN 码错误');
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        computer.pairState = PairState.FAILED;
-        throw new Error('另一个设备正在配对中');
-      } else {
-        computer.pairState = PairState.FAILED;
-        throw new Error(`配对失败: ${result.state}`);
-      }
-    } catch (err) {
-      if (computer.pairState !== PairState.FAILED) {
-        computer.pairState = PairState.FAILED;
-      }
-      if (err instanceof Error) {
-        throw err;
-      }
-      throw new Error(`配对失败: ${err}`);
-    }
-  }
-
-  /**
    * 取消配对
    */
   async unpairComputer(uuid: string): Promise<void> {
@@ -1880,22 +1829,6 @@ export class ComputerManager {
       collectKnownAddresses(computer),
       computer.httpPort || NvHttp.DEFAULT_HTTP_PORT
     );
-  }
-
-  /**
-   * 生成配对 PIN 码（使用加密安全的随机数）
-   */
-  private generatePin(): string {
-    // 使用 CryptoUtil 生成安全随机数（内部含降级保护，不会产出 NaN）
-    const randomBytes = CryptoUtil.generateRandomBytes(4);
-    if (randomBytes.length < 4) {
-      return Math.floor(1000 + Math.random() * 9000).toString();
-    }
-    let pin = '';
-    for (let i = 0; i < 4; i++) {
-      pin += (randomBytes[i] % 10).toString();
-    }
-    return pin;
   }
 
   // ═══════════════════════════════════════════════════════════

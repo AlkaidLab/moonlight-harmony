@@ -204,15 +204,7 @@ export class EasyTierDirectService {
       if (!await EasyTierDirectService.isFeatureEnabled() || !EasyTierBridge.available()) {
         throw new Error('请先在设置中开启异地直连，并确认安装包支持 EasyTier');
       }
-      check();
-      let route: DirectRoute;
-      try {
-        route = await this.startInstance(record, null, context, instance, path, EASYTIER_LOOPBACK, check);
-      } catch (err) {
-        check();
-        if (!this.isLoopbackBindError(err as Error) || this.active) throw err as Error;
-        route = await this.startInstance(record, null, context, instance, path, '127.0.0.1', check);
-      }
+      const route = await this.startWithLoopbackFallback(record, null, context, instance, path, check);
       check();
       await run(route, check);
       check();
@@ -335,27 +327,25 @@ export class EasyTierDirectService {
 
     const instance = instanceName(computer.uuid);
     const trustedHostsPath = `${context.filesDir}/easytier_hosts_${instance}.json`;
-    // 127.0.0.3 是 Android 严格直连的约定地址；个别系统/内核只允许绑定 127.0.0.1，
-    // 启动失败时回退一次。端口转发与证书验证都使用实际选中的地址。
-    const loopbacks: string[] = [EASYTIER_LOOPBACK, '127.0.0.1'];
-    let lastError: Error | null = null;
-    for (let i = 0; i < loopbacks.length; i++) {
+    return this.startWithLoopbackFallback(record, computer, context, instance, trustedHostsPath, check, onProgress, probe);
+  }
+
+  /** 只在回环地址绑定失败且旧实例已清理时回退，证书或路由错误直接上报。 */
+  private async startWithLoopbackFallback(record: EasyTierEnrollmentRecord, computer: ComputerInfo | null,
+    context: common.Context, instance: string, trustedHostsPath: string, check: () => void,
+    onProgress?: (message: string) => void, probe?: Probe): Promise<DirectRoute> {
+    check();
+    try {
+      return await this.startInstance(record, computer, context, instance, trustedHostsPath,
+        EASYTIER_LOOPBACK, check, onProgress, probe);
+    } catch (err) {
       check();
-      const loopback = loopbacks[i];
-      try {
-        return await this.startInstance(record, computer, context, instance, trustedHostsPath,
-          loopback, check, onProgress, probe);
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        check();
-        if (!this.isLoopbackBindError(lastError) || i === loopbacks.length - 1) {
-          throw lastError;
-        }
-        Logger.warn('EasyTierDirectService',
-          `${TAG} ${loopback} 不可用，改用 127.0.0.1 重试: ${lastError.message}`);
-      }
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (this.active || !this.isLoopbackBindError(error)) throw error;
+      Logger.warn('EasyTierDirectService', `${TAG} 回环地址不可用，改用 127.0.0.1 重试: ${error.message}`);
+      return this.startInstance(record, computer, context, instance, trustedHostsPath,
+        '127.0.0.1', check, onProgress, probe);
     }
-    throw lastError ?? new Error('EasyTier 启动失败');
   }
 
   /** 启动单个回环地址的实例并完成路由与证书验证。 */

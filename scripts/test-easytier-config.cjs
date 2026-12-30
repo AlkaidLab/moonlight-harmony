@@ -5,6 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 
+const { enrollmentApproval } = loadArkTsModule('entry/src/main/ets/viewmodel/EnrollmentApproval.ets',
+  {}, ['enrollmentApproval']);
+
 const bindings = {
   CryptoUtil: {
     hexToBytes: (hex) => {
@@ -116,6 +119,33 @@ test('instance names are stable and EasyTier-safe', () => {
   assert.equal(instanceName(''), 'ml-direct-host');
 });
 
+test('temporary and permanent tunnels only retry a binding failure after releasing the instance', async () => {
+  const { EasyTierDirectService } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets',
+    { ...bindings, EASYTIER_LOOPBACK: '127.0.0.3' }, ['EasyTierDirectService']);
+  const service = EasyTierDirectService.getInstance();
+  for (const computer of [null, { uuid: 'pc' }]) {
+    const addresses = [];
+    let failure = 'EADDRNOTAVAIL';
+    service.startInstance = async (record, target, context, instance, path, loopback) => {
+      assert.equal(target, computer);
+      addresses.push(loopback);
+      if (loopback === '127.0.0.3') throw new Error(failure);
+      return 'connected';
+    };
+    const open = () => service.startWithLoopbackFallback(record(), computer, {}, 'instance', '/test', () => {});
+    assert.equal(await open(), 'connected');
+    assert.deepEqual(addresses.splice(0), ['127.0.0.3', '127.0.0.1']);
+    service.active = { state: 'retired' };
+    await assert.rejects(open(), /EADDRNOTAVAIL/);
+    assert.deepEqual(addresses.splice(0), ['127.0.0.3']);
+    service.active = null;
+    failure = 'TLS mismatch';
+    await assert.rejects(open(), /TLS mismatch/);
+    assert.deepEqual(addresses, ['127.0.0.3']);
+  }
+});
+
 test('a stale TLS result and an old lease cannot tear down a newer tunnel', async () => {
   const removed = [];
   const { EasyTierDirectService } = loadArkTsModule(
@@ -181,6 +211,10 @@ test('enrollment mutations preserve other hosts and reject late completion after
   await assert.rejects(activate('a'), /失效/);
   assert.equal(JSON.parse(data).b, undefined);
   await assert.rejects(activate('b'), /失效/);
+  // The status-only lookup must not require access to the private key.
+  store.decryptDeviceKey = async () => { throw new Error('locked'); };
+  assert.equal(await store.hasActiveRecord('a', 'host', 'client'), true);
+  await assert.rejects(store.getActiveRecord('a', 'host', 'client'), /locked/);
   store.decryptDeviceKey = async x => x;
   const active = () => store.getActiveRecord('a', 'host', 'client');
   const original = await active();
@@ -370,10 +404,21 @@ test('enrollment ignores WAN and loopback addresses and preserves the pairing po
   assert.deepEqual(calls, ['paired', 'fresh', 'refresh', 'request'].map(mode => ['192.168.1.2', 47984, mode]));
 });
 
+test('approval dialogs require a short code and preserve the caller retry action', () => {
+  const retry = () => {};
+  for (const state of ['failed', 'unsupported', 'refreshRejected', 'enrolled', 'approval']) {
+    assert.equal(enrollmentApproval({ state }, retry), null);
+  }
+  const dialog = enrollmentApproval({ state: 'approval', approvalCode: 'abcd1234' }, retry);
+  assert.match(dialog.message, /abcd1234/);
+  assert.equal(dialog.confirmButton.onClick, retry);
+});
+
 test('manual approval retry never switches to the fresh pairing trust policy', async () => {
   let confirm;
   let attempts = 0;
   const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+    enrollmentApproval,
     ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
     UI: { get: () => ({ getHostContext: () => ({}) }) },
     EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => false }) },
@@ -394,6 +439,7 @@ test('rejected refresh waits for explicit reapplication and approval without ope
   let attempts = 0;
   const messages = [];
   const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+    enrollmentApproval,
     ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
     UI: { get: () => ({ getHostContext: () => ({}) }) },
     ToastQueue: { show: ({ message }) => messages.push(message) },
@@ -589,6 +635,7 @@ test('late local pairing results cannot dismiss the invitation PIN or navigate a
     let saved = false;
     let navigated = false;
     const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+      enrollmentApproval,
       ComputerManager: { getInstance: () => ({
         updateComputer: async () => { saved = true; }, getComputer: () => null
       }) },
@@ -627,20 +674,21 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
       events.push(name);
       if (interrupt === name) page.receiveInvite();
     };
-    const { page } = invitePage({
-      PairState: { PAIRED: 'paired' }, PMPairState: { PAIRED: 'paired' },
-      selectBestAddress: () => '192.0.2.1',
-      PairingManager: class {
-        async pair() { step('pair'); return { state: 'paired' }; }
-      },
-      AppNav: { push() { events.push('navigate'); } }
-    });
+    const { page } = invitePage();
     page.computerManager = {
       addComputer: async () => { step('add'); return host; },
       updateComputer: async () => step('save'),
       getComputer: uuid => uuid === host.uuid ? host : null
     };
     const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+      enrollmentApproval,
+      PairState: { PAIRED: 'paired' }, PMPairState: { PAIRED: 'paired' },
+      selectBestAddress: () => '192.0.2.1',
+      PairingManager: class {
+        async pair() { step('pair'); return { state: 'paired' }; }
+      },
+      AppNav: { push() { events.push('navigate'); } },
+      ToastQueue: { show() {} },
       ComputerManager: { getInstance: () => page.computerManager },
       UI: { get: () => ({ getHostContext: () => ({}) }) },
       EasyTierEnrollmentService: { enrollAfterPairing: async () => {
@@ -648,7 +696,7 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
         return { state: 'approval', approvalCode: 'abcd1234' };
       } }
     }, ['PcListActions']);
-    page.actions = new PcListActions({ showConfirmDialog: () => events.push('approval') });
+    page.actions = new PcListActions({ syncViewModel() {}, showConfirmDialog: () => events.push('approval') });
     await page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
     const expected = ['add', 'pair', 'save', 'enroll', 'approval', 'navigate'];
     const count = { add: 1, pair: 3, save: 3, enroll: 4, none: 6 }[interrupt];

@@ -33,6 +33,7 @@ import { ConfirmDialogConfig, InfoDialogConfig } from '../components/dialogs/Con
 import { AppColors } from '../common/Theme';
 import { isLoopbackIPv4 } from '../utils/NetHelper';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
+import { enrollmentApproval } from './EnrollmentApproval';
 import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
 import { ToastQueue } from '../utils/ToastQueue';
@@ -112,10 +113,11 @@ export class PcListActions {
         });
         return;
       }
-      if (result.state === 'approval' && result.approvalCode) {
-        this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-          this.connectDirect(computer, action === 'connect' ? 'connect' : 'request');
-        });
+      const approval = enrollmentApproval(result, () => {
+        this.connectDirect(computer, action === 'connect' ? 'connect' : 'request');
+      });
+      if (approval) {
+        this.ui.showConfirmDialog(approval);
         return;
       }
       if (result.state !== 'enrolled') {
@@ -206,7 +208,7 @@ export class PcListActions {
   }
 
   /** PIN 和二维码配对共用同一代次，只有最新任务可以继续操作界面。 */
-  beginPairing(): () => boolean {
+  private beginPairing(): () => boolean {
     const epoch = ++this.pairingEpoch;
     return (): boolean => epoch === this.pairingEpoch;
   }
@@ -221,42 +223,73 @@ export class PcListActions {
     const pin = PairingManager.generatePin();
     this.ui.showPinDialog(pin, computer.name);
     try {
-      const context = UI.get().getHostContext() as common.UIAbilityContext;
-      const pairingManager = new PairingManager(selectBestAddress(computer), computer.uuid, context, computer.httpPort);
-      const result = await pairingManager.pair(pin);
-      if (current()) this.ui.hidePinDialog();
-      else if (result.state !== PMPairState.PAIRED) return;
-      if (result.state === PMPairState.PAIRED) {
-        let serverCertBase64 = '';
-        if (result.serverCert) {
-          const buf = buffer.from(result.serverCert);
-          serverCertBase64 = buf.toString('base64');
-        }
-        await this.computerManager.updateComputer(computer.uuid, {
-          pairState: PairState.PAIRED,
-          serverCert: serverCertBase64,
-          pairName: result.pairName || ''
-        });
-        this.ui.syncViewModel();
-        if (!current()) return;
-        ToastQueue.show({ message: '配对成功！' });
-        const latest = this.computerManager.getComputer(computer.uuid);
-        if (latest) {
-          await this.tryEnrollAfterPairing(latest, current);
-          if (!current()) return;
-        }
-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: 'PIN 码错误，请重试' });
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中' });
-      } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}` });
-      }
+      await this.runPairing(computer, pin, current);
     } catch (error) {
       if (!current()) return;
       this.ui.hidePinDialog();
       ToastQueue.show({ message: `配对失败: ${(error as Error).message}` });
+    }
+  }
+
+  async pairFromQr(address: string, pin: string, serverName: string): Promise<void> {
+    const current = this.beginPairing();
+    ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
+
+    try {
+      const computer = await this.computerManager.addComputer(address);
+      this.ui.syncViewModel();
+      if (!current()) return;
+
+      if (computer.pairState === PairState.PAIRED) {
+        ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
+        return;
+      }
+
+      ToastQueue.show({ message: `正在与 ${serverName} 配对...`, duration: 2000 });
+      await this.runPairing(computer, pin, current, serverName);
+    } catch (error) {
+      if (!current()) return;
+      ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
+    }
+  }
+
+  private async runPairing(computer: ObservableComputer | ComputerInfo, pin: string,
+    current: () => boolean, qrName?: string): Promise<void> {
+    const fromQr = qrName !== undefined;
+    const context = UI.get().getHostContext() as common.UIAbilityContext;
+    const pairingManager = new PairingManager(selectBestAddress(computer), computer.uuid, context, computer.httpPort);
+    const result = await pairingManager.pair(pin);
+    if (!fromQr && current()) this.ui.hidePinDialog();
+    // 旧任务成功时仍保存配对结果，但不再发起授权或跳转。
+    if (!current() && result.state !== PMPairState.PAIRED) return;
+    if (result.state === PMPairState.PAIRED) {
+      let serverCertBase64 = '';
+      if (result.serverCert) {
+        const buf = buffer.from(result.serverCert);
+        serverCertBase64 = buf.toString('base64');
+      }
+      await this.computerManager.updateComputer(computer.uuid, {
+        pairState: PairState.PAIRED,
+        serverCert: serverCertBase64,
+        pairName: result.pairName || ''
+      });
+      this.ui.syncViewModel();
+      if (!current()) return;
+      if (fromQr) ToastQueue.show({ message: `已成功配对 ${qrName}！`, duration: 2000 });
+      else ToastQueue.show({ message: '配对成功！' });
+      const latest = this.computerManager.getComputer(computer.uuid);
+      if (latest) {
+        await this.tryEnrollAfterPairing(latest, current);
+        if (!current()) return;
+      }
+      AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
+    } else if (result.state === PMPairState.PIN_WRONG) {
+      if (fromQr) ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
+      else ToastQueue.show({ message: 'PIN 码错误，请重试' });
+    } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
+      ToastQueue.show({ message: '另一个设备正在配对中' });
+    } else {
+      ToastQueue.show({ message: `配对失败: ${result.state}` });
     }
   }
 
@@ -424,15 +457,14 @@ export class PcListActions {
   }
 
   /** 配对成功后尝试开通异地直连；需要主机确认时弹出核对码。 */
-  async tryEnrollAfterPairing(computer: ComputerInfo, current?: () => boolean): Promise<void> {
-    if (current && !current()) return;
+  private async tryEnrollAfterPairing(computer: ComputerInfo, current: () => boolean): Promise<void> {
+    if (!current()) return;
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
-    if (current && !current()) return;
-    if (result.state === 'approval' && result.approvalCode) {
-      this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-        this.tryEnrollAfterPairing(computer, current);
-      });
+    if (!current()) return;
+    const approval = enrollmentApproval(result, () => { this.tryEnrollAfterPairing(computer, current); });
+    if (approval) {
+      this.ui.showConfirmDialog(approval);
       return;
     }
     if (result.state === 'enrolled') {
@@ -446,22 +478,6 @@ export class PcListActions {
       });
     }
     // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
-  }
-
-  private showEnrollmentApprovalDialog(code: string, retry: () => void): void {
-    this.ui.showConfirmDialog({
-      title: '允许此设备异地直连',
-      message: `请在主机的 Foundation Sunshine 本地面板核对设备并批准，核对码 ${code}。开通前请保持同一局域网。`,
-      confirmButton: {
-        text: '我已完成授权',
-        onClick: retry
-      },
-      cancelButton: {
-        text: '稍后',
-        onClick: () => {
-        }
-      }
-    });
   }
 
   /** 测试网络 */

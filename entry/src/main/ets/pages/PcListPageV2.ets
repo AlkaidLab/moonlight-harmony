@@ -16,14 +16,13 @@ import { RemoteInviteService, RemoteInvite } from '../service/easytier/RemoteInv
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
-import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo } from '../model/ComputerInfo';
 import { ComputerManager, UsbDiscoveryResult } from '../service/ComputerManager';
 import { ComputerCard } from '../components/ComputerCard';
 import { ComputerListViewModel, ObservableComputer, ComputerDataSource } from '../viewmodel/ComputerViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
-import { buffer } from '@kit.ArkTS';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { BackgroundImage } from '../components/BackgroundImage';
 import { sensor } from '@kit.SensorServiceKit';
@@ -32,7 +31,6 @@ import { ConfirmDialog, ConfirmDialogConfig, InfoDialog, InfoDialogConfig } from
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ComputerMenuHelper, ComputerMenuCallbacks } from '../viewmodel/ComputerMenuHelper';
 import { PcListActions, PcListUICallbacks } from '../viewmodel/PcListActions';
-import { PairingManager, PairState as PMPairState } from '../service/network/PairingManager';
 import { QrShareService } from '../service/network/QrShareService';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { PcListTitleBar, TitleBarConfig } from '../components/PcListTitleBar';
@@ -1186,61 +1184,8 @@ struct PcListPageV2 {
       ToastQueue.show({ message: '请先完成当前配对' });
       return;
     }
-    const current = actions.beginPairing();
     const address = portStr ? `${host}:${portStr}` : host;
-    ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
-
-    try {
-      // 1. 添加电脑
-      const computer = await this.computerManager.addComputer(address);
-      this.syncViewModelFromManager();
-      if (!current()) return;
-
-      if (computer.pairState === PairState.PAIRED) {
-        ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
-        return;
-      }
-
-      // 2. 使用 QR 码中的 PIN 自动配对（服务端已 preset，无需用户输入）
-      ToastQueue.show({ message: `正在与 ${serverName} 配对...`, duration: 2000 });
-      const context = UI.get().getHostContext() as common.UIAbilityContext;
-      const pairingManager = new PairingManager(
-        selectBestAddress(computer), computer.uuid, context, computer.httpPort
-      );
-      const result = await pairingManager.pair(pin);
-      // 配对已经在主机端成功时仍保存证书，后续界面操作仅属于当前任务。
-      if (!current() && result.state !== PMPairState.PAIRED) return;
-
-      if (result.state === PMPairState.PAIRED) {
-        let serverCertBase64 = '';
-        if (result.serverCert) {
-          serverCertBase64 = buffer.from(result.serverCert).toString('base64');
-        }
-        await this.computerManager.updateComputer(computer.uuid, {
-          pairState: PairState.PAIRED,
-          serverCert: serverCertBase64,
-          pairName: result.pairName || ''
-        });
-        this.syncViewModelFromManager();
-        if (!current()) return;
-        ToastQueue.show({ message: `已成功配对 ${serverName}！` });
-        const latest = this.computerManager.getComputer(computer.uuid);
-        if (latest) {
-          await actions.tryEnrollAfterPairing(latest, current);
-          if (!current()) return;
-        }
-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中', duration: 2000 });
-      } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}`, duration: 2000 });
-      }
-    } catch (error) {
-      if (!current()) return;
-      ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
-    }
+    await actions.pairFromQr(address, pin, serverName);
   }
 
   /**

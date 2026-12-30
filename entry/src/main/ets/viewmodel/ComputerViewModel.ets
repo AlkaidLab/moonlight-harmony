@@ -179,11 +179,6 @@ export class ComputerListViewModel {
   // 选中的电脑（用于详情/操作）
   selectedComputer: ObservableComputer | null = null;
 
-  // 配对相关
-  isPairing: boolean = false;
-  pairingPin: string = '';
-  pairingComputer: ObservableComputer | null = null;
-
   private computerManager: ComputerManager;
 
   constructor() {
@@ -302,35 +297,6 @@ export class ComputerListViewModel {
   async removeComputer(uuid: string): Promise<void> {
     await this.computerManager.removeComputer(uuid);
     this.computers = this.computers.filter(c => c.uuid !== uuid);
-  }
-
-  /**
-   * 开始配对
-   */
-  async startPairing(computer: ObservableComputer): Promise<string> {
-    this.isPairing = true;
-    this.pairingComputer = computer;
-
-    try {
-      const pin = await this.computerManager.pairComputer(computer.uuid);
-      this.pairingPin = pin;
-      return pin;
-    } catch (error) {
-      const err = error as Error;
-      this.errorMessage = err.message;
-      this.isPairing = false;
-      this.pairingComputer = null;
-      throw new Error(err.message);
-    }
-  }
-
-  /**
-   * 取消配对
-   */
-  cancelPairing(): void {
-    this.isPairing = false;
-    this.pairingPin = '';
-    this.pairingComputer = null;
   }
 
   /**
