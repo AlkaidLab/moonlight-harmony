@@ -108,6 +108,7 @@ function audioFixture() {
   f.pad.configs[0].interfaces.push(base, { ...base, alternateSetting: 1 });
   let handler;
   Object.assign(f.usbManager, {
+    UsbTransferStatus: { TRANSFER_NO_DEVICE: 5 },
     UsbTransferFlags: { USB_TRANSFER_SHORT_NOT_OK: 0 },
     UsbEndpointTransferType: { TRANSFER_TYPE_ISOCHRONOUS: 1 },
     claimInterface(pipe, iface) { events.push('claim ' + iface.id); return 0; },
@@ -245,7 +246,15 @@ function pcmFixture() {
     9, 5, 1, 9, 128, 1, 1, 0, 0
   ]);
   f.usbManager.getRawDescriptor = () => raw;
+  f.usbManager.usbControlTransfer = async (_, req) => { req.data[0] = 1; return 1; };
+  const notices = [];
+  const routing = { getPreferredOutputDeviceForRendererInfoSync: () => [] };
+  const audio = {
+    getAudioManager: () => ({ getRoutingManager: () => routing }),
+    StreamUsage: { STREAM_USAGE_GAME: 11 }, DeviceType: { USB_HEADSET: 22, USB_DEVICE: 25 }
+  };
   const { DualSensePcm } = loadArkTsModule('entry/src/main/ets/service/usbdriver/DualSensePcm.ets', {
+    audio, ToastQueue: { show: arg => notices.push(arg.message) },
     Ds5Pcm, usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: f.logger
   }, ['DualSensePcm']);
   const modes = [];
@@ -253,7 +262,7 @@ function pcmFixture() {
   const complete = (index, length = 384) => f.pending[index].callback(null, {
     status: 0, isoPacketDescs: Array(10).fill({ status: 0, actualLength: length })
   });
-  return { ...f, raw, modes, pcm, complete, DualSensePcm };
+  return { ...f, raw, modes, pcm, complete, DualSensePcm, notices, routing };
 }
 
 test('DDK PCM probes the high-speed 054c:0ce6 playback endpoint with 384-byte packets', async () => {
@@ -284,6 +293,7 @@ test('DDK PCM requires a successful silent USB probe and places L/R on channels 
   f.pcm.push(0xffffffff, 0, half.buffer, 2);
   assert.equal(f.pending.length, 1);
   f.pcm.push(0, 0, half.buffer, 1);
+  await new Promise(setImmediate);
   const out = new Int16Array(f.pending[1].buffer.buffer);
   assert.deepEqual([...out.subarray(0, 4)], [0, 0, 2468, -32768]);
   assert.deepEqual([...out.subarray(960, 964)], [0, 0, 1234, -20000]);
@@ -306,6 +316,7 @@ test('DDK PCM ignores ±1 LSB of Windows silence when switching back to rumble',
   const dither = new Int16Array(960);
   dither.set([1, -1]);
   f.pcm.push(1, 1, dither.buffer, 1);
+  await new Promise(setImmediate);
   f.complete(1);
   assert.deepEqual(f.modes, []);
   const effect = dither.slice();
@@ -385,14 +396,18 @@ test('DDK PCM bounds outstanding transfers, stops on failure and ignores late co
   const ready = f.pcm.open(f.pad);
   f.complete(0);
   assert.ok(await ready);
-  for (let i = 0; i < 10; i++) f.pcm.push(i, 0, new Int16Array(960).fill(i).buffer, 1);
-  assert.equal(f.pending.length, 3);
+  f.pcm.push(0, 0, new ArrayBuffer(1920), 1);
+  await new Promise(setImmediate);
+  for (let i = 1; i < 10; i++) f.pcm.push(i, 0, new Int16Array(960).fill(i).buffer, 1);
+  assert.equal(f.pending.length, 5);
   f.complete(1);
-  assert.equal(new Int16Array(f.pending[3].buffer.buffer)[2], 9);
+  assert.equal(new Int16Array(f.pending[5].buffer.buffer)[2], 9);
   f.complete(2, 0);
   f.complete(3);
+  f.complete(4);
+  f.complete(5);
   f.pcm.push(11, 0, new ArrayBuffer(1920), 1);
-  assert.equal(f.pending.length, 4);
+  assert.equal(f.pending.length, 6);
   assert.deepEqual(f.modes.slice(-2), [false, 'closed']);
   assert.deepEqual(f.events.slice(-2), ['cancel 1', 'close']);
 });
@@ -422,6 +437,7 @@ test('DualSense toggles PCM capability after probing, preserving trigger bytes d
   const before = reports.at(-1);
   assert.deepEqual([...before.slice(1, 5)], [15, 0, 85, 68]);
   pad.playPcm(1, 1, new Int16Array(960).fill(2000).buffer, 1);
+  await new Promise(setImmediate);
   assert.deepEqual([...reports.at(-1).slice(1, 5)], [12, 0, 0, 0]);
   assert.deepEqual(reports.at(-1).slice(11), before.slice(11));
   f.complete(1);
@@ -883,4 +899,154 @@ test('delayed HID rebind waits until USB forwarding releases the device', () => 
   timer();
   assert.deepEqual(calls, ['open', [12, 2], 'close']);
   assert.equal(driver.pendingResetDeviceKeys.size, 0);
+});
+
+test('DDK PCM resets only a confirmed alt zero and verifies silence before resuming', async () => {
+  for (const race of [false, true]) {
+    const f = pcmFixture();
+    const ready = f.pcm.open(f.pad);
+    f.complete(0);
+    assert.ok(await ready);
+    let checks = 0;
+    f.usbManager.usbControlTransfer = async (_, req) => {
+      checks++;
+      req.data[0] = race && checks === 1 ? 1 : 0;
+      return 1;
+    };
+    const submit = f.usbManager.usbSubmitTransfer;
+    if (race) f.usbManager.usbSubmitTransfer = t => {
+      f.usbManager.usbSubmitTransfer = submit;
+      throw Object.assign(new Error('I/O'), { code: 14400012 });
+    };
+    const pulse = new Int16Array(960).fill(23).buffer;
+    f.pcm.push(1, 1, pulse, 1);
+    await new Promise(setImmediate);
+    assert.equal(checks, race ? 2 : 1);
+    assert.equal(f.events.filter(x => x === 'alt 1').length, 2);
+    assert.ok(f.pending[1].buffer.every(x => !x));
+    f.pcm.push(2, 0, new Int16Array(960).fill(42).buffer, 1);
+    assert.equal(f.pending.length, 2);
+    f.complete(1);
+    assert.equal(f.pending[2].buffer[4], 42);
+    f.complete(2);
+    f.pcm.close();
+  }
+});
+
+test('DDK PCM never forces an unknown or still active alternate after rejection', async () => {
+  for (const n of [1, -1]) {
+    const f = pcmFixture();
+    const ready = f.pcm.open(f.pad);
+    f.complete(0);
+    assert.ok(await ready);
+    f.usbManager.usbControlTransfer = async (_, req) => { req.data[0] = 1; return n; };
+    f.usbManager.usbSubmitTransfer = () => { throw Object.assign(new Error('I/O'), { code: 14400012 }); };
+    f.pcm.push(1, 1, new ArrayBuffer(1920), 1);
+    await new Promise(setImmediate);
+    assert.equal(f.events.filter(x => x === 'alt 1').length, 1);
+    assert.equal(f.modes.at(-1), 'closed');
+  }
+});
+
+test('DDK PCM cannot resurrect a closed pipe while checking alt', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0);
+  assert.ok(await ready);
+  f.usbManager.usbControlTransfer = async (_, req) => { req.data[0] = 0; return 1; };
+  f.pcm.push(1, 1, new ArrayBuffer(1920), 1);
+  f.pcm.close();
+  await new Promise(setImmediate);
+  assert.equal(f.events.at(-1), 'close');
+  assert.equal(f.pending.length, 1);
+  assert.equal(f.events.filter(x => x === 'alt 1').length, 1);
+});
+
+test('DDK PCM idle releases rumble mode without losing a continuing silent half batch', async () => {
+  const f = pcmFixture();
+  const ready = f.pcm.open(f.pad);
+  f.complete(0);
+  assert.ok(await ready);
+  f.pcm.push(1, 1, new Int16Array(960).fill(30).buffer, 1);
+  await new Promise(setImmediate);
+  f.complete(1);
+  f.pcm.push(2, 0, new ArrayBuffer(1920), 1);
+  f.complete(2);
+  await new Promise(resolve => setTimeout(resolve, 105));
+  assert.deepEqual(f.modes, [true, false]);
+  f.pcm.push(2, 0, new ArrayBuffer(960), 1);
+  f.pcm.push(3, 0, new ArrayBuffer(960), 1);
+  assert.equal(f.pending.length, 3);
+  f.pcm.push(4, 0, new ArrayBuffer(960), 1);
+  assert.equal(f.pending.length, 4);
+  f.complete(3);
+  f.pcm.close();
+});
+
+test('DDK drains status 5 callbacks before a single silent rearm, even when submit races them', async () => {
+  for (const code of [0, 401, 14400012]) {
+    const f = pcmFixture();
+    let checks = 0;
+    f.usbManager.usbControlTransfer = async (_, req) => { req.data[0] = ++checks === 1 ? 1 : 0; return 1; };
+    const ready = f.pcm.open(f.pad);
+    f.complete(0);
+    assert.ok(await ready);
+    const pulse = new Int16Array(960).fill(37).buffer;
+    f.pcm.push(1, 1, pulse, 1);
+    await new Promise(setImmediate);
+    f.pcm.push(2, 0, pulse, 1);
+    f.pcm.push(3, 0, pulse, 1);
+    const submit = f.usbManager.usbSubmitTransfer;
+    if (code) {
+      f.usbManager.usbSubmitTransfer = () => { throw Object.assign(new Error(), {code}); };
+      f.pcm.push(4, 0, pulse, 1);
+      f.usbManager.usbSubmitTransfer = submit;
+    }
+    f.pending[2].callback(null, {status: 5});
+    f.complete(1);
+    assert.equal(checks, 1);
+    f.pending[3].callback(null, {status: 5});
+    await new Promise(setImmediate);
+    assert.equal(checks, 2);
+    assert.equal(f.pending.length, 5);
+    assert.ok(f.pending[4].buffer.every(x => !x));
+    f.complete(4);
+    assert.equal(f.pending.length, 5);
+    f.pcm.push(5, 1, pulse, 1);
+    f.pending[5].callback(null, {status: 5});
+    assert.equal(f.modes.at(-1), 'closed');
+    assert.equal(checks, 2);
+  }
+});
+
+test('USB/IP status 5 never enters DDK recovery', async () => {
+  const f = audioFixture();
+  let checks = 0;
+  f.usbManager.usbControlTransfer = async () => ++checks;
+  await f.beginTunnel();
+  f.dispatch('select', 1);
+  f.dispatch('submit', 2);
+  f.pending[0].callback(null, {status: 5});
+  f.dispatch('submit', 3);
+  assert.equal(checks, 0);
+  assert.deepEqual(f.replies, [[1, 0], [2, -5], [3, -5]]);
+  assert.equal(f.pending.length, 1);
+  f.service.endStreamForwarding();
+});
+
+test('DDK warns once for USB game audio, never for the built-in speaker', async () => {
+  for (const deviceType of [2, 22, 25]) {
+    const f = pcmFixture();
+    f.routing.getPreferredOutputDeviceForRendererInfoSync = () => [{ deviceType }];
+    const ready = f.pcm.open(f.pad);
+    f.complete(0);
+    assert.ok(await ready);
+    f.pcm.push(1, 1, new ArrayBuffer(1920), 1);
+    await new Promise(setImmediate);
+    f.pending[1].callback(null, {status: 5});
+    await new Promise(setImmediate);
+    assert.equal(f.notices.length, deviceType === 2 ? 0 : 1);
+    if (deviceType !== 2) assert.match(f.notices[0], /控制中心/);
+    f.pcm.close();
+  }
 });
