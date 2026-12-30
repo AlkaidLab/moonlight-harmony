@@ -1,13 +1,13 @@
 # EasyTier strict direct runtime (arm64-v8a)
 
 - Library: `libeasytier_ffi.so`
-- SHA-256: `10a1de3f5319a2528c049f069eaf85e8f6dd18f5d806e180ba297d2cc9559914`
-- Source: https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r12
+- SHA-256: `fdefa17931001c74832843ce6b855af813609224bf1fcfb0c5ddc54b99e8bf88`
+- Source: https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r13
 - License: LGPL-3.0-only (see `OPEN_SOURCE_LICENSES.md`)
 
 ## Build
 
-The library is built from the `easytier-strict-v1-r12` tag with Rust 1.95 and
+The library is built from the `easytier-strict-v1-r13` tag with Rust 1.95 and
 the OpenHarmony native SDK 26.0.0.105 (API 26) `aarch64-unknown-linux-ohos` target:
 
 ```sh

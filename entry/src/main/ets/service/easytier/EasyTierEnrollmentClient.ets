@@ -43,7 +43,7 @@ export interface EnrollmentApprovalResult {
 }
 
 export interface EnrollmentUnsupportedResult {
-  state: 'unsupported' | 'refreshRejected';
+  state: 'unsupported' | 'refreshRejected' | 'revoked';
   message: string;
 }
 
@@ -86,7 +86,7 @@ interface ApprovalResult {
 interface UnsupportedResult {
   kind: 'unsupported';
   message: string;
-  refreshRejected?: boolean;
+  refreshFailure?: 'refreshRejected' | 'revoked';
 }
 
 interface FailedResult {
@@ -188,6 +188,9 @@ export class EasyTierEnrollmentClient {
     if (!identity) {
       return failed('设备身份创建失败');
     }
+    if (identity.revoked && mode === 'paired' && !invitation) {
+      return { state: 'refreshRejected', message: '主机已撤销此设备的异地直连授权。' };
+    }
 
     const session = EasyTierEnrollmentClient.createSession(serverCertBase64, clientCertPath, clientKeyPath);
     try {
@@ -229,7 +232,10 @@ export class EasyTierEnrollmentClient {
         return approval(complete.approvalCode);
       }
       if (complete.kind === 'unsupported') {
-        if (complete.refreshRejected) return { state: 'refreshRejected', message: complete.message };
+        if (complete.refreshFailure === 'revoked' && !await EasyTierEnrollmentStore.revoke(identity)) {
+          return failed('本地授权已变化，请重新刷新');
+        }
+        if (complete.refreshFailure) return { state: complete.refreshFailure, message: complete.message };
         return unsupported(complete.message);
       }
       if (complete.kind === 'failed') {
@@ -264,7 +270,7 @@ export class EasyTierEnrollmentClient {
         };
         check?.();
         const record = await EasyTierEnrollmentStore.activate(hostUuid, serverCertBase64,
-          clientCertPem, identity.clientPublicKeyHex, tunnelKey, config);
+          clientCertPem, identity.clientPublicKeyHex, tunnelKey, config, identity.revision);
         return enrolled(record);
       } catch (err) {
         return failed(`保存开通记录失败: ${(err as Error).message}`);
@@ -354,17 +360,21 @@ export class EasyTierEnrollmentClient {
       }
       return postFailed('主机要求确认，但确认码无效');
     }
-    if (response.statusCode === 403) {
+    if (response.statusCode === 403 || response.statusCode === 410) {
       if (refreshOnly) {
         try {
           const reason = JSON.parse(text) as Record<string, string>;
-          if (reason.error === 'enrollment_rejected') {
-            return { kind: 'unsupported', refreshRejected: true, message: '主机拒绝刷新，异地直连授权可能已撤销。' };
+          if (response.statusCode === 410 && reason.error === 'enrollment_revoked') {
+            return { kind: 'unsupported', refreshFailure: 'revoked', message: '主机已撤销此设备的异地直连授权。' };
+          }
+          if (response.statusCode === 403 && reason.error === 'enrollment_rejected') {
+            return { kind: 'unsupported', refreshFailure: 'refreshRejected', message: '主机拒绝刷新，异地直连授权可能已撤销。' };
           }
         } catch (_) {
           // 旧主机可能不返回 JSON，保留通用拒绝提示。
         }
       }
+      if (response.statusCode === 410) return postFailed('开通请求失败: HTTP 410');
       return postUnsupported('主机拒绝开通，请检查配对和设备授权');
     }
     if (response.statusCode === 404) {

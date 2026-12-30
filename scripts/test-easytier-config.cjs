@@ -163,7 +163,7 @@ test('enrollment mutations preserve other hosts and reject late completion after
   let data = '{';
   const { EasyTierEnrollmentStore: store } = loadArkTsModule(
     'entry/src/main/ets/service/easytier/EasyTierEnrollmentStore.ets', {
-      ...bindings, PreferencesUtil: {
+      ...bindings, normalizeEasyTierConfiguration: config => config, PreferencesUtil: {
         getStrict: async () => data, put: async (_, value) => { data = value; }
       }
     }, ['EasyTierEnrollmentStore']);
@@ -181,6 +181,31 @@ test('enrollment mutations preserve other hosts and reject late completion after
   await assert.rejects(activate('a'), /失效/);
   assert.equal(JSON.parse(data).b, undefined);
   await assert.rejects(activate('b'), /失效/);
+  store.decryptDeviceKey = async x => x;
+  const active = () => store.getActiveRecord('a', 'host', 'client');
+  const original = await active();
+  assert.equal(await store.revoke(original), true);
+  assert.equal(await active(), null);
+  assert.equal(await store.hasActiveRecord('a', 'host', 'client'), false);
+  const revoked = await store.prepareIdentity('a', 'host', 'client');
+  assert.equal(revoked.revoked, true);
+  assert.equal(revoked.configuration.hostPublicKeyHex, HOST_KEY);
+  assert.equal(revoked.clientPublicKeyHex, issued);
+  const renew = revision => store.activate('a', 'host', 'client', issued,
+    { publicKeyHex: issued, privateKeyHex: 'key' }, validConfig(), revision);
+  await assert.rejects(renew(original.revision), /失效/);
+  await renew(revoked.revision);
+  assert.equal(await store.revoke(original), false);
+  assert.ok(await active());
+
+  // Existing R12 records predate revision tracking.
+  const legacy = JSON.parse(data);
+  delete legacy.a.revision;
+  data = JSON.stringify(legacy);
+  const old = await active();
+  assert.equal(old.revision, 0);
+  assert.equal(await store.revoke(old), true);
+  assert.equal(await active(), null);
 });
 
 const grant = {
@@ -191,6 +216,7 @@ const grant = {
 };
 
 async function enrollFixture(body, peerList = 1, invitation, mode = 'paired', status = 200, active = true) {
+  const revoked = [];
   const activated = [];
   const requests = [];
   const replies = [
@@ -208,7 +234,8 @@ async function enrollFixture(body, peerList = 1, invitation, mode = 'paired', st
         (secret === grant.client_private_key && pub === grant.client_public_key) ||
         (secret === record().devicePrivateKeyHex && pub === CLIENT_KEY) ? 'proof' : '' },
       EasyTierEnrollmentStore: {
-        prepareIdentity: async () => { assert.notEqual(mode, 'refresh'); return record(); },
+        prepareIdentity: async () => { assert.notEqual(mode, 'refresh'); return { ...record(), revoked: !active }; },
+        revoke: async identity => { revoked.push(identity); return true; },
         getActiveRecord: async () => active ? record() : null,
         activate: async (...args) => { activated.push(args); return record(); }
       }
@@ -221,7 +248,7 @@ async function enrollFixture(body, peerList = 1, invitation, mode = 'paired', st
     } })
   });
   const result = await client.enroll('pc', 'cert', 'client', '', '', '192.168.1.2', 47984, mode, invitation);
-  return { state: result.state, activated, requests };
+  return { state: result.state, activated, requests, revoked };
 }
 
 test('only explicit refresh marks complete, never challenge, pairing or invitation enrollment', async () => {
@@ -247,12 +274,36 @@ test('refresh preserves credentials on rejection and does not silently retry enr
   assert.equal(missing.state, 'refreshRejected');
   assert.equal(missing.requests.length, 0);
   for (const [status, error, state] of [[403, 'enrollment_rejected', 'refreshRejected'],
+    [410, 'enrollment_rejected', 'failed'], [403, 'enrollment_revoked', 'unsupported'],
     [403, 'paired_lan_required', 'unsupported'], [409, 'approval_required', 'approval']]) {
     const result = await enrollFixture({ error }, 1, undefined, 'refresh', status);
     assert.equal(result.state, state);
     assert.equal(result.requests.length, 2);
     assert.equal(result.activated.length, 0);
+    assert.equal(result.revoked.length, 0);
   }
+});
+
+test('only a refresh with 410 enrollment_revoked disables the grant and blocks automatic enrollment', async () => {
+  const body = { error: 'enrollment_revoked' };
+  const result = await enrollFixture(body, 1, undefined, 'refresh', 410);
+  assert.equal(result.state, 'revoked');
+  assert.deepEqual(result.revoked, [record()]);
+  assert.equal(result.requests.length, 2);
+  assert.equal(result.activated.length, 0);
+  const normal = await enrollFixture(body, 1, undefined, 'paired', 410);
+  assert.equal(normal.state, 'failed');
+  assert.equal(normal.revoked.length, 0);
+  const automatic = await enrollFixture(grant, 1, undefined, 'paired', 200, false);
+  assert.equal(automatic.requests.length, 0);
+  assert.equal(automatic.state, 'refreshRejected');
+  const retry = await enrollFixture(grant, 1, undefined, 'request', 200, false);
+  assert.equal(retry.state, 'enrolled');
+  assert.equal(retry.requests[1].headers['X-EasyTier-Refresh-Only'], undefined);
+  const changed = await enrollFixture({ ...grant, host_public_key: '66'.repeat(32) },
+    1, undefined, 'request', 200, false);
+  assert.equal(changed.state, 'failed');
+  assert.equal(changed.activated.length, 0);
 });
 
 test('uses issued tunnel keys and ordered peers, retaining proof identity for the atomic update', async () => {
@@ -290,6 +341,7 @@ test('bad credentials, changed host keys and malformed peer lists never replace 
 });
 
 test('enrollment ignores WAN and loopback addresses and preserves the pairing policy', async () => {
+  const disconnected = [];
   const net = loadArkTsModule('entry/src/main/ets/utils/NetHelper.ets', {},
     ['isLanAddress', 'isLoopbackIPv4', 'isIPv6Loopback', 'parseAddressAndPort']);
   const calls = [];
@@ -297,10 +349,12 @@ test('enrollment ignores WAN and loopback addresses and preserves the pairing po
     'entry/src/main/ets/service/easytier/EasyTierEnrollmentService.ets', {
       ...bindings, ...net, PairState: { PAIRED: 1 },
       EasyTierBridge: { available: () => true },
-      EasyTierDirectService: { isFeatureEnabled: async () => true },
+      EasyTierDirectService: { isFeatureEnabled: async () => true,
+        getInstance: () => ({ disconnect: async (...args) => disconnected.push(args) }) },
       EasyTierEnrollmentStore: { readClientCertPem: () => 'client' },
       EasyTierEnrollmentClient: { enroll: async (...args) => {
         calls.push(args.slice(-3));
+        if (args.at(-1) === 'refresh') return { state: 'revoked', message: '已撤销' };
         return { state: 'enrolled' };
       } }
     }, ['EasyTierEnrollmentService']);
@@ -308,10 +362,12 @@ test('enrollment ignores WAN and loopback addresses and preserves the pairing po
     preferredAddress: '203.0.113.5', address: '127.0.0.3', localAddress: '192.168.1.2:47989' };
   await service.enrollPairedHost(host, {});
   await service.enrollAfterPairing(host, {});
-  await service.refreshPairedHost(host, {});
+  assert.equal((await service.refreshPairedHost(host, {})).state, 'refreshRejected');
+  assert.deepEqual(disconnected, [['pc', false]]);
+  await service.enrollPairedHost(host, {}, true);
   host.localAddress = '[::1]:47989';
   assert.equal((await service.enrollPairedHost(host, {})).state, 'unsupported');
-  assert.deepEqual(calls, ['paired', 'fresh', 'refresh'].map(mode => ['192.168.1.2', 47984, mode]));
+  assert.deepEqual(calls, ['paired', 'fresh', 'refresh', 'request'].map(mode => ['192.168.1.2', 47984, mode]));
 });
 
 test('manual approval retry never switches to the fresh pairing trust policy', async () => {
@@ -344,8 +400,10 @@ test('rejected refresh waits for explicit reapplication and approval without ope
     EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => true }) },
     EasyTierEnrollmentService: {
       refreshPairedHost: async () => ({ state: 'refreshRejected', message: '拒绝刷新' }),
-      enrollPairedHost: async () => ++attempts === 1
-      ? { state: 'approval', approvalCode: 'abcd1234' } : { state: 'enrolled' } }
+      enrollPairedHost: async (_, __, reapply) => {
+        assert.equal(reapply, true);
+        return ++attempts === 1 ? { state: 'approval', approvalCode: 'abcd1234' } : { state: 'enrolled' };
+      } }
   }, ['PcListActions']);
   const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
   await actions.connectDirect({ uuid: 'pc' }, 'refresh');
@@ -420,7 +478,7 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
 function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
-  const methods = ['createConfirmDialog', 'showConfirmDialog', 'receiveInvite', 'cancelInvite',
+  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite',
     'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite'].map(name => {
     const start = source.indexOf(`  private ${name}(`);
     assert.ok(start >= 0, name);
@@ -461,6 +519,14 @@ function invitePage(overrides = {}) {
   page.syncViewModelFromManager = () => {};
   return { page, opened, closed, timer: () => expire };
 }
+
+test('ArkUI can bind each confirmation controller to its own page field', () => {
+  // ArkUI derives setController(this.field) from the constructor assignment.
+  // A factory returning new CustomDialogController directly emits setController() instead.
+  const page = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
+  assert.match(page, /this\.confirmDialogController\s*=\s*new CustomDialogController\(/);
+  assert.match(page, /this\.inviteDialogController\s*=\s*new CustomDialogController\(/);
+});
 
 test('invite expiry and cancellation leave a later confirmation open', () => {
   const { page, opened, closed, timer } = invitePage();
@@ -574,6 +640,8 @@ test('temporary tunnel only forwards pairing ports and cannot be leased, publish
     assert.equal(route.httpsPort, 47984);
     assert.equal(direct.retain(route.uuid), null);
     assert.equal(direct.canPreflight(), false);
+    await direct.disconnect(route.uuid, false); // A revoked permanent grant must not cancel a new invitation.
+    assert.equal(removed.length, 0);
     await assert.rejects(direct.openDirect({ uuid: route.uuid }, {}), /邀请/);
     assert.equal(toml.split('[[port_forward]]').length - 1, 2);
     assert.doesNotMatch(toml, /proto = "udp"|48010/);

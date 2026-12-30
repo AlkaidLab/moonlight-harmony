@@ -134,6 +134,7 @@ export class EasyTierEnrollmentStore {
     const privateKeyHex = await EasyTierEnrollmentStore.decryptDeviceKey(stored.deviceKeyEncrypted);
     return {
       hostUuid: stored.hostUuid,
+      revision: stored.revision ?? 0,
       hostCertSha256: stored.hostCertSha256,
       clientCertSha256: stored.clientCertSha256,
       clientPublicKeyHex: stored.clientPublicKeyHex,
@@ -180,10 +181,12 @@ export class EasyTierEnrollmentStore {
     const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
     const records = await EasyTierEnrollmentStore.readAll();
     const existing = records[key];
-    if (existing && existing.state === 'active' && existing.configuration) {
+    if (existing && (existing.state === 'active' || existing.state === 'revoked') && existing.configuration) {
       const existingKey = await EasyTierEnrollmentStore.decryptDeviceKey(existing.deviceKeyEncrypted);
       return {
         hostUuid: existing.hostUuid,
+        revision: existing.revision ?? 0,
+        revoked: existing.state === 'revoked',
         hostCertSha256: existing.hostCertSha256,
         clientCertSha256: existing.clientCertSha256,
         clientPublicKeyHex: existing.clientPublicKeyHex,
@@ -246,29 +249,47 @@ export class EasyTierEnrollmentStore {
     };
   }
 
+  /** 仅停用本次刷新使用的授权，保留设备身份及主机公钥供显式重新申请。 */
+  static async revoke(identity: EasyTierEnrollmentRecord): Promise<boolean> {
+    return EasyTierEnrollmentStore.mutate(async (): Promise<boolean> => {
+      const key = await EasyTierEnrollmentStore.binding(identity.hostUuid, identity.hostCertSha256,
+        identity.clientCertSha256);
+      const records = await EasyTierEnrollmentStore.readAll();
+      const stored = records[key];
+      if (!stored || stored.state !== 'active' || stored.clientPublicKeyHex !== identity.clientPublicKeyHex ||
+        (stored.revision ?? 0) !== identity.revision) return false;
+      stored.state = 'revoked';
+      stored.revision = (stored.revision ?? 0) + 1;
+      await EasyTierEnrollmentStore.writeAll(records);
+      return true;
+    });
+  }
+
   /** 主机确认 /complete 成功后提交激活记录。 */
   static async activate(hostUuid: string, serverCertBase64: string, clientCertPem: string,
     proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
-    configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
+    configuration: EasyTierConfiguration, revision: number = 0): Promise<EasyTierEnrollmentRecord> {
     return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.activateLocked(hostUuid, serverCertBase64, clientCertPem,
-      proofPublicKey, tunnelKey, configuration));
+      proofPublicKey, tunnelKey, configuration, revision));
   }
 
   private static async activateLocked(hostUuid: string, serverCertBase64: string, clientCertPem: string,
     proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
-    configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
+    configuration: EasyTierConfiguration, revision: number): Promise<EasyTierEnrollmentRecord> {
     const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
     const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
     const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
     const records = await EasyTierEnrollmentStore.readAll();
     // /complete 等待期间可能已经取消配对，或重新生成了设备密钥。
-    if (!records[key] || records[key].clientPublicKeyHex !== proofPublicKey) {
+    if (!records[key] || records[key].clientPublicKeyHex !== proofPublicKey ||
+      (records[key].revision ?? 0) !== revision) {
       throw new Error('开通身份已失效，请重新开通');
     }
     const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(tunnelKey.privateKeyHex);
     const stored: StoredEasyTierRecord = {
       version: 1,
       state: 'active',
+      revision: revision + 1,
       hostUuid: hostUuid,
       hostCertSha256: hostHash,
       clientCertSha256: clientHash,
@@ -280,6 +301,7 @@ export class EasyTierEnrollmentStore {
     records[key] = stored;
     await EasyTierEnrollmentStore.writeAll(records);
     return {
+      revision: stored.revision,
       hostUuid: hostUuid,
       hostCertSha256: hostHash,
       clientCertSha256: clientHash,

@@ -614,9 +614,9 @@ export class EasyTierDirectService {
   }
 
   /** 立即断开异地直连。 */
-  async disconnect(uuid: string): Promise<void> {
+  async disconnect(uuid: string, includeInvitation: boolean = true): Promise<void> {
     if (this.active?.temporary && this.active.route.uuid === uuid) {
-      this.cancelInvitation();
+      if (includeInvitation) this.cancelInvitation();
       return;
     }
     if (this.opening && this.openingHost === uuid) {

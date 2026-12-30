@@ -102,7 +102,7 @@ export class PcListActions {
     if (!enrolled) {
       const result = action === 'refresh'
         ? await EasyTierEnrollmentService.refreshPairedHost(computerInfo, context)
-        : await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
+        : await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context, action === 'request');
       if (result.state === 'refreshRejected') {
         this.ui.showConfirmDialog({
           title: '需要重新申请异地直连',

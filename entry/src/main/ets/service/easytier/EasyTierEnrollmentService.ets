@@ -44,8 +44,8 @@ export class EasyTierEnrollmentService {
    * 审批版本头时直接放弃，避免把旧的 GameStream 配对静默升级。
    */
   static async enrollPairedHost(computer: ComputerInfo,
-    context: common.UIAbilityContext): Promise<EnrollmentUiResult> {
-    return await EasyTierEnrollmentService.enrollInternal(computer, context, 'paired');
+    context: common.UIAbilityContext, reapply: boolean = false): Promise<EnrollmentUiResult> {
+    return await EasyTierEnrollmentService.enrollInternal(computer, context, reapply ? 'request' : 'paired');
   }
 
   static async refreshPairedHost(computer: ComputerInfo,
@@ -110,6 +110,10 @@ export class EasyTierEnrollmentService {
         httpsPort,
         mode
       );
+      if (result.state === 'revoked') {
+        await EasyTierDirectService.getInstance().disconnect(computer.uuid, false);
+        return { state: 'refreshRejected', message: result.message };
+      }
       if (result.state === 'enrolled') {
         return { state: 'enrolled' };
       }

@@ -24,6 +24,8 @@ export interface EasyTierConfiguration {
 
 /** 已激活的开通记录（内存态，privateKeyHex 只在运行期短暂出现）。 */
 export interface EasyTierEnrollmentRecord {
+  revision?: number;
+  revoked?: boolean;
   hostUuid: string;
   hostCertSha256: string;
   clientCertSha256: string;
@@ -35,7 +37,8 @@ export interface EasyTierEnrollmentRecord {
 /** Preferences 中持久化的记录。deviceKeyEncrypted 由 HUKS AES-256-GCM 保护。 */
 export interface StoredEasyTierRecord {
   version: number;
-  state: 'pending' | 'active';
+  state: 'pending' | 'active' | 'revoked';
+  revision?: number;
   hostUuid: string;
   hostCertSha256: string;
   clientCertSha256: string;
@@ -60,7 +63,7 @@ export interface DirectLease {
   release(): void;
 }
 
-export type EnrollmentMode = 'fresh' | 'paired' | 'refresh';
+export type EnrollmentMode = 'fresh' | 'paired' | 'refresh' | 'request';
 export type EnrollmentUiState = 'enrolled' | 'approval' | 'unsupported' | 'failed' | 'refreshRejected';
 
 export interface EnrollmentUiResult {

@@ -127,12 +127,8 @@ struct PcListPageV2 {
    * 显示确认弹窗
    */
   private showConfirmDialog(config: ConfirmDialogConfig): void {
-    this.confirmDialogController = this.createConfirmDialog(config);
-    this.confirmDialogController.open();
-  }
-
-  private createConfirmDialog(config: ConfirmDialogConfig): CustomDialogController {
-    return new CustomDialogController({
+    // ArkUI 从组件字段赋值生成 setController，不能在工厂方法中直接返回构造表达式。
+    this.confirmDialogController = new CustomDialogController({
       builder: ConfirmDialog({
         config: config
       }),
@@ -143,6 +139,7 @@ struct PcListPageV2 {
       // silently dismiss the background disclaimer and wedge its state.
       autoCancel: false
     });
+    this.confirmDialogController.open();
   }
 
   /**
@@ -1007,7 +1004,7 @@ struct PcListPageV2 {
       ToastQueue.show({ message: '邀请已过期，请重新生成' });
     }, Math.max(0, invite.expiresAt - Date.now()));
     const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
-    this.inviteDialogController = this.createConfirmDialog({
+    const config: ConfirmDialogConfig = {
       title: '接受远程配对邀请？',
       message: `${name}\n${uuid}\n${nodes.join('\n')}\n请只接受可信主机发来的邀请。`,
       // ConfirmDialog closes itself after either button callback.
@@ -1021,6 +1018,13 @@ struct PcListPageV2 {
         this.inviteDialogController = null;
         this.cancelInvite();
       } }
+    };
+    this.inviteDialogController = new CustomDialogController({
+      builder: ConfirmDialog({ config: config }),
+      alignment: DialogAlignment.Center,
+      customStyle: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: false
     });
     this.inviteDialogController.open();
   }
