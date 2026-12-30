@@ -47,7 +47,8 @@ struct AppListPageV2 {
   @State backgroundImageUrl: string = '';
   @State backgroundOpacity: number = 0; // 背景透明度（用于淡入动画）
   @State rowCount: number = 1;
-  private gridWidth: number = 0;
+  private pageWidth: number = 0;
+  private pageHeight: number = 0;
   private gridHeight: number = 0;
   private firstShow: boolean = true;
   // 显示器选择相关
@@ -252,7 +253,8 @@ struct AppListPageV2 {
   }
 
   private calculateOptimalRowCount(): void {
-    this.rowCount = appGridRows(this.gridWidth, this.gridHeight, this.viewModel.filteredApps.length);
+    this.rowCount = appGridRows(this.pageWidth, this.pageHeight, this.viewModel.filteredApps.length,
+      this.gridHeight);
   }
 
   private async loadApps(): Promise<void> {
@@ -724,6 +726,11 @@ struct AppListPageV2 {
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
+    .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
+      this.pageWidth = size.width as number;
+      this.pageHeight = size.height as number;
+      this.calculateOptimalRowCount();
+    })
     }
     .hideTitleBar(true)
     .onWillShow(() => this.activate())
@@ -1190,7 +1197,6 @@ struct AppListPageV2 {
       .height('100%')
       .align(Alignment.Center)
       .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
-        this.gridWidth = size.width as number;
         this.gridHeight = size.height as number;
         this.calculateOptimalRowCount();
       })

@@ -2938,7 +2938,6 @@ struct SettingsPageV2 {
               .padding({ left: AppSpacing.Large, right: AppSpacing.Large })
             }
           }
-          .constraintSize({ maxWidth: 960 })
         }
         .layoutWeight(1)
         .scrollBar(BarState.Off)
