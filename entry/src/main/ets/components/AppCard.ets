@@ -10,7 +10,7 @@
 
 import { BoxArtCache } from '../service/BoxArtCache';
 import { ObservableApp } from '../viewmodel/AppViewModel';
-import { AppColors, AppSizes } from '../common/Theme';
+import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { LengthMetrics, ColorMetrics } from '@kit.ArkUI';
 
 // 应用卡片尺寸常量
@@ -18,9 +18,11 @@ const CARD_WIDTH = 160;
 const CARD_ICON_HEIGHT = 120;
 const CARD_TITLE_HEIGHT = 40;
 
-// Use the page orientation, independent of search and display controls.
-export function appGridRows(width: number, height: number, count: number): number {
-  return width > 0 && height >= width && count > 5 ? 2 : 1;
+// Orientation follows the page, but the scroll area must fit both rows.
+export function appGridRows(width: number, height: number, count: number, gridHeight: number): number {
+  const twoRows = 2 * (CARD_ICON_HEIGHT + CARD_TITLE_HEIGHT) + AppSpacing.Medium +
+    AppSpacing.Small + AppSpacing.XLarge;
+  return width > 0 && height >= width && count > 5 && gridHeight >= twoRows ? 2 : 1;
 }
 
 // Allow up to 12% total cropping on one axis, including 5:4 and 3:2. Other artwork
@@ -48,7 +50,6 @@ export struct AppCard {
   @State private useBackdrop: boolean = false;
   @State private backdropPath: string = '';
   private visible: boolean = false;
-  private requestedPath: string = '';
   private lastIconPath: string = '';
 
   aboutToAppear(): void {
@@ -65,22 +66,20 @@ export struct AppCard {
       this.imageLoadFailed = false;
       this.useBackdrop = false;
       this.backdropPath = '';
-      this.requestedPath = '';
     }
   }
 
   private requestBackdrop(): void {
     const path = this.app.localIconPath;
-    if (!this.visible || !this.useBackdrop || !path || path === this.requestedPath) return;
-    this.requestedPath = path;
+    if (!this.visible || !this.useBackdrop || !path) return;
+    // The cache coalesces in-flight work. Recheck even unchanged paths on re-entry.
     BoxArtCache.get(path).then((cached: string) => {
-      if (path === this.requestedPath && path === this.app.localIconPath) this.backdropPath = cached;
+      if (this.visible && this.useBackdrop && path === this.app.localIconPath) this.backdropPath = cached;
     });
   }
 
   aboutToDisappear(): void {
     this.visible = false;
-    this.requestedPath = '';
   }
 
   @Builder

@@ -49,6 +49,7 @@ struct AppListPageV2 {
   @State rowCount: number = 1;
   private pageWidth: number = 0;
   private pageHeight: number = 0;
+  private gridHeight: number = 0;
   private firstShow: boolean = true;
   // 显示器选择相关
   @State availableDisplays: DisplayInfo[] = [];
@@ -252,7 +253,8 @@ struct AppListPageV2 {
   }
 
   private calculateOptimalRowCount(): void {
-    this.rowCount = appGridRows(this.pageWidth, this.pageHeight, this.viewModel.filteredApps.length);
+    this.rowCount = appGridRows(this.pageWidth, this.pageHeight, this.viewModel.filteredApps.length,
+      this.gridHeight);
   }
 
   private async loadApps(): Promise<void> {
@@ -1194,6 +1196,10 @@ struct AppListPageV2 {
       .width('100%')
       .height('100%')
       .align(Alignment.Center)
+      .onSizeChange((_old: SizeOptions, size: SizeOptions) => {
+        this.gridHeight = size.height as number;
+        this.calculateOptimalRowCount();
+      })
     }
     .onRefreshing(() => this.refreshApps())
   }

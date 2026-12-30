@@ -640,16 +640,19 @@ test('failed preloads leave settings and stream navigation usable', async () => 
 });
 
 const { appGridRows, needsBoxArtBackdrop } = loadArkTsModule(
-  'entry/src/main/ets/components/AppCard.ets', {}, ['appGridRows', 'needsBoxArtBackdrop']);
+  'entry/src/main/ets/components/AppCard.ets',
+  { AppSpacing: { Small: 8, Medium: 12, XLarge: 24 } }, ['appGridRows', 'needsBoxArtBackdrop']);
 
 test('landscape stays on one row, portrait switches only above five filtered apps', () => {
   for (const count of [0, 1, 5, 6, 12, 50]) {
-    assert.equal(appGridRows(680, 500, count), 1);
-    assert.equal(appGridRows(1250, 700, count), 1);
-    assert.equal(appGridRows(360, 720, count), count > 5 ? 2 : 1);
-    assert.equal(appGridRows(900, 1200, count), count > 5 ? 2 : 1);
+    assert.equal(appGridRows(680, 500, count, 410), 1);
+    assert.equal(appGridRows(1250, 700, count, 600), 1);
+    assert.equal(appGridRows(360, 720, count, 364), count > 5 ? 2 : 1);
+    assert.equal(appGridRows(900, 1200, count, 1000), count > 5 ? 2 : 1);
   }
-  assert.equal(appGridRows(0, 0, 12), 1);
+  assert.equal(appGridRows(0, 0, 12, 0), 1);
+  assert.equal(appGridRows(360, 500, 6, 363), 1);
+  assert.equal(appGridRows(360, 500, 6, 364), 2);
 });
 
 test('box art keeps posters, squares and banners intact while near 4:3 covers fill the card', () => {
@@ -662,7 +665,8 @@ test('box art keeps posters, squares and banners intact while near 4:3 covers fi
 });
 
 test('box art bounds decoding, shares work and refreshes only stale backgrounds', async () => {
-  const files = new Map([['a', { mtimeNs: 1 }], ['b', { mtime: 1 }]]);
+  const original = { mtimeNs: 1n, size: 1200, ino: 10 };
+  const files = new Map([['a', original], ['b', { mtime: 1, size: 500, ino: 11 }]]);
   let shortWrite = false;
   const fileIo = {
     OpenMode: { CREATE: 1, WRITE_ONLY: 2, TRUNC: 4 },
@@ -691,12 +695,27 @@ test('box art bounds decoding, shares work and refreshes only stale backgrounds'
   const [a, b] = await Promise.all([first, BoxArtCache.get('b')]);
   assert.ok(a && b && a !== b);
   assert.equal(await BoxArtCache.get('a'), a);
-  files.set('a', { mtimeNs: 3 });
+  files.set('a', { ...original, mtimeNs: 3n });
   shortWrite = true;
   assert.equal(await BoxArtCache.get('a'), '');
-  assert.equal(files.has(a + '.tmp'), false);
+  assert.equal(files.size, 4);
   shortWrite = false;
-  assert.equal(await BoxArtCache.get('a'), a);
+  const updated = await BoxArtCache.get('a');
+  assert.ok(updated && updated !== a);
+  assert.equal(await BoxArtCache.get('a'), updated);
   assert.equal(await BoxArtCache.get('b'), b);
   assert.deepEqual(renders, ['a', 'b', 'a', 'a']);
+
+  // Simulate a replacement between decoding and publishing the file.
+  const previousSize = files.size;
+  files.set('b', { mtime: 2, size: 500, ino: 11 });
+  BoxArtCache.render = async () => {
+    files.set('b', { mtime: 2, size: 500, ino: 12 });
+    return new ArrayBuffer(12);
+  };
+  assert.equal(await BoxArtCache.get('b'), '');
+  assert.equal(files.size, previousSize);
+  const replaced = await BoxArtCache.get('b');
+  assert.ok(replaced && replaced !== b);
+  assert.equal(await BoxArtCache.get('b'), replaced);
 });

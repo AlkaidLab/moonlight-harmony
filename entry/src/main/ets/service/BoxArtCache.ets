@@ -8,7 +8,8 @@ const HEIGHT = 30;
 const TAG = 'BoxArtCache';
 
 // Leave a margin around the crop so the blur does not sample transparent
-// edges. Bound the long side even for panoramic or malformed artwork.
+// edges. Cap each axis independently to bound memory and keep the crop valid.
+// Extreme aspect ratios may stretch the blurred background only.
 export function backdropDecodeSize(width: number, height: number): image.Size {
   const scale = Math.max(48 / width, 36 / height);
   return {
@@ -36,14 +37,19 @@ export class BoxArtCache {
     return work;
   }
 
+  private static async sourceVersion(path: string): Promise<string> {
+    const stat = await fileIo.stat(path);
+    const modified = stat.mtimeNs !== undefined ? stat.mtimeNs.toString() : stat.mtime.toString();
+    return modified + '-' + stat.size + '-' + stat.ino;
+  }
+
   private static async load(path: string): Promise<string> {
-    const dest = path + '.bg40-v1.png';
-    const original = await fileIo.stat(path);
+    // Version the URI as well so ArkUI reloads a replaced cover's background.
+    const version = await BoxArtCache.sourceVersion(path);
+    const dest = path + '.bg40-v2-' + version + '.png';
     try {
       const cached = await fileIo.stat(dest);
-      const fresh = cached.mtimeNs !== undefined && original.mtimeNs !== undefined ?
-        cached.mtimeNs >= original.mtimeNs : cached.mtime >= original.mtime;
-      if (cached.size > 0 && fresh) {
+      if (cached.size > 0) {
         Logger.debug(TAG, '命中 40×30 背景缓存');
         return dest;
       }
@@ -59,6 +65,10 @@ export class BoxArtCache {
         if (await fileIo.write(file.fd, data) !== data.byteLength) throw new Error('背景缓存写入不完整');
       } finally {
         await fileIo.close(file);
+      }
+      if (await BoxArtCache.sourceVersion(path) !== version) {
+        await fileIo.unlink(temp);
+        return '';
       }
       await fileIo.rename(temp, dest);
     } catch (err) {
