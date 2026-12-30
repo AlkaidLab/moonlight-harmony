@@ -511,7 +511,10 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
   assert.equal(invite.record.hostUuid, data.host_uuid);
   assert.equal(invite.expiresAt, data.expires_at * 1000);
   assert.equal(invite.record.configuration.discoveryPeer, grant.discovery_peers[0]);
-  for (const patch of [{ expires_at: 1 }, { expires_at: data.expires_at + 500 },
+  const past = Math.floor(Date.now() / 1000) - 1;
+  assert.equal(service.parse(inviteLink({ ...data, expires_at: past })), 'expired');
+  for (const patch of [{ expires_at: 0 }, { expires_at: String(past) }, { expires_at: past, config: {} },
+    { expires_at: data.expires_at + 500 },
     { host_uuid: '../test' }, { config: { ...grant, client_private_key: '11'.repeat(32) } },
     { config: { ...grant, discovery_peers: ['https://bad:42'] } }]) {
     assert.equal(service.parse(inviteLink({ ...data, ...patch })), null);
@@ -565,6 +568,21 @@ function invitePage(overrides = {}) {
   page.syncViewModelFromManager = () => {};
   return { page, opened, closed, timer: () => expire };
 }
+
+test('expired and invalid links give separate recovery instructions without starting pairing', () => {
+  for (const [parsed, message] of [['expired', /已过期.*重新生成/], [null, /无效.*完整/]]) {
+    const notices = [];
+    const { page, opened, timer } = invitePage({
+      RemoteInviteService: { parse: () => parsed },
+      ToastQueue: { show: notice => notices.push(notice.message) }
+    });
+    page.receiveInvite();
+    assert.equal(notices.length, 1);
+    assert.match(notices[0], message);
+    assert.equal(opened.length, 0);
+    assert.equal(timer(), undefined);
+  }
+});
 
 test('ArkUI can bind each confirmation controller to its own page field', () => {
   // ArkUI derives setController(this.field) from the constructor assignment.
@@ -702,6 +720,21 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
     const count = { add: 1, pair: 3, save: 3, enroll: 4, none: 6 }[interrupt];
     assert.deepEqual(events, expected.slice(0, count), interrupt);
     if (interrupt !== 'none') assert.equal(page.pendingInvite.record.hostUuid, 'pc');
+  }
+});
+
+test('route timeout guidance distinguishes a missing host from failed direct connectivity', async () => {
+  for (const seen of [false, true]) {
+    let now = 10000;
+    const { EasyTierDirectService } = loadArkTsModule(
+      'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
+        ...bindings, Date: { now: () => now },
+        setTimeout: callback => { now += 40000; callback(); }
+      }, ['EasyTierDirectService']);
+    const service = EasyTierDirectService.getInstance();
+    service.observeRoute = () => ({ hostRoute: seen && now === 10000, directHostRoute: false });
+    await assert.rejects(service.waitForDirectRoute({ record: record() }, () => {}),
+      seen ? /65 秒.*已发现主机.*防火墙.*NAT/ : /65 秒.*服务已启动.*绑定节点.*两端网络/);
   }
 });
 

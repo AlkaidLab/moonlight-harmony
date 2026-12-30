@@ -31,7 +31,7 @@ export interface InviteUi {
 }
 
 export class RemoteInviteService {
-  static parse(uri: string): RemoteInvite | null {
+  static parse(uri: string): RemoteInvite | 'expired' | null {
     if (!uri.startsWith(INVITE_PREFIX) || uri.length > 8192) return null;
     const encoded = uri.slice(INVITE_PREFIX.length);
     if (!/^[A-Za-z0-9_-]+={0,2}$/.test(encoded) || encoded.length % 4 === 1) return null;
@@ -41,7 +41,7 @@ export class RemoteInviteService {
       const data = JSON.parse(raw) as Envelope;
       const now = Date.now();
       const expiresAt = data.expires_at * 1000;
-      if (!Number.isSafeInteger(data.expires_at) || expiresAt <= now || expiresAt > now + 330000 ||
+      if (!Number.isSafeInteger(data.expires_at) || data.expires_at <= 0 || expiresAt > now + 330000 ||
         typeof data.host_uuid !== 'string' ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.host_uuid)) return null;
       if (!data.config || typeof data.config !== 'object') return null;
@@ -50,6 +50,7 @@ export class RemoteInviteService {
       // 复用原生 X25519 公私钥一致性检查，结果只用于本地校验。
       if (!EasyTierBridge.createProof('01'.repeat(32), grant.configuration.hostPublicKeyHex,
         grant.issuedKey.privateKeyHex, grant.issuedKey.publicKeyHex)) return null;
+      if (expiresAt <= now) return 'expired';
       const record: EasyTierEnrollmentRecord = {
         hostUuid: data.host_uuid, hostCertSha256: '', clientCertSha256: '',
         clientPublicKeyHex: grant.issuedKey.publicKeyHex, devicePrivateKeyHex: grant.issuedKey.privateKeyHex,

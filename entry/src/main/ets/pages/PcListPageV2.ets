@@ -989,8 +989,10 @@ struct PcListPageV2 {
       return;
     }
     const invite = RemoteInviteService.parse(uri);
-    if (!invite) {
-      ToastQueue.show({ message: '远程邀请无效或已过期，请在主机重新生成' });
+    if (!invite || invite === 'expired') {
+      const message = invite === 'expired' ? '远程邀请已过期，请在主机控制面板重新生成' :
+        '远程邀请无效，请重新扫码或复制完整的邀请链接';
+      ToastQueue.show({ message: message, duration: 3500 });
       return;
     }
     this.actions?.supersedePairing();
@@ -999,7 +1001,7 @@ struct PcListPageV2 {
     const name = this.computerManager.getComputer(uuid)?.name ?? '新主机';
     this.inviteTimer = setTimeout(() => {
       this.cancelInvite();
-      ToastQueue.show({ message: '邀请已过期，请重新生成' });
+      ToastQueue.show({ message: '远程邀请已过期，请在主机控制面板重新生成', duration: 3500 });
     }, Math.max(0, invite.expiresAt - Date.now()));
     const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
     const config: ConfirmDialogConfig = {

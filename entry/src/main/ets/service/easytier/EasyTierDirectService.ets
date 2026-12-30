@@ -424,6 +424,7 @@ export class EasyTierDirectService {
   private async waitForDirectRoute(active: ActiveDirect, check: () => void,
     onProgress?: (message: string) => void): Promise<void> {
     const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    let sawHostRoute = false;
     let lastProgressAt = 0;
     while (Date.now() < deadline) {
       check();
@@ -437,6 +438,7 @@ export class EasyTierDirectService {
         }
         return;
       }
+      if (observation.hostRoute) sawHostRoute = true;
       if (observation.hostRoute && Date.now() - lastProgressAt > 3000) {
         lastProgressAt = Date.now();
         if (onProgress) {
@@ -445,7 +447,10 @@ export class EasyTierDirectService {
       }
       await sleep(ROUTE_POLL_INTERVAL_MS);
     }
-    throw new Error('EasyTier 未在 65 秒内建立直连路由，请检查两端网络');
+    const hint = sawHostRoute ?
+      '已发现主机，但未能建立点对点连接。请检查两端的防火墙和 NAT 设置，或切换网络后重试。' :
+      '请在 Sunshine 控制面板的「远程连接」页确认服务已启动、绑定节点已连接，并检查两端网络。';
+    throw new Error(`异地直连超时（${CONNECT_TIMEOUT_MS / 1000} 秒）。${hint}`);
   }
 
   private observeRoute(instance: string, hostIpv4: string): RouteObservation {
