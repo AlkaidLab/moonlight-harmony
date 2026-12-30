@@ -187,8 +187,9 @@ const grant = {
   client_public_key: '44'.repeat(32), client_private_key: '55'.repeat(32)
 };
 
-async function enrollFixture(body, peerList = 1, invitation) {
+async function enrollFixture(body, peerList = 1, invitation, mode = 'paired', status = 200, active = true) {
   const activated = [];
+  const requests = [];
   const replies = [
     { version: 1, challenge: 'aa'.repeat(32), host_ephemeral_public_key: 'bb'.repeat(32),
       peer_list_version: peerList || undefined },
@@ -197,24 +198,59 @@ async function enrollFixture(body, peerList = 1, invitation) {
   const { EasyTierEnrollmentClient: client } = loadArkTsModule(
     'entry/src/main/ets/service/easytier/EasyTierEnrollmentClient.ets', {
       ...bindings, validateEasyTierConfiguration, formatAddressForUrl: x => x,
-      StringUtil: { arrayBufferToString: x => x }, rcp: { Request: class {} },
+      StringUtil: { arrayBufferToString: x => x }, rcp: { Request: class {
+        constructor(url, method, headers, payload) { requests.push({ url, headers, payload }); }
+      } },
       EasyTierBridge: { createProof: (_, __, secret, pub) =>
         (secret === grant.client_private_key && pub === grant.client_public_key) ||
         (secret === record().devicePrivateKeyHex && pub === CLIENT_KEY) ? 'proof' : '' },
       EasyTierEnrollmentStore: {
-        prepareIdentity: async () => record(),
+        prepareIdentity: async () => { assert.notEqual(mode, 'refresh'); return record(); },
+        getActiveRecord: async () => active ? record() : null,
         activate: async (...args) => { activated.push(args); return record(); }
       }
     }, ['EasyTierEnrollmentClient']);
   client.createSession = () => ({
     close() {},
-    fetch: async () => ({ statusCode: 200, body: JSON.stringify(replies.shift()), headers: {
-      'X-EasyTier-Enrollment-Approval': '1', 'X-EasyTier-Discovery-Peer': 'udp://legacy:2000'
+    fetch: async () => ({ statusCode: replies.length === 1 ? status : 200, body: JSON.stringify(replies.shift()), headers: {
+      'X-EasyTier-Enrollment-Approval': '1', 'X-EasyTier-Discovery-Peer': 'udp://legacy:2000',
+      'X-EasyTier-Approval-Code': 'abcd1234'
     } })
   });
-  const result = await client.enroll('pc', 'cert', 'client', '', '', '192.168.1.2', 47984, false, invitation);
-  return { state: result.state, activated };
+  const result = await client.enroll('pc', 'cert', 'client', '', '', '192.168.1.2', 47984, mode, invitation);
+  return { state: result.state, activated, requests };
 }
+
+test('only explicit refresh marks complete, never challenge, pairing or invitation enrollment', async () => {
+  const header = 'X-EasyTier-Refresh-Only';
+  for (const mode of ['fresh', 'paired', 'refresh']) {
+    const { state, requests } = await enrollFixture(grant, 1, undefined, mode);
+    assert.equal(state, 'enrolled');
+    assert.equal(requests.length, 2);
+    assert.ok(requests[0].url.endsWith('/challenge'));
+    assert.equal(header in requests[0].headers, false);
+    assert.ok(requests[1].url.endsWith('/complete'));
+    assert.equal(header in requests[1].headers, mode === 'refresh');
+    if (mode === 'refresh') assert.equal(requests[1].headers[header], '1');
+    assert.deepEqual(Object.keys(JSON.parse(requests[1].payload)).sort(),
+      ['challenge', 'client_public_key', 'proof', 'version']);
+  }
+  const invite = await enrollFixture(grant, 1, record(), 'fresh');
+  assert.equal(header in invite.requests[1].headers, false);
+});
+
+test('refresh preserves credentials on rejection and does not silently retry enrollment', async () => {
+  const missing = await enrollFixture(grant, 1, undefined, 'refresh', 200, false);
+  assert.equal(missing.state, 'refreshRejected');
+  assert.equal(missing.requests.length, 0);
+  for (const [status, error, state] of [[403, 'enrollment_rejected', 'refreshRejected'],
+    [403, 'paired_lan_required', 'unsupported'], [409, 'approval_required', 'approval']]) {
+    const result = await enrollFixture({ error }, 1, undefined, 'refresh', status);
+    assert.equal(result.state, state);
+    assert.equal(result.requests.length, 2);
+    assert.equal(result.activated.length, 0);
+  }
+});
 
 test('uses issued tunnel keys and ordered peers, retaining proof identity for the atomic update', async () => {
   const { state, activated } = await enrollFixture(grant);
@@ -269,9 +305,10 @@ test('enrollment ignores WAN and loopback addresses and preserves the pairing po
     preferredAddress: '203.0.113.5', address: '127.0.0.3', localAddress: '192.168.1.2:47989' };
   await service.enrollPairedHost(host, {});
   await service.enrollAfterPairing(host, {});
+  await service.refreshPairedHost(host, {});
   host.localAddress = '[::1]:47989';
   assert.equal((await service.enrollPairedHost(host, {})).state, 'unsupported');
-  assert.deepEqual(calls, [['192.168.1.2', 47984, false], ['192.168.1.2', 47984, true]]);
+  assert.deepEqual(calls, ['paired', 'fresh', 'refresh'].map(mode => ['192.168.1.2', 47984, mode]));
 });
 
 test('manual approval retry never switches to the fresh pairing trust policy', async () => {
@@ -293,7 +330,7 @@ test('manual approval retry never switches to the fresh pairing trust policy', a
   assert.equal(attempts, 2);
 });
 
-test('refresh re-requests an existing grant after approval without opening a tunnel', async () => {
+test('rejected refresh waits for explicit reapplication and approval without opening a tunnel', async () => {
   let confirm;
   let attempts = 0;
   const messages = [];
@@ -302,11 +339,19 @@ test('refresh re-requests an existing grant after approval without opening a tun
     UI: { get: () => ({ getHostContext: () => ({}) }) },
     ToastQueue: { show: ({ message }) => messages.push(message) },
     EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => true }) },
-    EasyTierEnrollmentService: { enrollPairedHost: async () => ++attempts === 1
+    EasyTierEnrollmentService: {
+      refreshPairedHost: async () => ({ state: 'refreshRejected', message: '拒绝刷新' }),
+      enrollPairedHost: async () => ++attempts === 1
       ? { state: 'approval', approvalCode: 'abcd1234' } : { state: 'enrolled' } }
   }, ['PcListActions']);
   const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
-  await actions.connectDirect({ uuid: 'pc' }, true);
+  await actions.connectDirect({ uuid: 'pc' }, 'refresh');
+  assert.equal(attempts, 0);
+  assert.equal(confirm.text, '重新申请');
+  confirm.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 1);
+  assert.equal(confirm.text, '我已完成授权');
   confirm.onClick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(attempts, 2);
@@ -428,11 +473,11 @@ test('remote enrollment checks UUID, skips PIN for known hosts and stops tempora
       async pair(pin) { assert.equal(pin, '1234'); return { state: 1, serverCert: Buffer.from('cert') }; }
     },
     EasyTierEnrollmentStore: { readClientCertPem: () => 'pem' },
-    EasyTierEnrollmentClient: { enroll: async (id, cert, pem, path, key, host, https, fresh) => {
+    EasyTierEnrollmentClient: { enroll: async (id, cert, pem, path, key, host, https, mode) => {
       assert.equal(cert, Buffer.from('cert').toString('base64'));
       assert.equal(host, '127.0.0.3');
       assert.equal(https, 47984);
-      events.push(fresh ? 'fresh' : 'existing');
+      events.push(mode);
       return approved ? { state: 'enrolled' } : { state: 'approval', approvalCode: 'abcd1234' };
     } }
   }, ['RemoteInviteService']);
@@ -443,7 +488,11 @@ test('remote enrollment checks UUID, skips PIN for known hosts and stops tempora
   await connect();
   assert.deepEqual(events.splice(0), ['pin', 'save', 'fresh', 'abcd1234', 'fresh', 'stop', 'stream']);
   await connect();
-  assert.deepEqual(events.splice(0), ['existing', 'stop', 'stream']);
+  assert.deepEqual(events.splice(0), ['paired', 'stop', 'stream']);
+  // Sunshine #1805 can grant remote access together with a new PIN pairing.
+  saved = undefined;
+  await connect();
+  assert.deepEqual(events.splice(0), ['pin', 'save', 'fresh', 'stop', 'stream']);
   uuid = 'different';
   await assert.rejects(connect(), /身份不一致/);
   assert.deepEqual(events, ['stop']);

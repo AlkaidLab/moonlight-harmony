@@ -636,6 +636,7 @@ struct PcListPageV2 {
       if (this.showPinDialog) {
         PinDialogView({
           pin: this.currentPin,
+          remoteInvite: this.inviteMessage.length > 0,
           computerName: this.pairingComputerName,
           onClose: () => {
             if (this.inviteMessage) this.cancelInvite();
@@ -1255,7 +1256,7 @@ struct PcListPageV2 {
         this.actions!.connectDirect(c);
       },
       onDirectRefresh: (c) => {
-        this.actions!.connectDirect(c, true);
+        this.actions!.connectDirect(c, 'refresh');
       },
       onDirectDisconnect: (c) => {
         this.actions!.disconnectDirect(c);

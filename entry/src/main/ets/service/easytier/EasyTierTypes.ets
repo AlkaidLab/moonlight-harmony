@@ -60,7 +60,8 @@ export interface DirectLease {
   release(): void;
 }
 
-export type EnrollmentUiState = 'enrolled' | 'approval' | 'unsupported' | 'failed';
+export type EnrollmentMode = 'fresh' | 'paired' | 'refresh';
+export type EnrollmentUiState = 'enrolled' | 'approval' | 'unsupported' | 'failed' | 'refreshRejected';
 
 export interface EnrollmentUiResult {
   state: EnrollmentUiState;

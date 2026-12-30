@@ -24,7 +24,7 @@ import { formatAddressForUrl } from '../../utils/NetHelper';
 import { EasyTierBridge, EasyTierDeviceKey } from '../jni/EasyTierBridge';
 import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import { validateEasyTierConfiguration } from './EasyTierConfig';
-import { EasyTierConfiguration, EasyTierEnrollmentRecord } from './EasyTierTypes';
+import { EasyTierConfiguration, EasyTierEnrollmentRecord, EnrollmentMode } from './EasyTierTypes';
 import { Logger } from '../../common/Logger';
 
 const TAG = '[EasyTierEnroll]';
@@ -43,7 +43,7 @@ export interface EnrollmentApprovalResult {
 }
 
 export interface EnrollmentUnsupportedResult {
-  state: 'unsupported';
+  state: 'unsupported' | 'refreshRejected';
   message: string;
 }
 
@@ -86,6 +86,7 @@ interface ApprovalResult {
 interface UnsupportedResult {
   kind: 'unsupported';
   message: string;
+  refreshRejected?: boolean;
 }
 
 interface FailedResult {
@@ -160,11 +161,11 @@ export class EasyTierEnrollmentClient {
    * 执行一次开通。
    * @param lanAddress 已验证的局域网地址（主机名或 IP，不含端口）
    * @param httpsPort 已配对主机当前的 HTTPS 端口
-   * @param allowHostKeyChange 重新配对后的首次开通允许主机 EasyTier 公钥变化
+   * @param mode 仅全新配对允许主机公钥变化。刷新只使用已激活的身份。
    */
   static async enroll(hostUuid: string, serverCertBase64: string, clientCertPem: string,
     clientCertPath: string, clientKeyPath: string, lanAddress: string, httpsPort: number,
-    allowHostKeyChange: boolean, invitation?: EasyTierEnrollmentRecord,
+    mode: EnrollmentMode, invitation?: EasyTierEnrollmentRecord,
     check?: () => void): Promise<EnrollmentProtocolResult> {
     if (!hostUuid || !serverCertBase64 || !lanAddress) {
       return failed('缺少主机身份');
@@ -175,7 +176,12 @@ export class EasyTierEnrollmentClient {
 
     let identity: EasyTierEnrollmentRecord | null = null;
     try {
-      identity = await EasyTierEnrollmentStore.prepareIdentity(hostUuid, serverCertBase64, clientCertPem);
+      if (mode === 'refresh') {
+        identity = await EasyTierEnrollmentStore.getActiveRecord(hostUuid, serverCertBase64, clientCertPem);
+        if (!identity) return { state: 'refreshRejected', message: '本机没有可刷新的异地直连授权。' };
+      } else {
+        identity = await EasyTierEnrollmentStore.prepareIdentity(hostUuid, serverCertBase64, clientCertPem);
+      }
     } catch (err) {
       return failed(`设备身份创建失败: ${(err as Error).message}`);
     }
@@ -200,7 +206,7 @@ export class EasyTierEnrollmentClient {
       if (challenge.kind !== 'challenge') {
         return failed('开通挑战响应类型错误');
       }
-      if (!allowHostKeyChange && challenge.approvalVersion !== '1') {
+      if (mode !== 'fresh' && challenge.approvalVersion !== '1') {
         // 老 Sunshine 不带审批版本头；非重新配对的场景不允许静默接受新主机公钥。
         return unsupported('主机 Sunshine 版本不支持异地直连，请升级 Sunshine');
       }
@@ -218,11 +224,12 @@ export class EasyTierEnrollmentClient {
         client_public_key: identity.clientPublicKeyHex,
         proof: proof
       });
-      const complete = await EasyTierEnrollmentClient.post(session, baseUrl, 'complete', request);
+      const complete = await EasyTierEnrollmentClient.post(session, baseUrl, 'complete', request, mode === 'refresh');
       if (complete.kind === 'approval') {
         return approval(complete.approvalCode);
       }
       if (complete.kind === 'unsupported') {
+        if (complete.refreshRejected) return { state: 'refreshRejected', message: complete.message };
         return unsupported(complete.message);
       }
       if (complete.kind === 'failed') {
@@ -246,7 +253,7 @@ export class EasyTierEnrollmentClient {
         issued.privateKeyHex, issued.publicKeyHex)) {
         return failed('主机签发的设备密钥无效');
       }
-      if (!allowHostKeyChange && identity.configuration.hostPublicKeyHex &&
+      if (mode !== 'fresh' && identity.configuration.hostPublicKeyHex &&
         config.hostPublicKeyHex !== identity.configuration.hostPublicKeyHex) {
         return failed('主机 EasyTier 身份已变化，请重新配对');
       }
@@ -328,10 +335,12 @@ export class EasyTierEnrollmentClient {
   }
 
   private static async post(session: rcp.Session, baseUrl: string, action: string,
-    body: string): Promise<EnrollmentPostResult> {
+    body: string, refreshOnly: boolean = false): Promise<EnrollmentPostResult> {
     const url = `${baseUrl}/api/v1/easytier-enrollment/${action}`;
-    const request = new rcp.Request(url, 'POST',
-      { 'Content-Type': 'application/json; charset=utf-8' }, body);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json; charset=utf-8' };
+    // Sunshine 只判断请求头是否存在，普通开通不能发送值为 0 的头。
+    if (refreshOnly) headers['X-EasyTier-Refresh-Only'] = '1';
+    const request = new rcp.Request(url, 'POST', headers, body);
     const response = await session.fetch(request);
     const text = response.body ? StringUtil.arrayBufferToString(response.body) : '';
     if (text.length > MAX_RESPONSE_BYTES) {
@@ -346,6 +355,16 @@ export class EasyTierEnrollmentClient {
       return postFailed('主机要求确认，但确认码无效');
     }
     if (response.statusCode === 403) {
+      if (refreshOnly) {
+        try {
+          const reason = JSON.parse(text) as Record<string, string>;
+          if (reason.error === 'enrollment_rejected') {
+            return { kind: 'unsupported', refreshRejected: true, message: '主机拒绝刷新，异地直连授权可能已撤销。' };
+          }
+        } catch (_) {
+          // 旧主机可能不返回 JSON，保留通用拒绝提示。
+        }
+      }
       return postUnsupported('主机拒绝开通，请检查配对和设备授权');
     }
     if (response.statusCode === 404) {

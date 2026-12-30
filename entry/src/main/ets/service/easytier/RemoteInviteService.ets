@@ -98,7 +98,7 @@ export class RemoteInviteService {
           ui.progress('正在申请远程授权…');
           const result = await EasyTierEnrollmentClient.enroll(uuid, cert,
             EasyTierEnrollmentStore.readClientCertPem(context), context.filesDir + '/client_cert.pem',
-            context.filesDir + '/client_key.pem', host, route.httpsPort, fresh, record, checkPair);
+            context.filesDir + '/client_key.pem', host, route.httpsPort, fresh ? 'fresh' : 'paired', record, checkPair);
           checkPair();
           if (result.state === 'enrolled') return;
           if (result.state !== 'approval') throw new Error(result.message);

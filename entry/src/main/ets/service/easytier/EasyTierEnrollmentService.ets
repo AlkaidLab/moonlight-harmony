@@ -7,7 +7,7 @@
  * 只在「已配对 + 同一局域网」时发起：
  * - 主机必须能通过局域网地址访问，否则无法证明当前网络与主机同网。
  * - 使用与配对相同的客户端证书，服务端据已保存的配对记录授权。
- * - 首次配对允许主机 EasyTier 公钥变化（allowHostKeyChange = true）；
+ * - 首次配对允许主机 EasyTier 公钥变化；
  *   重新打开已配对主机时则要求主机公钥保持不变。
  */
 
@@ -18,7 +18,7 @@ import { EasyTierBridge } from '../jni/EasyTierBridge';
 import { EasyTierDirectService } from './EasyTierDirectService';
 import { EasyTierEnrollmentClient } from './EasyTierEnrollmentClient';
 import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
-import { EnrollmentUiResult } from './EasyTierTypes';
+import { EnrollmentMode, EnrollmentUiResult } from './EasyTierTypes';
 import { isLanAddress, isIPv6Loopback, isLoopbackIPv4, parseAddressAndPort } from '../../utils/NetHelper';
 import { Logger } from '../../common/Logger';
 
@@ -32,11 +32,10 @@ export class EasyTierEnrollmentService {
    * 配对成功后尝试开通异地直连。
    *
    * @param computer 刚配对成功的主机（serverCert 已写入）
-   * @param freshPairing 是否为一次全新的配对（允许主机 EasyTier 公钥变化）
    */
   static async enrollAfterPairing(computer: ComputerInfo,
     context: common.UIAbilityContext): Promise<EnrollmentUiResult> {
-    return await EasyTierEnrollmentService.enrollInternal(computer, context, true);
+    return await EasyTierEnrollmentService.enrollInternal(computer, context, 'fresh');
   }
 
   /**
@@ -46,7 +45,12 @@ export class EasyTierEnrollmentService {
    */
   static async enrollPairedHost(computer: ComputerInfo,
     context: common.UIAbilityContext): Promise<EnrollmentUiResult> {
-    return await EasyTierEnrollmentService.enrollInternal(computer, context, false);
+    return await EasyTierEnrollmentService.enrollInternal(computer, context, 'paired');
+  }
+
+  static async refreshPairedHost(computer: ComputerInfo,
+    context: common.UIAbilityContext): Promise<EnrollmentUiResult> {
+    return await EasyTierEnrollmentService.enrollInternal(computer, context, 'refresh');
   }
 
   // 开通不走直连回环或公网；优先使用当前有效的局域网地址，再尝试已知 LAN 候选。
@@ -66,7 +70,7 @@ export class EasyTierEnrollmentService {
   }
 
   private static async enrollInternal(computer: ComputerInfo, context: common.UIAbilityContext,
-    freshPairing: boolean): Promise<EnrollmentUiResult> {
+    mode: EnrollmentMode): Promise<EnrollmentUiResult> {
     if (!computer.uuid || computer.pairState !== PairState.PAIRED || !computer.serverCert) {
       return { state: 'failed', message: '主机尚未完成配对' };
     }
@@ -104,7 +108,7 @@ export class EasyTierEnrollmentService {
         `${context.filesDir}/client_key.pem`,
         lanHost,
         httpsPort,
-        freshPairing
+        mode
       );
       if (result.state === 'enrolled') {
         return { state: 'enrolled' };

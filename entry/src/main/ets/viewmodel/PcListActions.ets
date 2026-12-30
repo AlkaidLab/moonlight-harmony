@@ -91,30 +91,41 @@ export class PcListActions {
   }
 
   /** 尝试建立异地直连并进入应用列表。 */
-  async connectDirect(computer: ObservableComputer, refreshOnly: boolean = false): Promise<void> {
+  async connectDirect(computer: ObservableComputer, action: 'connect' | 'refresh' | 'request' = 'connect'): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const computerInfo = this.computerManager.getComputer(computer.uuid);
     if (!computerInfo) {
       return;
     }
-    const enrolled = !refreshOnly && await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
+    const enrolled = action === 'connect' && await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
     if (!enrolled) {
-      const result = await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
+      const result = action === 'refresh'
+        ? await EasyTierEnrollmentService.refreshPairedHost(computerInfo, context)
+        : await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
+      if (result.state === 'refreshRejected') {
+        this.ui.showConfirmDialog({
+          title: '需要重新申请异地直连',
+          message: `${result.message} 重新申请会在主机上发起授权请求，不影响局域网配对。`,
+          confirmButton: { text: '重新申请', onClick: () => { this.connectDirect(computer, 'request'); } },
+          cancelButton: { text: '取消', onClick: () => {} }
+        });
+        return;
+      }
       if (result.state === 'approval' && result.approvalCode) {
         this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-          this.connectDirect(computer, refreshOnly);
+          this.connectDirect(computer, action === 'connect' ? 'connect' : 'request');
         });
         return;
       }
       if (result.state !== 'enrolled') {
         this.ui.showInfoDialog({
-          title: '暂时无法开通异地直连',
+          title: action === 'refresh' ? '暂时无法刷新异地直连' : '暂时无法开通异地直连',
           content: result.message ?? '请确认主机已运行支持异地直连的 Sunshine'
         });
         return;
       }
     }
-    if (refreshOnly) {
+    if (action !== 'connect') {
       ToastQueue.show({ message: '异地直连授权和节点已更新' });
       return;
     }
