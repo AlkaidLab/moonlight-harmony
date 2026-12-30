@@ -283,12 +283,8 @@ export class PcListActions {
       if (fromQr) ToastQueue.show({ message: `已成功配对 ${qrName}！`, duration: 2000 });
       else ToastQueue.show({ message: '配对成功！' });
       const latest = this.computerManager.getComputer(computer.uuid);
-      const enterApps = (): void => {
-        if (current()) AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      };
-      // 授权弹窗仍需要当前页面处理重试，等用户完成或选择稍后再跳转。
-      if (latest) await this.tryEnrollAfterPairing(latest, current, enterApps);
-      else enterApps();
+      if (latest) await this.tryEnrollAfterPairing(latest, current);
+      if (current()) AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
     } else if (result.state === PMPairState.PIN_WRONG) {
       if (fromQr) ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
       else ToastQueue.show({ message: 'PIN 码错误，请重试' });
@@ -466,27 +462,28 @@ export class PcListActions {
   }
 
   /** 配对成功后尝试开通异地直连；需要主机确认时弹出核对码。 */
-  private async tryEnrollAfterPairing(computer: ComputerInfo, current: () => boolean, enterApps: () => void): Promise<void> {
-    if (!current()) return;
+  private async tryEnrollAfterPairing(computer: ComputerInfo, current: () => boolean): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
-    const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
-    if (!current()) return;
-    const approval = enrollmentApproval(result, () => {
-      this.tryEnrollAfterPairing(computer, current, enterApps);
-    }, enterApps);
-    if (approval) {
-      this.ui.showConfirmDialog(approval);
+    while (current()) {
+      const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
+      if (!current()) return;
+      if (result.state === 'approval') {
+        const retry = await new Promise<boolean>((resolve) => {
+          const dialog = enrollmentApproval(result, () => resolve(true), () => resolve(false));
+          if (dialog) this.ui.showConfirmDialog(dialog);
+          else resolve(false);
+        });
+        if (retry) continue;
+      } else if (result.state === 'enrolled') {
+        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      } else if (result.state === 'failed') {
+        ToastQueue.show({
+          message: `异地直连开通失败: ${result.message ?? '未知错误'}`,
+          duration: 2500
+        });
+      }
       return;
     }
-    if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-    } else if (result.state === 'failed') {
-      ToastQueue.show({
-        message: `异地直连开通失败: ${result.message ?? '未知错误'}`,
-        duration: 2500
-      });
-    }
-    enterApps();
   }
 
   /** 测试网络 */

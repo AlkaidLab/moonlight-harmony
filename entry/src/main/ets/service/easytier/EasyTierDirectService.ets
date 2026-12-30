@@ -254,10 +254,7 @@ export class EasyTierDirectService {
     const probe = this.probe;
     if (!probe) return;
     this.probe = null;
-    if (this.opening?.uuid === probe.uuid) {
-      this.generation++;
-      this.opening = null;
-    }
+    this.cancelOpening(probe.uuid);
     if (this.active?.probe === probe) this.stopActive('结束列表预探测');
   }
 
@@ -277,7 +274,11 @@ export class EasyTierDirectService {
   /** 旧页面任务可能仍在等待网络回调，不能让新请求复用它或阻塞邀请。 */
   private discardStaleOpening(): void {
     const opening = this.opening;
-    if (!opening?.current || opening.current()) return;
+    if (opening?.current && !opening.current()) this.cancelOpening(opening.uuid);
+  }
+
+  private cancelOpening(uuid?: string): void {
+    if (uuid !== undefined && this.opening?.uuid !== uuid) return;
     this.generation++;
     this.opening = null;
   }
@@ -628,10 +629,7 @@ export class EasyTierDirectService {
       if (includeInvitation) this.cancelInvitation();
       return;
     }
-    if (this.opening?.uuid === uuid) {
-      this.generation++;
-      this.opening = null;
-    }
+    this.cancelOpening(uuid);
     const active = this.active;
     if (active && active.route.uuid === uuid) {
       this.stopActive('用户断开');
@@ -639,8 +637,7 @@ export class EasyTierDirectService {
   }
 
   disable(): void {
-    this.generation++;
-    this.opening = null;
+    this.cancelOpening();
     this.stopActive('设置关闭');
   }
 

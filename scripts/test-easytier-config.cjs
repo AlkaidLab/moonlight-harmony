@@ -35,6 +35,26 @@ const {
 const HOST_KEY = '11'.repeat(32);
 const CLIENT_KEY = '22'.repeat(32);
 
+function directService(overrides = {}) {
+  const { EasyTierDirectService } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
+      ...bindings, instanceName, EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5, ...overrides
+    }, ['EasyTierDirectService']);
+  EasyTierDirectService.isFeatureEnabled = async () => true;
+  return EasyTierDirectService.getInstance();
+}
+
+function loadPcActions(overrides) {
+  const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+    enrollmentApproval,
+    PairState: { PAIRED: 'paired' },
+    ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
+    UI: { get: () => ({ getHostContext: () => ({}) }) },
+    ...overrides
+  }, ['PcListActions']);
+  return PcListActions;
+}
+
 function validConfig() {
   return {
     networkName: 'moonlight-test',
@@ -120,10 +140,7 @@ test('instance names are stable and EasyTier-safe', () => {
 });
 
 test('temporary and permanent tunnels only retry a binding failure after releasing the instance', async () => {
-  const { EasyTierDirectService } = loadArkTsModule(
-    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets',
-    { ...bindings, EASYTIER_LOOPBACK: '127.0.0.3' }, ['EasyTierDirectService']);
-  const service = EasyTierDirectService.getInstance();
+  const service = directService();
   for (const computer of [null, { uuid: 'pc' }]) {
     const addresses = [];
     let failure = 'EADDRNOTAVAIL';
@@ -148,19 +165,15 @@ test('temporary and permanent tunnels only retry a binding failure after releasi
 
 test('a stale TLS result and an old lease cannot tear down a newer tunnel', async () => {
   const removed = [];
-  const { EasyTierDirectService } = loadArkTsModule(
-    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
-      ...bindings, instanceName, EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5,
-      EasyTierEnrollmentStore: { readClientCertPem: () => '', getActiveRecord: record },
-      ComputerManager: { getInstance: () => ({ setDirectRoute() {}, clearDirectRoute() {} }) },
-      renderEasyTierConfig: () => '', writeTrustedHosts() {},
-      EasyTierBridge: {
-        available: () => true, parseConfig: () => 0, runInstance: () => 0,
-        deleteInstance: name => { removed.push(name); return 0; }
-      }
-    }, ['EasyTierDirectService']);
-  EasyTierDirectService.isFeatureEnabled = async () => true;
-  const service = EasyTierDirectService.getInstance();
+  const service = directService({
+    EasyTierEnrollmentStore: { readClientCertPem: () => '', getActiveRecord: record },
+    ComputerManager: { getInstance: () => ({ setDirectRoute() {}, clearDirectRoute() {} }) },
+    renderEasyTierConfig: () => '', writeTrustedHosts() {},
+    EasyTierBridge: {
+      available: () => true, parseConfig: () => 0, runInstance: () => 0,
+      deleteInstance: name => { removed.push(name); return 0; }
+    }
+  });
   let start, finish;
   const started = new Promise(resolve => { start = resolve; });
   const tls = new Promise(resolve => { finish = resolve; });
@@ -417,16 +430,13 @@ test('approval dialogs require a short code and preserve the caller retry action
 test('manual approval retry never switches to the fresh pairing trust policy', async () => {
   let confirm;
   let attempts = 0;
-  const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
-    enrollmentApproval,
-    ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
-    UI: { get: () => ({ getHostContext: () => ({}) }) },
+  const PcListActions = loadPcActions({
     EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => false }) },
     EasyTierEnrollmentService: { enrollPairedHost: async () => {
       attempts++;
       return { state: 'approval', approvalCode: 'abcd1234' };
     } }
-  }, ['PcListActions']);
+  });
   const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
   await actions.connectDirect({ uuid: 'pc' });
   confirm.onClick();
@@ -438,10 +448,7 @@ test('rejected refresh waits for explicit reapplication and approval without ope
   let confirm;
   let attempts = 0;
   const messages = [];
-  const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
-    enrollmentApproval,
-    ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
-    UI: { get: () => ({ getHostContext: () => ({}) }) },
+  const PcListActions = loadPcActions({
     ToastQueue: { show: ({ message }) => messages.push(message) },
     EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => true }) },
     EasyTierEnrollmentService: {
@@ -450,7 +457,7 @@ test('rejected refresh waits for explicit reapplication and approval without ope
         assert.equal(reapply, true);
         return ++attempts === 1 ? { state: 'approval', approvalCode: 'abcd1234' } : { state: 'enrolled' };
       } }
-  }, ['PcListActions']);
+  });
   const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
   await actions.connectDirect({ uuid: 'pc' }, 'refresh');
   assert.equal(attempts, 0);
@@ -527,7 +534,7 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
 function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
-  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite', 'leaveConnectionPage',
+  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite', 'clearInviteTimer', 'leaveConnectionPage',
     'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite', 'async handleQrPairing'].map(name => {
     const start = source.indexOf(`  private ${name}(`);
     assert.ok(start >= 0, name);
@@ -558,7 +565,7 @@ function invitePage(overrides = {}) {
   });
   const page = new Page();
   page.backgroundPageVisible = true;
-  page.inviteEpoch = 0;
+  page.invite = null;
   page.preflight = { stop() {} };
   page.viewModel = { computers: [] };
   page.computerManager = {
@@ -598,7 +605,7 @@ test('invite expiry and cancellation leave a later confirmation open', () => {
   page.showConfirmDialog({ title: '需要重新申请异地直连' });
   timer()();
   assert.deepEqual(closed, [opened[0]]);
-  assert.equal(page.pendingInvite, null);
+  assert.equal(page.invite, null);
   assert.equal(page.inviteDialogController, null);
 
   page.receiveInvite();
@@ -607,7 +614,7 @@ test('invite expiry and cancellation leave a later confirmation open', () => {
   opened[2].config.cancelButton.onClick();
   opened[2].close(); // ConfirmDialog closes itself after calling the handler.
   assert.equal(timer(), null);
-  assert.equal(page.pendingInvite, null);
+  assert.equal(page.invite, null);
   assert.deepEqual(closed, [opened[0], opened[2]]);
 });
 
@@ -652,12 +659,10 @@ test('late local pairing results cannot dismiss the invitation PIN or navigate a
     let finish;
     let saved = false;
     let navigated = false;
-    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
-      enrollmentApproval,
+    const PcListActions = loadPcActions({
       ComputerManager: { getInstance: () => ({
         updateComputer: async () => { saved = true; }, getComputer: () => null
       }) },
-      UI: { get: () => ({ getHostContext: () => ({}) }) },
       PairingManager: class {
         static generatePin() { return '1234'; }
         pair() { return new Promise((resolve, reject) => {
@@ -665,8 +670,8 @@ test('late local pairing results cannot dismiss the invitation PIN or navigate a
         }); }
       },
       selectBestAddress: () => 'localhost', PMPairState: { PAIRED: 'paired', PIN_WRONG: 'wrong' },
-      PairState: { PAIRED: 'paired' }, ToastQueue: { show() {} }, AppNav: { push() { navigated = true; } }
-    }, ['PcListActions']);
+      ToastQueue: { show() {} }, AppNav: { push() { navigated = true; } }
+    });
     page.actions = new PcListActions({
       showPinDialog() { page.showPinDialog = true; }, hidePinDialog() { page.showPinDialog = false; },
       syncViewModel() {}
@@ -698,9 +703,8 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
       updateComputer: async () => step('save'),
       getComputer: uuid => uuid === host.uuid ? host : null
     };
-    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
-      enrollmentApproval,
-      PairState: { PAIRED: 'paired' }, PMPairState: { PAIRED: 'paired' },
+    const PcListActions = loadPcActions({
+      PMPairState: { PAIRED: 'paired' },
       selectBestAddress: () => '192.0.2.1',
       PairingManager: class {
         async pair() { step('pair'); return { state: 'paired' }; }
@@ -708,22 +712,22 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
       AppNav: { push() { events.push('navigate'); } },
       ToastQueue: { show() {} },
       ComputerManager: { getInstance: () => page.computerManager },
-      UI: { get: () => ({ getHostContext: () => ({}) }) },
       EasyTierEnrollmentService: { enrollAfterPairing: async () => {
         step('enroll');
         if (approval) return { state: 'enrolled' };
         return { state: 'approval', approvalCode: 'abcd1234' };
       } }
-    }, ['PcListActions']);
+    });
     let approval;
     page.actions = new PcListActions({ syncViewModel() {}, showConfirmDialog(dialog) {
       events.push('approval');
       approval = dialog;
     } });
-    await page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
+    const pairing = page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
+    await new Promise(resolve => setImmediate(resolve));
     if (interrupt === 'retry') {
       approval.confirmButton.onClick();
-      await new Promise(resolve => setImmediate(resolve));
+      await pairing;
       assert.deepEqual(events.slice(-3), ['approval', 'enroll', 'navigate']);
       continue;
     }
@@ -736,10 +740,11 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
       assert.equal(events.at(-1), 'approval');
       approval.cancelButton.onClick();
     }
+    await pairing;
     const expected = ['add', 'pair', 'save', 'enroll', 'approval', 'navigate'];
     const count = { add: 1, pair: 3, save: 3, enroll: 4, approval: 5, none: 6 }[interrupt];
     assert.deepEqual(events, expected.slice(0, count), interrupt);
-    if (interrupt !== 'none') assert.equal(page.pendingInvite.record.hostUuid, 'pc');
+    if (interrupt !== 'none') assert.equal(page.invite.record.hostUuid, 'pc');
   }
 });
 
@@ -753,14 +758,16 @@ test('late invitation approval and grant cannot replace the next invitation or c
       } }),
       connect: (_, __, ui) => {
         old = ui;
-        ui.progress('connecting');
+        ui.progress(''); // Cancellation must not depend on the displayed text.
         return new Promise(() => {});
       }
     }
   });
   page.receiveInvite();
   page.acceptInvite();
+  assert.equal(page.inviteRunning, true);
   page.cancelInvite();
+  assert.equal(page.inviteRunning, false);
   page.receiveInvite();
   const expire = timer();
   assert.equal(typeof expire, 'function');
@@ -771,8 +778,8 @@ test('late invitation approval and grant cannot replace the next invitation or c
   assert.equal(page.inviteCode, '');
 });
 
-test('superseded connection callbacks cannot interfere with the next invitation or a hidden page', async () => {
-  for (const stage of ['lookup', 'success', 'failure', 'refresh', 'request', 'retry', 'reapply', 'quick', 'resume', 'hide']) {
+for (const stage of ['lookup', 'success', 'failure', 'refresh', 'request', 'retry', 'reapply', 'quick', 'resume', 'hide']) {
+  test(`superseded connection cannot update the page after ${stage}`, async () => {
     const { page } = invitePage();
     const events = [];
     const host = { uuid: 'local', isPaired: true, isOnline: true, pairState: 'paired' };
@@ -794,10 +801,8 @@ test('superseded connection callbacks cannot interfere with the next invitation 
         if (stage === 'failure') throw new Error('late error');
       }
     };
-    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
-      enrollmentApproval, PairState: { PAIRED: 'paired' },
+    const PcListActions = loadPcActions({
       ComputerManager: { getInstance: () => ({ getComputer: () => host }) },
-      UI: { get: () => ({ getHostContext: () => ({}) }) },
       NvHttp: { fromComputer: () => ({ async getAppList() {
         interrupt();
         if (stage === 'resume') throw new Error('late failure');
@@ -817,7 +822,7 @@ test('superseded connection callbacks cannot interfere with the next invitation 
           return { state: 'approval', approvalCode: 'abcd1234' };
         }
       }
-    }, ['PcListActions']);
+    });
     page.actions = new PcListActions({
       showConfirmDialog(config) { events.push('dialog'); dialog = config; },
       showInfoDialog() { events.push('error'); }
@@ -832,18 +837,15 @@ test('superseded connection callbacks cannot interfere with the next invitation 
       await new Promise(resolve => setImmediate(resolve));
     }
     assert.deepEqual(events, [], stage);
-    if (stage !== 'hide') assert.equal(page.pendingInvite.record.hostUuid, 'pc', stage);
+    if (stage !== 'hide') assert.equal(page.invite.record.hostUuid, 'pc', stage);
     else assert.equal(page.backgroundPageVisible, false);
-  }
-});
+  });
+}
 
 test('a cancelled open cannot block an invitation or poison a second tap on the same host', async () => {
-  const { EasyTierDirectService: Direct } = loadArkTsModule(
-    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
-      ...bindings, instanceName, EasyTierBridge: { available: () => true }
-    }, ['EasyTierDirectService']);
-  Direct.isFeatureEnabled = async () => true;
-  const direct = Direct.getInstance();
+  const direct = directService({
+    EasyTierBridge: { available: () => true }
+  });
   const pending = [];
   direct.openInternal = async (host, _, check) => {
     await new Promise(resolve => pending.push(resolve));
@@ -873,12 +875,10 @@ test('a cancelled open cannot block an invitation or poison a second tap on the 
 test('route timeout guidance distinguishes a missing host from failed direct connectivity', async () => {
   for (const seen of [false, true]) {
     let now = 10000;
-    const { EasyTierDirectService } = loadArkTsModule(
-      'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
-        ...bindings, Date: { now: () => now },
-        setTimeout: callback => { now += 40000; callback(); }
-      }, ['EasyTierDirectService']);
-    const service = EasyTierDirectService.getInstance();
+    const service = directService({
+      Date: { now: () => now },
+      setTimeout: callback => { now += 40000; callback(); }
+    });
     service.observeRoute = () => ({ hostRoute: seen && now === 10000, directHostRoute: false });
     await assert.rejects(service.waitForDirectRoute({ record: record() }, () => {}),
       seen ? /65 秒.*已发现主机.*防火墙.*NAT/ : /65 秒.*服务已启动.*绑定节点.*两端网络/);
@@ -888,16 +888,12 @@ test('route timeout guidance distinguishes a missing host from failed direct con
 test('temporary tunnel only forwards pairing ports and cannot be leased, published or reused', async () => {
   const removed = [];
   let toml;
-  const { EasyTierDirectService: Direct } = loadArkTsModule(
-    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
-      ...bindings, instanceName, renderEasyTierConfig, writeTrustedHosts() {},
-      EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5,
-      EasyTierBridge: { available: () => true, parseConfig: () => 0,
-        runInstance: text => { toml = text; return 0; },
-        deleteInstance: name => { removed.push(name); return 0; } }
-    }, ['EasyTierDirectService']);
-  Direct.isFeatureEnabled = async () => true;
-  const direct = Direct.getInstance();
+  const direct = directService({
+    renderEasyTierConfig, writeTrustedHosts() {},
+    EasyTierBridge: { available: () => true, parseConfig: () => 0,
+      runInstance: text => { toml = text; return 0; },
+      deleteInstance: name => { removed.push(name); return 0; } }
+  });
   direct.waitForDirectRoute = async () => {};
   const run = callback => direct.withInvitation(record(), { filesDir: '/test' }, Date.now() + 30000,
     () => true, callback);
