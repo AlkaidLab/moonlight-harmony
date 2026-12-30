@@ -65,31 +65,32 @@ export class UsbIsoTransferService {
 
   private static claim(device: usbManager.USBDevice, pipe: usbManager.USBDevicePipe,
     iface: number, micAllowed?: () => boolean): UsbIsoTransferService | null {
-    if (deviceInfo.sdkApiVersion < 18) {
-      return null;
-    }
-    if (device.vendorId !== 0x054c || device.productId !== 0x0ce6 || iface < 0 ||
+    if (deviceInfo.sdkApiVersion < 18 || device.vendorId !== 0x054c || device.productId !== 0x0ce6 || iface < 0 ||
       device.configs.length !== 1) {
+      Logger.warn('UsbIso', `不支持 ISO api=${deviceInfo.sdkApiVersion} device=${device.vendorId.toString(16)}:${device.productId.toString(16)} iface=${iface} configs=${device.configs.length}`);
       return null;
     }
     const settings = device.configs[0].interfaces.filter((item: usbManager.USBInterface) =>
       item.id === iface && item.clazz === 1 && item.subClass === 2);
     const base = settings.find((item: usbManager.USBInterface) => item.alternateSetting === 0);
     if (!base) {
+      Logger.warn('UsbIso', `未找到 AudioStreaming iface=${iface} alt=0 settings=${settings.length}`);
       return null;
     }
     const service = new UsbIsoTransferService(pipe, base, settings);
     service.micAllowed = micAllowed;
     try {
-      if (claimUsbInterface(pipe, base, () => {
+      const rc = claimUsbInterface(pipe, base, () => {
         if (service.closed || service.disabled) return false;
         service.disable(`USB 音频接口冲突 iface=${iface}`);
         service.resumeSelection();
         return true;
-      }) === 0) {
+      });
+      if (rc === 0) {
         Logger.info('UsbIso', `DualSense ISO ${micAllowed ? 'IN' : 'OUT'} 已接管接口 ${iface}`);
         return service;
       }
+      Logger.warn('UsbIso', `申请音频接口失败 iface=${iface} rc=${rc}`);
     } catch (err) {
       Logger.warn('UsbIso', `ISO 初始化失败: ${err}`);
     }
@@ -112,7 +113,10 @@ export class UsbIsoTransferService {
     let fourChannels = false;
     for (let i = 0; i + 2 <= raw.length; i += raw[i]) {
       const len = raw[i];
-      if (len < 2 || i + len > raw.length) return null;
+      if (len < 2 || i + len > raw.length) {
+        Logger.warn('UsbIso', `描述符无效 offset=${i} len=${len} total=${raw.length}`);
+        return null;
+      }
       const type = raw[i + 1];
       if (type === 4) {
         iface = len >= 9 && raw[i + 5] === 1 && raw[i + 6] === 2 ? raw[i + 2] : -1;
@@ -125,8 +129,15 @@ export class UsbIsoTransferService {
         fourChannels = raw[i + 3] === 1 && raw[i + 4] === 4 && raw[i + 5] === 2 &&
           raw[i + 6] === 16 && raw[i + 7] === 1 && raw[i + 8] === 0x80 &&
           raw[i + 9] === 0xbb && raw[i + 10] === 0;
-      } else if (type === 5 && len >= 7 && alt > 0 && pcm && fourChannels && raw[i + 2] === 1 &&
-        (raw[i + 3] & 3) === 1 && (raw[i + 4] | (raw[i + 5] << 8)) >= Ds5Pcm.PACKET_BYTES && raw[i + 6] === 1) {
+      } else if (type === 5 && len >= 7 && alt > 0 && (raw[i + 2] & 0x80) === 0) {
+        const ep = raw[i + 2];
+        const attr = raw[i + 3];
+        const maxPacket = raw[i + 4] | (raw[i + 5] << 8);
+        const interval = raw[i + 6];
+        Logger.info('UsbIso', `PCM 候选 iface=${iface} alt=${alt} pcm=${pcm} 4ch16bit48k=${fourChannels} ep=${ep} attr=${attr} wMaxPacketSize=${maxPacket} bInterval=${interval}`);
+        // 1 ms on DualSense: one full-speed frame or 2^(4-1) high-speed microframes.
+        if (!pcm || !fourChannels || ep !== 1 || (attr & 3) !== 1 ||
+          maxPacket < Ds5Pcm.PACKET_BYTES || (interval !== 1 && interval !== 4)) continue;
         const service = UsbIsoTransferService.claim(device, pipe, iface);
         if (!service) return null;
         service.handle({ op: 'select', seq: 0, setting: alt, endpoint: 1, packets: 0,
@@ -136,6 +147,7 @@ export class UsbIsoTransferService {
         return null;
       }
     }
+    Logger.warn('UsbIso', `未匹配 DualSense PCM ISO OUT 描述符 bytes=${raw.length}`);
     return null;
   }
 
@@ -146,8 +158,12 @@ export class UsbIsoTransferService {
     }
     this.handle({ op: 'submit', seq, setting: this.selected, endpoint: 1, packets: Ds5Pcm.PACKETS, data },
       (status: number, results?: ArrayBuffer) => {
-        complete(status === 0 && !!results && results.byteLength === Ds5Pcm.PACKETS * Int32Array.BYTES_PER_ELEMENT &&
-          new Int32Array(results).every((bytes: number) => bytes === Ds5Pcm.PACKET_BYTES));
+        const sizes = results && results.byteLength === Ds5Pcm.PACKETS * Int32Array.BYTES_PER_ELEMENT ?
+          new Int32Array(results) : null;
+        const ok = status === 0 && !!sizes &&
+          sizes.every((bytes: number) => bytes === Ds5Pcm.PACKET_BYTES);
+        if (!ok) Logger.warn('UsbIso', `PCM 写入异常 seq=${seq} status=${status} sizes=${sizes?.join(',')}`);
+        complete(ok);
       });
   }
 
@@ -209,11 +225,12 @@ export class UsbIsoTransferService {
           done(-5);
           return;
         }
-        const ok = usbManager.setInterface(this.pipe, setting) === 0;
+        const rc = usbManager.setInterface(this.pipe, setting);
+        const ok = rc === 0;
         if (ok) {
           this.selected = cmd.setting;
         }
-        Logger.info('UsbIso', `SET_INTERFACE iface=${this.base.id} alt=${cmd.setting} ok=${ok}`);
+        Logger.info('UsbIso', `SET_INTERFACE iface=${this.base.id} alt=${cmd.setting} rc=${rc}`);
         done(ok ? 0 : -5);
         return;
       }
@@ -253,7 +270,7 @@ export class UsbIsoTransferService {
             return;
           }
           if (err || !result || result.status !== 0 || result.isoPacketDescs?.length !== cmd.packets) {
-            this.disable('系统未返回有效的 ISO 分包结果');
+            this.disable(`ISO 分包结果无效 err=${err?.code} status=${result?.status} packets=${result?.isoPacketDescs?.length}/${cmd.packets}`);
             done(-5);
             return;
           }
