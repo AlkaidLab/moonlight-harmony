@@ -534,9 +534,9 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
 function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
-  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite', 'clearInviteTimer', 'leaveConnectionPage',
+  const methods = ['onPageHide', 'showConfirmDialog', 'receiveInvite', 'cancelInvite', 'clearInviteTimer', 'leaveConnectionPage',
     'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite', 'async handleQrPairing'].map(name => {
-    const start = source.indexOf(`  private ${name}(`);
+    const start = source.indexOf(name === 'onPageHide' ? '  onPageHide(' : `  private ${name}(`);
     assert.ok(start >= 0, name);
     return source.slice(start, source.indexOf('\n  }', start) + 4);
   });
@@ -544,6 +544,7 @@ function invitePage(overrides = {}) {
   const opened = [];
   const closed = [];
   const Page = vm.runInNewContext(stripTypes(`(class Page {\n${methods.join('\n')}\n})`), {
+    deviceInfo: { sdkApiVersion: 24 }, VisibilityChangeReason: { APP_STATE: 2 },
     RemoteInviteInbox: { take: () => 'fixture' },
     RemoteInviteService: { parse: () => ({
       expiresAt: Date.now() + 5000,
@@ -567,9 +568,10 @@ function invitePage(overrides = {}) {
   page.backgroundPageVisible = true;
   page.invite = null;
   page.preflight = { stop() {} };
+  page.cancelPreload = page.cancelDeferredRefresh = page.stopShakeDetection = () => {};
   page.viewModel = { computers: [] };
   page.computerManager = {
-    getComputer: () => null, getComputers: async () => [], init: async () => {},
+    getComputer: () => null, getComputers: async () => [], init: async () => {}, stopPolling() {},
     setOnComputerListChangedListener() {}, startBackgroundScan() {}, refreshAllComputers: async () => {}, startPolling() {}
   };
   page.syncViewModelFromManager = () => {};
@@ -642,6 +644,34 @@ test('first launch resumes restore once after invalid, cancelled or expired invi
   }
 });
 
+test('only backgrounding preserves a pending enrollment confirmation', async () => {
+  for (const [reason, top, expected] of [
+    [2, 'PcListPageV2', 2], [0, 'PcListPageV2', 1], [1, 'PcListPageV2', 1],
+    [undefined, 'PcListPageV2', 2], [undefined, 'SettingsPageV2', 1]
+  ]) {
+    const { page } = invitePage({
+      deviceInfo: { sdkApiVersion: reason === undefined ? 12 : 24 },
+      AppNav: { stack: { getAllPathName: () => [top] } }
+    });
+    let attempts = 0;
+    let confirm;
+    const PcListActions = loadPcActions({
+      EasyTierEnrollmentService: { async enrollPairedHost(_, __, reapply) {
+        assert.equal(reapply, true);
+        attempts++;
+        return { state: 'approval', approvalCode: 'abcd1234' };
+      } }
+    });
+    page.actions = new PcListActions({ showConfirmDialog(dialog) { confirm = dialog.confirmButton; } });
+    await page.actions.connectDirect({ uuid: 'pc' }, 'request');
+    page.onPageHide(reason);
+    page.backgroundPageVisible = true;
+    confirm.onClick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(attempts, expected, `reason=${reason}, top=${top}`);
+  }
+});
+
 test('late local pairing results cannot dismiss the invitation PIN or navigate away', async () => {
   for (const outcome of ['paired', 'wrong', 'error']) {
     const { page, opened } = invitePage({
@@ -701,7 +731,7 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
     page.computerManager = {
       addComputer: async () => { step('add'); return host; },
       updateComputer: async () => step('save'),
-      getComputer: uuid => uuid === host.uuid ? host : null
+      stopPolling() {}, getComputer: uuid => uuid === host.uuid ? host : null
     };
     const PcListActions = loadPcActions({
       PMPairState: { PAIRED: 'paired' },
@@ -726,6 +756,8 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
     const pairing = page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
     await new Promise(resolve => setImmediate(resolve));
     if (interrupt === 'retry') {
+      page.onPageHide(2);
+      page.backgroundPageVisible = true;
       approval.confirmButton.onClick();
       await pairing;
       assert.deepEqual(events.slice(-3), ['approval', 'enroll', 'navigate']);
@@ -785,7 +817,7 @@ for (const stage of ['lookup', 'success', 'failure', 'refresh', 'request', 'retr
     const host = { uuid: 'local', isPaired: true, isOnline: true, pairState: 'paired' };
     let dialog;
     const interrupt = () => {
-      if (stage === 'hide') page.leaveConnectionPage();
+      if (stage === 'hide') page.onPageHide(2);
       else page.receiveInvite();
       events.length = 0;
     };

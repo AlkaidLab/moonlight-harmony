@@ -9,6 +9,7 @@
  */
 
 import { PcDirectPreflight } from '../viewmodel/PcDirectPreflight';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
 import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
@@ -520,8 +521,15 @@ struct PcListPageV2 {
     this.startShakeDetection();
   }
 
-  onPageHide(): void {
-    this.leaveConnectionPage();
+  onPageHide(reason?: VisibilityChangeReason): void {
+    // API 21 以前没有隐藏原因，退到后台时电脑列表仍在栈顶。
+    let background: boolean;
+    if (deviceInfo.sdkApiVersion >= 21) {
+      background = reason === VisibilityChangeReason.APP_STATE;
+    } else {
+      background = AppNav.stack.getAllPathName().pop() === 'PcListPageV2';
+    }
+    this.leaveConnectionPage(background);
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -658,7 +666,7 @@ struct PcListPageV2 {
     }
     .hideTitleBar(true)
     .onShown(() => this.onPageShow())
-    .onHidden(() => this.onPageHide())
+    .onHidden((reason) => this.onPageHide(reason))
     .onBackPressed(() => {
       if (this.invite) {
         this.cancelInvite();
@@ -1029,9 +1037,9 @@ struct PcListPageV2 {
     this.inviteDialogController.open();
   }
 
-  private leaveConnectionPage(): void {
+  private leaveConnectionPage(background: boolean = false): void {
     this.backgroundPageVisible = false;
-    this.actions?.invalidateConnectionTasks();
+    this.actions?.invalidateConnectionTasks(background);
     this.showPinDialog = false;
     this.currentPin = '';
     this.cancelInvite();

@@ -66,6 +66,7 @@ export class PcListActions {
   private computerManager: ComputerManager;
   private ui: PcListUICallbacks;
   private connectionEpoch: number = 0;
+  private awaitingApproval: boolean = false;
 
   constructor(ui: PcListUICallbacks) {
     this.computerManager = ComputerManager.getInstance();
@@ -105,7 +106,7 @@ export class PcListActions {
         : await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context, action === 'request');
       if (!current()) return;
       if (result.state === 'refreshRejected') {
-        this.ui.showConfirmDialog({
+        this.showEnrollmentDialog(current, {
           title: '需要重新申请异地直连',
           message: `${result.message} 重新申请会在主机上发起授权请求，不影响局域网配对。`,
           confirmButton: { text: '重新申请', onClick: () => { if (current()) this.connectDirect(computer, 'request'); } },
@@ -117,7 +118,7 @@ export class PcListActions {
         if (current()) this.connectDirect(computer, action === 'connect' ? 'connect' : 'request');
       });
       if (approval) {
-        this.ui.showConfirmDialog(approval);
+        this.showEnrollmentDialog(current, approval);
         return;
       }
       if (result.state !== 'enrolled') {
@@ -207,14 +208,30 @@ export class PcListActions {
     }
   }
 
-  /** 页面隐藏或新邀请接管时，旧任务仍可保存结果，但不能再操作界面。 */
-  invalidateConnectionTasks(): void {
+  /** 只有等待用户确认的授权弹窗可跨前后台保留，网络请求仍按原规则失效。 */
+  private showEnrollmentDialog(current: () => boolean, dialog: ConfirmDialogConfig): void {
+    const finish = (callback: () => void): () => void => {
+      return (): void => {
+        if (current()) this.awaitingApproval = false;
+        callback();
+      };
+    };
+    dialog.confirmButton.onClick = finish(dialog.confirmButton.onClick);
+    if (dialog.cancelButton) dialog.cancelButton.onClick = finish(dialog.cancelButton.onClick);
+    this.awaitingApproval = true;
+    this.ui.showConfirmDialog(dialog);
+  }
+
+  invalidateConnectionTasks(background: boolean = false): void {
+    if (background && this.awaitingApproval) return;
+    this.awaitingApproval = false;
     this.connectionEpoch++;
   }
 
   /** 配对、直连、授权与串流共用一个代次，只有最新任务能更新界面或跳转。 */
   private beginConnectionTask(): () => boolean {
-    const epoch = ++this.connectionEpoch;
+    this.invalidateConnectionTasks();
+    const epoch = this.connectionEpoch;
     return (): boolean => epoch === this.connectionEpoch;
   }
 
@@ -470,7 +487,7 @@ export class PcListActions {
       if (result.state === 'approval') {
         const retry = await new Promise<boolean>((resolve) => {
           const dialog = enrollmentApproval(result, () => resolve(true), () => resolve(false));
-          if (dialog) this.ui.showConfirmDialog(dialog);
+          if (dialog) this.showEnrollmentDialog(current, dialog);
           else resolve(false);
         });
         if (retry) continue;
