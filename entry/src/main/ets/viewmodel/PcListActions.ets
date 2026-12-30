@@ -205,14 +205,19 @@ export class PcListActions {
     this.pairingEpoch++;
   }
 
+  /** PIN 和二维码配对共用同一代次，只有最新任务可以继续操作界面。 */
+  beginPairing(): () => boolean {
+    const epoch = ++this.pairingEpoch;
+    return (): boolean => epoch === this.pairingEpoch;
+  }
+
   /** 配对 */
   async pairWithComputer(computer: ObservableComputer): Promise<void> {
     if (!computer.isOnline) {
       ToastQueue.show({ message: '电脑离线，无法配对' });
       return;
     }
-    const epoch = ++this.pairingEpoch;
-    const current = (): boolean => epoch === this.pairingEpoch;
+    const current = this.beginPairing();
     const pin = PairingManager.generatePin();
     this.ui.showPinDialog(pin, computer.name);
     try {

@@ -1181,6 +1181,12 @@ struct PcListPageV2 {
       return;
     }
 
+    const actions = this.actions;
+    if (!actions || this.pendingInvite || this.inviteMessage || this.showPinDialog) {
+      ToastQueue.show({ message: '请先完成当前配对' });
+      return;
+    }
+    const current = actions.beginPairing();
     const address = portStr ? `${host}:${portStr}` : host;
     ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
 
@@ -1188,6 +1194,7 @@ struct PcListPageV2 {
       // 1. 添加电脑
       const computer = await this.computerManager.addComputer(address);
       this.syncViewModelFromManager();
+      if (!current()) return;
 
       if (computer.pairState === PairState.PAIRED) {
         ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
@@ -1201,6 +1208,8 @@ struct PcListPageV2 {
         selectBestAddress(computer), computer.uuid, context, computer.httpPort
       );
       const result = await pairingManager.pair(pin);
+      // 配对已经在主机端成功时仍保存证书，后续界面操作仅属于当前任务。
+      if (!current() && result.state !== PMPairState.PAIRED) return;
 
       if (result.state === PMPairState.PAIRED) {
         let serverCertBase64 = '';
@@ -1213,10 +1222,12 @@ struct PcListPageV2 {
           pairName: result.pairName || ''
         });
         this.syncViewModelFromManager();
+        if (!current()) return;
         ToastQueue.show({ message: `已成功配对 ${serverName}！` });
         const latest = this.computerManager.getComputer(computer.uuid);
         if (latest) {
-          await this.actions?.tryEnrollAfterPairing(latest);
+          await actions.tryEnrollAfterPairing(latest, current);
+          if (!current()) return;
         }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
@@ -1227,6 +1238,7 @@ struct PcListPageV2 {
         ToastQueue.show({ message: `配对失败: ${result.state}`, duration: 2000 });
       }
     } catch (error) {
+      if (!current()) return;
       ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
     }
   }

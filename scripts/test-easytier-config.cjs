@@ -479,7 +479,7 @@ function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
   const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite',
-    'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite'].map(name => {
+    'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite', 'async handleQrPairing'].map(name => {
     const start = source.indexOf(`  private ${name}(`);
     assert.ok(start >= 0, name);
     return source.slice(start, source.indexOf('\n  }', start) + 4);
@@ -616,6 +616,44 @@ test('late local pairing results cannot dismiss the invitation PIN or navigate a
     assert.equal(page.showPinDialog, true, outcome);
     assert.equal(saved, outcome === 'paired');
     assert.equal(navigated, false);
+  }
+});
+
+test('a newer invitation takes ownership during QR discovery, pairing, saving or enrollment', async () => {
+  for (const interrupt of ['add', 'pair', 'save', 'enroll', 'none']) {
+    const events = [];
+    const host = { uuid: 'qr-host', pairState: 'unpaired' };
+    const step = name => {
+      events.push(name);
+      if (interrupt === name) page.receiveInvite();
+    };
+    const { page } = invitePage({
+      PairState: { PAIRED: 'paired' }, PMPairState: { PAIRED: 'paired' },
+      selectBestAddress: () => '192.0.2.1',
+      PairingManager: class {
+        async pair() { step('pair'); return { state: 'paired' }; }
+      },
+      AppNav: { push() { events.push('navigate'); } }
+    });
+    page.computerManager = {
+      addComputer: async () => { step('add'); return host; },
+      updateComputer: async () => step('save'),
+      getComputer: uuid => uuid === host.uuid ? host : null
+    };
+    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+      ComputerManager: { getInstance: () => page.computerManager },
+      UI: { get: () => ({ getHostContext: () => ({}) }) },
+      EasyTierEnrollmentService: { enrollAfterPairing: async () => {
+        step('enroll');
+        return { state: 'approval', approvalCode: 'abcd1234' };
+      } }
+    }, ['PcListActions']);
+    page.actions = new PcListActions({ showConfirmDialog: () => events.push('approval') });
+    await page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
+    const expected = ['add', 'pair', 'save', 'enroll', 'approval', 'navigate'];
+    const count = { add: 1, pair: 3, save: 3, enroll: 4, none: 6 }[interrupt];
+    assert.deepEqual(events, expected.slice(0, count), interrupt);
+    if (interrupt !== 'none') assert.equal(page.pendingInvite.record.hostUuid, 'pc');
   }
 });
 
