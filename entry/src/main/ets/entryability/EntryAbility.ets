@@ -9,6 +9,7 @@
  */
 
 import { AbilityConstant, ApplicationStateChangeCallback, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { RemoteInviteInbox } from '../common/RemoteInviteInbox';
 import { window, display } from '@kit.ArkUI';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { AppStateService } from '../service/AppStateService';
@@ -26,7 +27,12 @@ export default class EntryAbility extends UIAbility {
   private appStateCallback: ApplicationStateChangeCallback | null = null;
   private mainWindow: window.Window | null = null;
 
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    RemoteInviteInbox.offer(want.uri ?? '');
+  }
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    RemoteInviteInbox.offer(want.uri ?? '');
     Logger.info(TAG, 'Ability onCreate');
 
     // 初始化 PreferencesUtil

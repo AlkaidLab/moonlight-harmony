@@ -88,9 +88,8 @@ function isPrintableNetworkName(name: string): boolean {
 
 /**
  * 校验 discovery peer URI。
- * @param allowTcp 备用 peer 允许 tcp://，主 peer 只允许 udp://。
  */
-function isDiscoveryPeer(value: string, allowTcp: boolean): boolean {
+function isDiscoveryPeer(value: string): boolean {
   if (value.length < 1 || value.length > 512) {
     return false;
   }
@@ -100,11 +99,8 @@ function isDiscoveryPeer(value: string, allowTcp: boolean): boolean {
       return false;
     }
   }
-  const match = value.match(/^(udp|tcp):\/\/(\[[0-9A-Fa-f:.%]+\]|[^:/?#]+):([0-9]{1,5})$/);
+  const match = value.match(/^(udp|tcp):\/\/(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9._-]+):([0-9]{1,5})$/);
   if (!match) {
-    return false;
-  }
-  if (match[1] === 'tcp' && !allowTcp) {
     return false;
   }
   const port = Number(match[3]);
@@ -154,7 +150,7 @@ export function validateEasyTierConfiguration(config: EasyTierConfiguration): bo
   if (!Number.isInteger(config.httpPort) || config.httpPort < 6 || config.httpPort > 65514) {
     return false;
   }
-  if (!isDiscoveryPeer(config.discoveryPeer, false)) {
+  if (!isDiscoveryPeer(config.discoveryPeer)) {
     return false;
   }
   const backups = config.discoveryBackupPeers ?? [];
@@ -164,7 +160,7 @@ export function validateEasyTierConfiguration(config: EasyTierConfiguration): bo
   const seen = new Set<string>();
   seen.add(config.discoveryPeer);
   for (const peer of backups) {
-    if (!isDiscoveryPeer(peer, true) || seen.has(peer)) {
+    if (!isDiscoveryPeer(peer) || seen.has(peer)) {
       return false;
     }
     seen.add(peer);
@@ -224,7 +220,7 @@ export function instanceName(hostUuid: string): string {
 /** 渲染 EasyTier TOML。loopback 默认 127.0.0.3；系统不允许绑定 127.0.0.3 时回退 127.0.0.1。 */
 export function renderEasyTierConfig(instance: string, record: EasyTierEnrollmentRecord,
   privateKeyHex: string, trustedHostsPath: string,
-  loopback: string = EASYTIER_LOOPBACK): string {
+  loopback: string = EASYTIER_LOOPBACK, pairingOnly: boolean = false): string {
   const config = record.configuration;
   if (!validateEasyTierConfiguration(config)) {
     throw new Error('EasyTier 配置校验失败');
@@ -269,10 +265,10 @@ export function renderEasyTierConfig(instance: string, record: EasyTierEnrollmen
     lines.push(`bind_addr = ${tomlQuote(`${loopback}:${port}`)}`);
     lines.push(`dst_addr = ${tomlQuote(`${config.hostVirtualIpv4}:${port}`)}`);
   };
-  for (const offset of TCP_OFFSETS) {
+  for (const offset of pairingOnly ? [EASYTIER_HTTPS_OFFSET, 0] : TCP_OFFSETS) {
     forward('tcp', offset);
   }
-  for (const offset of UDP_OFFSETS) {
+  for (const offset of pairingOnly ? [] : UDP_OFFSETS) {
     forward('udp', offset);
   }
 

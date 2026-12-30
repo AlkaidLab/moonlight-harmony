@@ -10,7 +10,8 @@
  *   POST /api/v1/easytier-enrollment/complete
  *     {version:1, challenge, client_public_key, proof}
  *     -> {version:1, network_name, host_public_key, host_virtual_ipv4,
- *         client_virtual_ipv4, discovery_peer, http_port}
+ *         client_virtual_ipv4, discovery_peers, client_public_key, client_private_key, http_port}
+ *   旧主机返回 discovery_peer，沿用证明密钥。
  *
  * 两个请求都走已配对的 HTTPS：客户端证书证明 GameStream 身份，服务端证书
  * 必须与本地保存的 serverCert 完全一致（证书固定），防止公网/域名场景下
@@ -20,7 +21,7 @@
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { StringUtil } from '../../utils/StringUtil';
 import { formatAddressForUrl } from '../../utils/NetHelper';
-import { EasyTierBridge } from '../jni/EasyTierBridge';
+import { EasyTierBridge, EasyTierDeviceKey } from '../jni/EasyTierBridge';
 import { EasyTierEnrollmentStore } from './EasyTierEnrollmentStore';
 import { validateEasyTierConfiguration } from './EasyTierConfig';
 import { EasyTierConfiguration, EasyTierEnrollmentRecord } from './EasyTierTypes';
@@ -56,18 +57,14 @@ export type EnrollmentProtocolResult =
   EnrollmentUnsupportedResult | EnrollmentFailedResult;
 
 interface ChallengeResponse {
+  peerList: boolean;
   challenge: string;
   hostEphemeralPublicKey: string;
 }
 
-interface CompleteResponse {
-  networkName: string;
-  hostPublicKeyHex: string;
-  hostVirtualIpv4: string;
-  clientVirtualIpv4: string;
-  discoveryPeer: string;
-  httpPort: number;
-  backupPeers: string[];
+export interface CompleteResponse {
+  issuedKey?: EasyTierDeviceKey;
+  configuration: EasyTierConfiguration;
 }
 
 interface ChallengeResult {
@@ -100,6 +97,7 @@ type EnrollmentPostResult =
   ChallengeResult | CompleteResult | ApprovalResult | UnsupportedResult | FailedResult;
 
 interface ChallengeJson {
+  peer_list_version?: number;
   version?: number | string;
   challenge?: string;
   host_ephemeral_public_key?: string;
@@ -112,6 +110,9 @@ interface CompleteJson {
   host_virtual_ipv4?: string;
   client_virtual_ipv4?: string;
   discovery_peer?: string;
+  discovery_peers?: string[];
+  client_public_key?: string;
+  client_private_key?: string;
   http_port?: number | string;
 }
 
@@ -163,7 +164,8 @@ export class EasyTierEnrollmentClient {
    */
   static async enroll(hostUuid: string, serverCertBase64: string, clientCertPem: string,
     clientCertPath: string, clientKeyPath: string, lanAddress: string, httpsPort: number,
-    allowHostKeyChange: boolean): Promise<EnrollmentProtocolResult> {
+    allowHostKeyChange: boolean, invitation?: EasyTierEnrollmentRecord,
+    check?: () => void): Promise<EnrollmentProtocolResult> {
     if (!hostUuid || !serverCertBase64 || !lanAddress) {
       return failed('缺少主机身份');
     }
@@ -183,6 +185,7 @@ export class EasyTierEnrollmentClient {
 
     const session = EasyTierEnrollmentClient.createSession(serverCertBase64, clientCertPath, clientKeyPath);
     try {
+      check?.();
       const baseUrl = `https://${formatAddressForUrl(lanAddress)}:${httpsPort}`;
       const challenge = await EasyTierEnrollmentClient.post(session, baseUrl, 'challenge', '{}');
       if (challenge.kind === 'approval') {
@@ -202,6 +205,7 @@ export class EasyTierEnrollmentClient {
         return unsupported('主机 Sunshine 版本不支持异地直连，请升级 Sunshine');
       }
 
+      check?.();
       const proof = EasyTierBridge.createProof(challenge.body.challenge,
         challenge.body.hostEphemeralPublicKey, identity.devicePrivateKeyHex,
         identity.clientPublicKeyHex);
@@ -228,25 +232,32 @@ export class EasyTierEnrollmentClient {
         return failed('开通配置响应类型错误');
       }
 
-      const config: EasyTierConfiguration = {
-        networkName: complete.body.networkName,
-        hostPublicKeyHex: complete.body.hostPublicKeyHex,
-        hostVirtualIpv4: complete.body.hostVirtualIpv4,
-        clientVirtualIpv4: complete.body.clientVirtualIpv4,
-        discoveryPeer: complete.body.discoveryPeer,
-        httpPort: complete.body.httpPort,
-        discoveryBackupPeers: complete.body.backupPeers
-      };
-      if (!validateEasyTierConfiguration(config)) {
-        return failed('主机下发的 EasyTier 配置无效');
+      const config = complete.body.configuration;
+      const issued = complete.body.issuedKey;
+      if (invitation && (!issued || issued.publicKeyHex === invitation.clientPublicKeyHex ||
+        config.hostPublicKeyHex !== invitation.configuration.hostPublicKeyHex)) {
+        return failed('主机身份变化或未签发正式凭据');
+      }
+      if (challenge.body.peerList && !issued) {
+        return failed('主机未返回完整的异地直连凭据');
+      }
+      // 原生证明函数会从私钥推导并核对公钥。这里只在本地验证，不发送第二份证明。
+      if (issued && !EasyTierBridge.createProof(challenge.body.challenge, challenge.body.hostEphemeralPublicKey,
+        issued.privateKeyHex, issued.publicKeyHex)) {
+        return failed('主机签发的设备密钥无效');
       }
       if (!allowHostKeyChange && identity.configuration.hostPublicKeyHex &&
-        complete.body.hostPublicKeyHex !== identity.configuration.hostPublicKeyHex) {
+        config.hostPublicKeyHex !== identity.configuration.hostPublicKeyHex) {
         return failed('主机 EasyTier 身份已变化，请重新配对');
       }
       try {
+        const tunnelKey: EasyTierDeviceKey = issued ?? {
+          publicKeyHex: identity.clientPublicKeyHex,
+          privateKeyHex: identity.devicePrivateKeyHex
+        };
+        check?.();
         const record = await EasyTierEnrollmentStore.activate(hostUuid, serverCertBase64,
-          clientCertPem, identity.clientPublicKeyHex, identity.devicePrivateKeyHex, config);
+          clientCertPem, identity.clientPublicKeyHex, tunnelKey, config);
         return enrolled(record);
       } catch (err) {
         return failed(`保存开通记录失败: ${(err as Error).message}`);
@@ -334,9 +345,14 @@ export class EasyTierEnrollmentClient {
       }
       return postFailed('主机要求确认，但确认码无效');
     }
-    if (response.statusCode === 403 || response.statusCode === 404 ||
-      response.statusCode === 503) {
-      return postUnsupported('主机不支持异地直连或已拒绝开通');
+    if (response.statusCode === 403) {
+      return postUnsupported('主机拒绝开通，请检查配对和设备授权');
+    }
+    if (response.statusCode === 404) {
+      return postUnsupported('主机未开启或不支持异地直连');
+    }
+    if (response.statusCode === 503) {
+      return postUnsupported('主机异地直连服务暂不可用，请检查运行状态和节点配置');
     }
     if (response.statusCode !== 200) {
       return postFailed(`开通请求失败: HTTP ${response.statusCode}`);
@@ -375,15 +391,19 @@ export class EasyTierEnrollmentClient {
       if (challenge === '0'.repeat(64) || key === '0'.repeat(64)) {
         return null;
       }
-      return { challenge: challenge, hostEphemeralPublicKey: key };
+      if (parsed.peer_list_version !== undefined && parsed.peer_list_version !== 1) {
+        return null;
+      }
+      return { challenge: challenge, hostEphemeralPublicKey: key, peerList: parsed.peer_list_version === 1 };
     } catch (_err) {
       return null;
     }
   }
 
-  private static parseComplete(text: string, backupPeers: string[]): CompleteResponse | null {
+  /** 邀请内嵌配置与开通响应共用同一套节点、端口和密钥格式校验。 */
+  static parseComplete(input: string | Object, backupPeers: string[]): CompleteResponse | null {
     try {
-      const parsed = JSON.parse(text) as CompleteJson;
+      const parsed = (typeof input === 'string' ? JSON.parse(input) : input) as CompleteJson;
       if (Number(parsed.version) !== 1) {
         return null;
       }
@@ -391,7 +411,26 @@ export class EasyTierEnrollmentClient {
       const hostKey = parsed.host_public_key;
       const hostIp = parsed.host_virtual_ipv4;
       const clientIp = parsed.client_virtual_ipv4;
-      const peer = parsed.discovery_peer;
+      let peer = parsed.discovery_peer;
+      let issuedKey: EasyTierDeviceKey | undefined = undefined;
+      const peers = parsed.discovery_peers;
+      const pub = parsed.client_public_key;
+      const secret = parsed.client_private_key;
+      if (peers !== undefined || pub !== undefined || secret !== undefined) {
+        if (!Array.isArray(peers) || peers.length < 1 || peers.length > 3 ||
+          typeof pub !== 'string' || typeof secret !== 'string' ||
+          !/^[0-9a-f]{64}$/.test(pub) || !/^[0-9a-f]{64}$/.test(secret) ||
+          pub === hostKey || pub === '0'.repeat(64) || secret === '0'.repeat(64)) {
+          return null;
+        }
+        for (const address of peers) {
+          if (typeof address !== 'string') {
+            return null;
+          }
+        }
+        peer = peers[0];
+        issuedKey = { publicKeyHex: pub, privateKeyHex: secret };
+      }
       const rawPort = parsed.http_port;
       if (typeof networkName !== 'string' || typeof hostKey !== 'string' ||
         typeof hostIp !== 'string' || typeof clientIp !== 'string' || typeof peer !== 'string') {
@@ -409,15 +448,17 @@ export class EasyTierEnrollmentClient {
           uniquePeers.push(backup);
         }
       }
-      return {
+      const configuration: EasyTierConfiguration = {
         networkName: networkName,
         hostPublicKeyHex: hostKey,
         hostVirtualIpv4: hostIp,
         clientVirtualIpv4: clientIp,
         discoveryPeer: peer,
         httpPort: port,
-        backupPeers: uniquePeers
+        discoveryBackupPeers: peers !== undefined ? peers.slice(1) : uniquePeers
       };
+      if (!validateEasyTierConfiguration(configuration)) return null;
+      return { configuration: configuration, issuedKey: issuedKey };
     } catch (_err) {
       return null;
     }

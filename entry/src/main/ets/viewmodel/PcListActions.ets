@@ -91,18 +91,18 @@ export class PcListActions {
   }
 
   /** 尝试建立异地直连并进入应用列表。 */
-  async connectDirect(computer: ObservableComputer): Promise<void> {
+  async connectDirect(computer: ObservableComputer, refreshOnly: boolean = false): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const computerInfo = this.computerManager.getComputer(computer.uuid);
     if (!computerInfo) {
       return;
     }
-    const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
+    const enrolled = !refreshOnly && await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
     if (!enrolled) {
       const result = await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
       if (result.state === 'approval' && result.approvalCode) {
         this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-          this.connectDirect(computer);
+          this.connectDirect(computer, refreshOnly);
         });
         return;
       }
@@ -113,6 +113,10 @@ export class PcListActions {
         });
         return;
       }
+    }
+    if (refreshOnly) {
+      ToastQueue.show({ message: '异地直连授权和节点已更新' });
+      return;
     }
     ToastQueue.show({ message: '正在建立异地直连…', duration: 1500 });
     try {
@@ -417,7 +421,7 @@ export class PcListActions {
   private showEnrollmentApprovalDialog(code: string, retry: () => void): void {
     this.ui.showConfirmDialog({
       title: '允许此设备异地直连',
-      message: `请在 Sunshine 确认一次，核对码 ${code}。开通前请保持同一局域网。`,
+      message: `请在主机的 Foundation Sunshine 本地面板核对设备并批准，核对码 ${code}。开通前请保持同一局域网。`,
       confirmButton: {
         text: '我已完成授权',
         onClick: retry

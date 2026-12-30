@@ -9,6 +9,7 @@
  */
 
 import { AppNav } from '../common/AppNav';
+import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
 import { ComputerManager } from '../service/ComputerManager';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
 import { parseAddressAndPort } from '../utils/NetHelper';
@@ -332,7 +333,7 @@ struct AddPcPageV2 {
       Column() {
         // 标签
         Row() {
-          Text('主机地址')
+          Text('主机地址或远程邀请')
             .fontSize(AppSizes.FontCaption)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.inputFocused ? AppColors.Primary : AppColors.TextSecondary)
@@ -349,7 +350,7 @@ struct AddPcPageV2 {
             .margin({ right: AppSpacing.Medium })
             .animation({ duration: AppAnimation.Fast })
 
-          TextInput({ placeholder: '192.168.1.100 或 hostname', text: this.ipAddress })
+          TextInput({ placeholder: '输入 IP、域名或粘贴邀请链接', text: this.ipAddress })
             .layoutWeight(1)
             .height(44)
             .fontSize(AppSizes.FontBody)
@@ -401,7 +402,7 @@ struct AddPcPageV2 {
 
         // 端口提示
         if (!this.errorMessage && this.ipAddress.length === 0) {
-          Text('支持 IPv4、IPv6 和自定义端口（如 :47989）')
+          Text('支持 IPv4、IPv6、自定义端口和 Sunshine 远程邀请')
             .fontSize(11)
             .fontColor(AppColors.TextTertiary)
             .margin({ top: AppSpacing.XSmall })
@@ -536,6 +537,10 @@ struct AddPcPageV2 {
 
   private validateInput(): void {
     const value = this.ipAddress.trim();
+    if (value.startsWith('moonlight:')) {
+      this.isValidInput = value.startsWith(INVITE_PREFIX);
+      return;
+    }
     
     if (!value) {
       this.isValidInput = false;
@@ -585,6 +590,13 @@ struct AddPcPageV2 {
       return;
     }
 
+    if (this.ipAddress.trim().startsWith(INVITE_PREFIX)) {
+      RemoteInviteInbox.offer(this.ipAddress.trim());
+      this.ipAddress = '';
+      this.isValidInput = false;
+      AppNav.pop();
+      return;
+    }
     this.isAdding = true;
     this.errorMessage = '';
 

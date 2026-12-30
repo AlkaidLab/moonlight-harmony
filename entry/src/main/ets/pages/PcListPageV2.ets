@@ -11,6 +11,9 @@
 import { PcDirectPreflight } from '../viewmodel/PcDirectPreflight';
 import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
+import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
+import { RemoteInviteService, RemoteInvite } from '../service/easytier/RemoteInviteService';
+import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
 import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
@@ -52,6 +55,13 @@ import { UI } from '../common/UI';
  */
 @Component
 struct PcListPageV2 {
+  @StorageProp('remoteInviteRevision') @Watch('receiveInvite') inviteRevision: number = 0;
+  @State inviteMessage: string = '';
+  @State inviteCode: string = '';
+  private inviteEpoch: number = 0;
+  private inviteAnswer: ((accepted: boolean) => void) | null = null;
+  private inviteTimer: number = -1;
+  private pendingInvite: RemoteInvite | null = null;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -307,7 +317,7 @@ struct PcListPageV2 {
       this.isInitializing = false;
 
       // 首次安装检测：提示从备份恢复
-      this.checkFirstLaunchRestore();
+      if (!this.receiveInvite()) this.checkFirstLaunchRestore();
 
       // 异步刷新状态
       this.computerManager.refreshAllComputers().then(() => {
@@ -469,6 +479,7 @@ struct PcListPageV2 {
   }
 
   aboutToDisappear(): void {
+    this.cancelInvite();
     AppStateService.getInstance().removeListener(this.appStateChanged);
     this.backgroundPageVisible = false;
     this.cancelPreload();
@@ -484,6 +495,7 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
+    this.receiveInvite();
     this.settingsRequested = false;
     this.appsRequested = false;
     this.schedulePreload();
@@ -503,6 +515,7 @@ struct PcListPageV2 {
   }
 
   onPageHide(): void {
+    this.cancelInvite();
     this.backgroundPageVisible = false;
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
@@ -602,13 +615,32 @@ struct PcListPageV2 {
       .width('100%')
       .height('100%')
       .defaultFocus(true)
+      .enabled(!this.inviteMessage)
 
+      if (this.inviteMessage) {
+        Column({ space: 16 }) {
+          if (!this.inviteCode) {
+            LoadingProgress().width(36).height(36).color(AppColors.Primary)
+          }
+          Text(this.inviteMessage).fontColor(AppColors.TextPrimary).textAlign(TextAlign.Center)
+          if (this.inviteCode) {
+            Text(this.inviteCode).fontSize(28).fontWeight(FontWeight.Bold).fontColor(AppColors.Primary)
+            Button('我已完成授权').onClick(() => this.inviteAnswer?.(true))
+          }
+          Button('取消').onClick(() => this.cancelInvite())
+        }
+        .padding(24).width('100%').height('100%').justifyContent(FlexAlign.Center)
+        .backgroundColor(AppColors.Background)
+      }
       // PIN 对话框
       if (this.showPinDialog) {
         PinDialogView({
           pin: this.currentPin,
           computerName: this.pairingComputerName,
-          onClose: () => { this.showPinDialog = false; }
+          onClose: () => {
+            if (this.inviteMessage) this.cancelInvite();
+            this.showPinDialog = false;
+          }
         })
       }
     }
@@ -622,6 +654,10 @@ struct PcListPageV2 {
     .onShown(() => this.onPageShow())
     .onHidden(() => this.onPageHide())
     .onBackPressed(() => {
+      if (this.inviteMessage || this.pendingInvite) {
+        this.cancelInvite();
+        return true;
+      }
       // 根页面：返回键退到后台（router 时代首页按返回的系统默认行为，进程保活可秒恢复）
       if (AppNav.stack.size() <= 1) {
         this.moveSelfToBackground();
@@ -935,7 +971,96 @@ struct PcListPageV2 {
     }
   }
 
-  /** 扫码：自动识别配对 URL 或按键配置 */
+  /** 等主机列表就绪并可见后，统一确认扫码、粘贴或系统唤起的邀请。 */
+  private receiveInvite(): boolean {
+    if (this.isInitializing || !this.backgroundPageVisible) return false;
+    const uri = RemoteInviteInbox.take();
+    if (!uri) return false;
+    if (this.inviteMessage || this.pendingInvite || this.showPinDialog) {
+      ToastQueue.show({ message: '请先完成当前配对' });
+      return true;
+    }
+    const invite = RemoteInviteService.parse(uri);
+    if (!invite) {
+      ToastQueue.show({ message: '远程邀请无效或已过期，请在主机重新生成' });
+      return true;
+    }
+    this.pendingInvite = invite;
+    const uuid = invite.record.hostUuid;
+    const name = this.computerManager.getComputer(uuid)?.name ?? '新主机';
+    this.inviteTimer = setTimeout(() => {
+      this.cancelInvite();
+      ToastQueue.show({ message: '邀请已过期，请重新生成' });
+    }, Math.max(0, invite.expiresAt - Date.now()));
+    const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
+    this.showConfirmDialog({
+      title: '接受远程配对邀请？',
+      message: `${name}\n${uuid}\n${nodes.join('\n')}\n请只接受可信主机发来的邀请。`,
+      confirmButton: { text: '连接主机', onClick: () => { this.acceptInvite(); } },
+      cancelButton: { text: '取消', onClick: () => { this.cancelInvite(); } }
+    });
+    return true;
+  }
+
+  private cancelInvite(): void {
+    clearTimeout(this.inviteTimer);
+    if (this.pendingInvite) this.confirmDialogController?.close();
+    this.pendingInvite = null;
+    if (!this.inviteMessage) return;
+    this.inviteEpoch++;
+    this.inviteAnswer?.(false);
+    this.inviteMessage = '';
+    this.inviteCode = '';
+    this.showPinDialog = false;
+    this.currentPin = '';
+    EasyTierDirectService.getInstance().cancelInvitation();
+  }
+
+  private async acceptInvite(): Promise<void> {
+    const invite = this.pendingInvite;
+    if (!invite) return;
+    this.pendingInvite = null;
+    this.preflight.stop(this.viewModel.computers);
+    const epoch = ++this.inviteEpoch;
+    const current = (): boolean => this.inviteEpoch === epoch && this.backgroundPageVisible;
+    try {
+      await RemoteInviteService.connect(invite, UI.get().getHostContext() as common.UIAbilityContext, {
+        current: current,
+        granted: () => { clearTimeout(this.inviteTimer); },
+        progress: (message: string) => {
+          if (!current()) return;
+          this.showPinDialog = false;
+          this.currentPin = '';
+          this.inviteMessage = message;
+        },
+        pin: (pin: string, name: string) => {
+          this.currentPin = pin;
+          this.pairingComputerName = name;
+          this.showPinDialog = true;
+        },
+        approve: (code: string, name: string): Promise<boolean> => {
+          this.inviteMessage = `请在 ${name} 的 Sunshine 本地面板核对设备和短码并批准`;
+          this.inviteCode = code;
+          return new Promise<boolean>((resolve) => {
+            this.inviteAnswer = (accepted: boolean): void => {
+              this.inviteAnswer = null;
+              this.inviteCode = '';
+              resolve(accepted);
+            };
+          });
+        }
+      });
+      if (current()) {
+        this.syncViewModelFromManager();
+        AppNav.push('AppListPageV2', { computerId: invite.record.hostUuid } as AppListPageParams);
+      }
+    } catch (err) {
+      if (current()) this.showInfoDialog({ title: '远程连接失败', content: (err as Error).message });
+    } finally {
+      if (this.inviteEpoch === epoch) this.cancelInvite();
+    }
+  }
+
   private async scanAndImportKeys(): Promise<void> {
     if (!QrShareService.isScanQrCodeSupported()) {
       ToastQueue.show({
@@ -954,7 +1079,10 @@ struct PcListPageV2 {
 
     // 检测 moonlight://pair URL（Sunshine QR 配对）
     const trimmed = result.trim();
-    Logger.info('PcListPageV2', `[Scan] 扫码结果 (${trimmed.length}字符): ${trimmed.substring(0, 100)}`);
+    if (trimmed.startsWith(INVITE_PREFIX)) {
+      RemoteInviteInbox.offer(trimmed);
+      return;
+    }
     if (trimmed.startsWith('moonlight://pair')) {
       await this.handleQrPairing(trimmed);
       return;
@@ -1125,6 +1253,9 @@ struct PcListPageV2 {
       onUnpair: (c) => this.actions!.unpairComputer(c),
       onDirectConnect: (c) => {
         this.actions!.connectDirect(c);
+      },
+      onDirectRefresh: (c) => {
+        this.actions!.connectDirect(c, true);
       },
       onDirectDisconnect: (c) => {
         this.actions!.disconnectDirect(c);

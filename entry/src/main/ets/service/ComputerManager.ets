@@ -561,6 +561,20 @@ export class ComputerManager {
     return computer ? ComputerPersistence.cloneComputer(computer) : undefined;
   }
 
+  /** 邀请只保存已核对的配对身份，回环和虚拟地址不参与常规轮询。 */
+  async saveInvitedPair(uuid: string, name: string, port: number, cert: string, pairName: string): Promise<void> {
+    const existing = this.computers.get(uuid);
+    if (existing?.serverCert && existing.serverCert !== cert) throw new Error('已保存的主机证书不同');
+    const host = existing ?? new ComputerInfoBuilder().setUuid(uuid).setName(name)
+      .setHttpPort(port).setState(ComputerState.OFFLINE).build();
+    host.pairState = PairState.PAIRED;
+    host.serverCert = cert;
+    host.pairName = pairName;
+    this.computers.set(uuid, host);
+    await this.saveComputers();
+    this.notifyListChanged();
+  }
+
   /**
    * 设置异地直连回环端点。
    *
@@ -1380,6 +1394,8 @@ export class ComputerManager {
       includeUsb: this.usbTetherMonitor.getLinkState().online
     });
     if (addresses.length === 0) {
+      // 通过邀请首次添加的主机可能只有已经验证的直连端点。
+      if (computer.directAddress) return true;
       // 没有任何地址可试，直接认定离线；强制 OFFLINE 后计数不再被读取，清除即可
       computer.state = ComputerState.OFFLINE;
       this.offlineCount.delete(computer.uuid);

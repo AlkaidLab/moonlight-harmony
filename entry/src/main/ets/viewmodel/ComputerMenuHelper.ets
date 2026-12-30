@@ -36,6 +36,7 @@ export interface ComputerMenuCallbacks {
   onUnpair: (computer: ObservableComputer) => void;
   /** 尝试异地直连 */
   onDirectConnect: (computer: ObservableComputer) => void;
+  onDirectRefresh: (computer: ObservableComputer) => void;
   /** 断开异地直连 */
   onDirectDisconnect: (computer: ObservableComputer) => void;
   /** 休眠电脑 */
@@ -153,6 +154,13 @@ export class ComputerMenuHelper {
           title: '异地直连',
           subtitle: '通过 EasyTier P2P 直连这台主机',
           value: directKey
+        });
+        const refreshKey = `action_${actionIndex++}`;
+        actionMap.set(refreshKey, () => callbacks.onDirectRefresh(computer));
+        options.push({
+          title: '刷新异地直连授权',
+          subtitle: '在同一局域网内重新获取设备凭据和节点',
+          value: refreshKey
         });
       }
       

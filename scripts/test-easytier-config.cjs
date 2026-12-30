@@ -65,6 +65,8 @@ test('validates the Sunshine configuration contract', () => {
   assert.equal(validateEasyTierConfiguration(badPort), false);
   const badPeer = validConfig();
   badPeer.discoveryPeer = 'tcp://192.0.2.10:11010';
+  assert.equal(validateEasyTierConfiguration(badPeer), true);
+  badPeer.discoveryPeer = 'http://192.0.2.10:11010';
   assert.equal(validateEasyTierConfiguration(badPeer), false);
   const badKey = validConfig();
   badKey.hostPublicKeyHex = '00'.repeat(32);
@@ -167,11 +169,85 @@ test('enrollment mutations preserve other hosts and reject late completion after
   store.certSha256FromBase64 = store.pemSha256 = store.binding = store.encryptDeviceKey = async x => x;
   const pending = hostUuid => ({ hostUuid, clientPublicKeyHex: CLIENT_KEY, state: 'pending' });
   data = JSON.stringify({ a: pending('a'), b: pending('b') });
-  const activate = id => store.activate(id, 'host', 'client', CLIENT_KEY, 'key', validConfig());
+  const issued = '44'.repeat(32);
+  const activate = id => store.activate(id, 'host', 'client', CLIENT_KEY,
+    { publicKeyHex: issued, privateKeyHex: 'key' }, validConfig());
   await Promise.all([activate('a'), store.removeByHost('b')]);
   assert.equal(JSON.parse(data).a.state, 'active');
+  assert.equal(JSON.parse(data).a.clientPublicKeyHex, issued);
+  await assert.rejects(activate('a'), /失效/);
   assert.equal(JSON.parse(data).b, undefined);
   await assert.rejects(activate('b'), /失效/);
+});
+
+const grant = {
+  version: 1, network_name: 'moonlight-test', host_public_key: HOST_KEY,
+  host_virtual_ipv4: '10.127.0.1', client_virtual_ipv4: '10.127.0.2', http_port: 47989,
+  discovery_peers: ['tcp://example.com:1000', 'udp://example.com:1001', 'tcp://example.com:1002'],
+  client_public_key: '44'.repeat(32), client_private_key: '55'.repeat(32)
+};
+
+async function enrollFixture(body, peerList = 1, invitation) {
+  const activated = [];
+  const replies = [
+    { version: 1, challenge: 'aa'.repeat(32), host_ephemeral_public_key: 'bb'.repeat(32),
+      peer_list_version: peerList || undefined },
+    body
+  ];
+  const { EasyTierEnrollmentClient: client } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierEnrollmentClient.ets', {
+      ...bindings, validateEasyTierConfiguration, formatAddressForUrl: x => x,
+      StringUtil: { arrayBufferToString: x => x }, rcp: { Request: class {} },
+      EasyTierBridge: { createProof: (_, __, secret, pub) =>
+        (secret === grant.client_private_key && pub === grant.client_public_key) ||
+        (secret === record().devicePrivateKeyHex && pub === CLIENT_KEY) ? 'proof' : '' },
+      EasyTierEnrollmentStore: {
+        prepareIdentity: async () => record(),
+        activate: async (...args) => { activated.push(args); return record(); }
+      }
+    }, ['EasyTierEnrollmentClient']);
+  client.createSession = () => ({
+    close() {},
+    fetch: async () => ({ statusCode: 200, body: JSON.stringify(replies.shift()), headers: {
+      'X-EasyTier-Enrollment-Approval': '1', 'X-EasyTier-Discovery-Peer': 'udp://legacy:2000'
+    } })
+  });
+  const result = await client.enroll('pc', 'cert', 'client', '', '', '192.168.1.2', 47984, false, invitation);
+  return { state: result.state, activated };
+}
+
+test('uses issued tunnel keys and ordered peers, retaining proof identity for the atomic update', async () => {
+  const { state, activated } = await enrollFixture(grant);
+  assert.equal(state, 'enrolled');
+  const [, , , proofPublic, { privateKeyHex: secret, publicKeyHex: pub }, config] = activated[0];
+  assert.equal(proofPublic, CLIENT_KEY);
+  assert.equal(secret, grant.client_private_key);
+  assert.equal(pub, grant.client_public_key);
+  assert.deepEqual([config.discoveryPeer, ...config.discoveryBackupPeers], grant.discovery_peers);
+  assert.ok(!JSON.stringify(config).includes(secret));
+});
+
+test('old grants use local keys and header backups only without peer list negotiation', async () => {
+  const legacy = { ...grant, discovery_peer: 'udp://example.com:1000',
+    discovery_peers: undefined, client_public_key: undefined, client_private_key: undefined };
+  const { activated } = await enrollFixture(legacy, false);
+  assert.equal(activated[0][4].privateKeyHex, record().devicePrivateKeyHex);
+  assert.equal(activated[0][4].publicKeyHex, CLIENT_KEY);
+  assert.deepEqual([...activated[0][5].discoveryBackupPeers], ['udp://legacy:2000']);
+  assert.equal((await enrollFixture(legacy)).state, 'failed');
+});
+
+test('bad credentials, changed host keys and malformed peer lists never replace stored keys', async () => {
+  for (const change of [
+    { client_private_key: undefined }, { client_public_key: '00'.repeat(32) },
+    { client_private_key: '66'.repeat(32) }, { host_public_key: '77'.repeat(32) },
+    { discovery_peers: [] }, { discovery_peers: [null] }, { discovery_peers: ['udp://a:1', 'udp://a:1'] },
+    { discovery_peers: [...grant.discovery_peers, 'tcp://x:1'] }
+  ]) {
+    const { state, activated } = await enrollFixture({ ...grant, ...change });
+    assert.equal(state, 'failed');
+    assert.equal(activated.length, 0);
+  }
 });
 
 test('enrollment ignores WAN and loopback addresses and preserves the pairing policy', async () => {
@@ -215,4 +291,160 @@ test('manual approval retry never switches to the fresh pairing trust policy', a
   confirm.onClick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(attempts, 2);
+});
+
+test('refresh re-requests an existing grant after approval without opening a tunnel', async () => {
+  let confirm;
+  let attempts = 0;
+  const messages = [];
+  const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+    ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
+    UI: { get: () => ({ getHostContext: () => ({}) }) },
+    ToastQueue: { show: ({ message }) => messages.push(message) },
+    EasyTierDirectService: { getInstance: () => ({ hasEnrollment: async () => true }) },
+    EasyTierEnrollmentService: { enrollPairedHost: async () => ++attempts === 1
+      ? { state: 'approval', approvalCode: 'abcd1234' } : { state: 'enrolled' } }
+  }, ['PcListActions']);
+  const actions = new PcListActions({ showConfirmDialog: dialog => { confirm = dialog.confirmButton; } });
+  await actions.connectDirect({ uuid: 'pc' }, true);
+  confirm.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.deepEqual(messages, ['异地直连授权和节点已更新']);
+});
+const INVITE_PREFIX = 'moonlight://remote-connect#';
+test('a remote grant must match the invited host and replace the invitation key', async () => {
+  const invite = record();
+  assert.equal((await enrollFixture(grant, 1, invite)).state, 'enrolled');
+  invite.clientPublicKeyHex = grant.client_public_key;
+  assert.equal((await enrollFixture(grant, 1, invite)).activated.length, 0);
+  invite.clientPublicKeyHex = CLIENT_KEY;
+  invite.configuration.hostPublicKeyHex = '99'.repeat(32);
+  assert.equal((await enrollFixture(grant, 1, invite)).activated.length, 0);
+});
+
+test('cold and warm links are consumed once and only a revision is published to AppStorage', () => {
+  const signals = [];
+  const { RemoteInviteInbox: inbox } = loadArkTsModule('entry/src/main/ets/common/RemoteInviteInbox.ets', {
+    AppStorage: { setOrCreate: (key, value) => signals.push([key, value]) }
+  }, ['RemoteInviteInbox']);
+  inbox.offer('moonlight://pair?test');
+  assert.equal(inbox.take(), '');
+  inbox.offer(INVITE_PREFIX + 'first');
+  assert.equal(inbox.take(), INVITE_PREFIX + 'first');
+  assert.equal(inbox.take(), '');
+  inbox.offer(INVITE_PREFIX + 'second');
+  assert.equal(inbox.take(), INVITE_PREFIX + 'second');
+  assert.deepEqual(signals, [['remoteInviteRevision', 1], ['remoteInviteRevision', 2]]);
+});
+const invitePath = 'entry/src/main/ets/service/easytier/RemoteInviteService.ets';
+const inviteFixture = () => ({
+  host_uuid: record().hostUuid, expires_at: Math.floor(Date.now() / 1000) + 295, config: grant
+});
+function inviteLink(body) {
+  return INVITE_PREFIX + Buffer.from(JSON.stringify(body)).toString('base64url');
+}
+
+test('invitation parser checks expiration, envelope, key pair and ordered discovery nodes', () => {
+  const { EasyTierEnrollmentClient } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierEnrollmentClient.ets',
+    { validateEasyTierConfiguration }, ['EasyTierEnrollmentClient']);
+  const { RemoteInviteService: service } = loadArkTsModule(invitePath, {
+    INVITE_PREFIX, buffer: Buffer, EasyTierEnrollmentClient,
+    EasyTierBridge: { createProof: (_, __, secret, pub) =>
+      secret === grant.client_private_key && pub === grant.client_public_key ? 'ok' : '' }
+  }, ['RemoteInviteService']);
+  const data = inviteFixture();
+  const invite = service.parse(inviteLink(data));
+  assert.equal(invite.record.hostUuid, data.host_uuid);
+  assert.equal(invite.expiresAt, data.expires_at * 1000);
+  assert.equal(invite.record.configuration.discoveryPeer, grant.discovery_peers[0]);
+  for (const patch of [{ expires_at: 1 }, { expires_at: data.expires_at + 500 },
+    { host_uuid: '../test' }, { config: { ...grant, client_private_key: '11'.repeat(32) } },
+    { config: { ...grant, discovery_peers: ['https://bad:42'] } }]) {
+    assert.equal(service.parse(inviteLink({ ...data, ...patch })), null);
+  }
+  for (const text of [INVITE_PREFIX + 'bad!', INVITE_PREFIX + 'A'.repeat(8192), 'moonlight://pair']) {
+    assert.equal(service.parse(text), null);
+  }
+});
+
+test('temporary tunnel only forwards pairing ports and cannot be leased, published or reused', async () => {
+  const removed = [];
+  let toml;
+  const { EasyTierDirectService: Direct } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
+      ...bindings, instanceName, renderEasyTierConfig, writeTrustedHosts() {},
+      EASYTIER_LOOPBACK: '127.0.0.3', EASYTIER_HTTPS_OFFSET: -5,
+      EasyTierBridge: { available: () => true, parseConfig: () => 0,
+        runInstance: text => { toml = text; return 0; },
+        deleteInstance: name => { removed.push(name); return 0; } }
+    }, ['EasyTierDirectService']);
+  Direct.isFeatureEnabled = async () => true;
+  const direct = Direct.getInstance();
+  direct.waitForDirectRoute = async () => {};
+  const run = callback => direct.withInvitation(record(), { filesDir: '/test' }, Date.now() + 30000,
+    () => true, callback);
+  await run(async route => {
+    assert.equal(route.address, '127.0.0.3:47989');
+    assert.equal(route.httpsPort, 47984);
+    assert.equal(direct.retain(route.uuid), null);
+    assert.equal(direct.canPreflight(), false);
+    await assert.rejects(direct.openDirect({ uuid: route.uuid }, {}), /邀请/);
+    assert.equal(toml.split('[[port_forward]]').length - 1, 2);
+    assert.doesNotMatch(toml, /proto = "udp"|48010/);
+  });
+  await assert.rejects(run(async () => direct.cancelInvitation()), /取消/);
+  await assert.rejects(run(async () => { throw new Error('pair failed'); }), /pair failed/);
+  assert.equal(removed.length, 3);
+  assert.equal(direct.canPreflight(), true);
+});
+
+test('remote enrollment checks UUID, skips PIN for known hosts and stops temporary route before streaming', async () => {
+  const events = [];
+  let saved;
+  let uuid = record().hostUuid;
+  let approved = false;
+  const manager = {
+    getComputer: () => saved,
+    saveInvitedPair: async (id, name, port, cert) => {
+      saved = { uuid: id, serverCert: cert, pairState: 1 };
+      events.push('save');
+    }
+  };
+  const { RemoteInviteService: service } = loadArkTsModule(invitePath, {
+    buffer: Buffer, PairState: { PAIRED: 1 }, PinState: { PAIRED: 1 },
+    ComputerManager: { getInstance: () => manager },
+    EasyTierDirectService: { getInstance: () => ({
+      withInvitation: async (_, __, ___, ____, run) => {
+        try { await run({ address: '127.0.0.3:47989', httpsPort: 47984 }, () => {}); }
+        finally { events.push('stop'); }
+      },
+      openDirect: async () => events.push('stream')
+    }) },
+    NvHttp: class { async getServerInfo() { return { uniqueId: uuid, hostname: 'pc' }; } },
+    PairingManager: class {
+      static generatePin() { return '1234'; }
+      async pair(pin) { assert.equal(pin, '1234'); return { state: 1, serverCert: Buffer.from('cert') }; }
+    },
+    EasyTierEnrollmentStore: { readClientCertPem: () => 'pem' },
+    EasyTierEnrollmentClient: { enroll: async (id, cert, pem, path, key, host, https, fresh) => {
+      assert.equal(cert, Buffer.from('cert').toString('base64'));
+      assert.equal(host, '127.0.0.3');
+      assert.equal(https, 47984);
+      events.push(fresh ? 'fresh' : 'existing');
+      return approved ? { state: 'enrolled' } : { state: 'approval', approvalCode: 'abcd1234' };
+    } }
+  }, ['RemoteInviteService']);
+  const connect = () => service.connect({ record: record() }, { filesDir: '/test' }, {
+    current: () => true, progress() {}, granted() {}, pin: () => events.push('pin'),
+    approve: async code => { events.push(code); approved = true; return true; }
+  });
+  await connect();
+  assert.deepEqual(events.splice(0), ['pin', 'save', 'fresh', 'abcd1234', 'fresh', 'stop', 'stream']);
+  await connect();
+  assert.deepEqual(events.splice(0), ['existing', 'stop', 'stream']);
+  uuid = 'different';
+  await assert.rejects(connect(), /身份不一致/);
+  assert.deepEqual(events, ['stop']);
 });

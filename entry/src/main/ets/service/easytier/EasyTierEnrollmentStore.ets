@@ -16,7 +16,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CryptoUtil } from '../../utils/CryptoUtil';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
-import { EasyTierBridge } from '../jni/EasyTierBridge';
+import { EasyTierBridge, EasyTierDeviceKey } from '../jni/EasyTierBridge';
 import { Logger } from '../../common/Logger';
 import {
   EasyTierConfiguration,
@@ -248,31 +248,31 @@ export class EasyTierEnrollmentStore {
 
   /** 主机确认 /complete 成功后提交激活记录。 */
   static async activate(hostUuid: string, serverCertBase64: string, clientCertPem: string,
-    clientPublicKeyHex: string, devicePrivateKeyHex: string,
+    proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
     configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
     return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.activateLocked(hostUuid, serverCertBase64, clientCertPem,
-      clientPublicKeyHex, devicePrivateKeyHex, configuration));
+      proofPublicKey, tunnelKey, configuration));
   }
 
   private static async activateLocked(hostUuid: string, serverCertBase64: string, clientCertPem: string,
-    clientPublicKeyHex: string, devicePrivateKeyHex: string,
+    proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
     configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
     const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
     const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
     const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
     const records = await EasyTierEnrollmentStore.readAll();
     // /complete 等待期间可能已经取消配对，或重新生成了设备密钥。
-    if (!records[key] || records[key].clientPublicKeyHex !== clientPublicKeyHex) {
+    if (!records[key] || records[key].clientPublicKeyHex !== proofPublicKey) {
       throw new Error('开通身份已失效，请重新开通');
     }
-    const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(devicePrivateKeyHex);
+    const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(tunnelKey.privateKeyHex);
     const stored: StoredEasyTierRecord = {
       version: 1,
       state: 'active',
       hostUuid: hostUuid,
       hostCertSha256: hostHash,
       clientCertSha256: clientHash,
-      clientPublicKeyHex: clientPublicKeyHex,
+      clientPublicKeyHex: tunnelKey.publicKeyHex,
       deviceKeyEncrypted: encrypted,
       configuration: configuration,
       createdAt: records[key]?.createdAt ?? Date.now()
@@ -283,8 +283,8 @@ export class EasyTierEnrollmentStore {
       hostUuid: hostUuid,
       hostCertSha256: hostHash,
       clientCertSha256: clientHash,
-      clientPublicKeyHex: clientPublicKeyHex,
-      devicePrivateKeyHex: devicePrivateKeyHex,
+      clientPublicKeyHex: tunnelKey.publicKeyHex,
+      devicePrivateKeyHex: tunnelKey.privateKeyHex,
       configuration: configuration
     };
   }
