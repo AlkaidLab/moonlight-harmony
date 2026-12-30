@@ -310,7 +310,7 @@ struct AppListPageV2 {
         }
         ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
         await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
-          ToastQueue.show({ message: message, duration: 1200 });
+          if (isCurrent()) ToastQueue.show({ message: message, duration: 1200 });
         }, isCurrent);
         if (!isCurrent()) { return; }
         const latest = this.computerManager.getComputer(this.computerId) ?? computer;
@@ -330,7 +330,7 @@ struct AppListPageV2 {
       this.viewModel.setApps(apps, this.nvHttp);
       // 已配对但未开通异地直连：在局域网内打开应用列表时尝试补开通（不阻塞 UI）。
       if (!computer.directAddress) {
-        void this.tryEnrollExistingPairing(computer, context);
+        void this.tryEnrollExistingPairing(computer, context, isCurrent);
       }
       this.calculateOptimalRowCount();
       this.loadDisplays();
@@ -354,7 +354,7 @@ struct AppListPageV2 {
 
   /** 已配对主机在局域网内打开时补开通异地直连。 */
   private async tryEnrollExistingPairing(computer: ComputerInfo,
-    context: common.UIAbilityContext): Promise<void> {
+    context: common.UIAbilityContext, isCurrent: () => boolean): Promise<void> {
     if (this.enrollPrompted) {
       return;
     }
@@ -364,15 +364,17 @@ struct AppListPageV2 {
       if (await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert)) {
         return;
       }
-      await this.enrollExistingPairing(computer, context, false);
+      await this.enrollExistingPairing(computer, context, false, isCurrent);
     } catch (err) {
       Logger.warn('AppListPageV2', `AppListPageV2: 补开通异地直连失败: ${(err as Error).message}`);
     }
   }
 
   private async enrollExistingPairing(computer: ComputerInfo,
-    context: common.UIAbilityContext, retry: boolean): Promise<void> {
+    context: common.UIAbilityContext, retry: boolean, isCurrent: () => boolean): Promise<void> {
+    if (!isCurrent()) return;
     const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+    if (!isCurrent()) return;
     if (result.state === 'enrolled') {
       ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
       return;
@@ -384,7 +386,7 @@ struct AppListPageV2 {
       ToastQueue.show({ message: message, duration: 2500 });
       return;
     }
-    const approval = enrollmentApproval(result, () => { this.enrollExistingPairing(computer, context, true); });
+    const approval = enrollmentApproval(result, () => { this.enrollExistingPairing(computer, context, true, isCurrent); });
     if (approval) this.showConfirmDialog(approval);
   }
 

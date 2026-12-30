@@ -485,8 +485,7 @@ struct PcListPageV2 {
   }
 
   aboutToDisappear(): void {
-    this.backgroundPageVisible = false;
-    this.cancelInvite();
+    this.leaveConnectionPage();
     AppStateService.getInstance().removeListener(this.appStateChanged);
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
@@ -522,8 +521,7 @@ struct PcListPageV2 {
   }
 
   onPageHide(): void {
-    this.backgroundPageVisible = false;
-    this.cancelInvite();
+    this.leaveConnectionPage();
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -995,14 +993,16 @@ struct PcListPageV2 {
       ToastQueue.show({ message: message, duration: 3500 });
       return;
     }
-    this.actions?.supersedePairing();
+    this.actions?.invalidateConnectionTasks();
     this.pendingInvite = invite;
     const uuid = invite.record.hostUuid;
     const name = this.computerManager.getComputer(uuid)?.name ?? '新主机';
-    this.inviteTimer = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (this.inviteTimer !== timer) return;
       this.cancelInvite();
       ToastQueue.show({ message: '远程邀请已过期，请在主机控制面板重新生成', duration: 3500 });
     }, Math.max(0, invite.expiresAt - Date.now()));
+    this.inviteTimer = timer;
     const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
     const config: ConfirmDialogConfig = {
       title: '接受远程配对邀请？',
@@ -1029,8 +1029,17 @@ struct PcListPageV2 {
     this.inviteDialogController.open();
   }
 
+  private leaveConnectionPage(): void {
+    this.backgroundPageVisible = false;
+    this.actions?.invalidateConnectionTasks();
+    this.showPinDialog = false;
+    this.currentPin = '';
+    this.cancelInvite();
+  }
+
   private cancelInvite(): void {
     clearTimeout(this.inviteTimer);
+    this.inviteTimer = -1;
     const dialog = this.inviteDialogController;
     this.inviteDialogController = null;
     this.pendingInvite = null;
@@ -1059,7 +1068,11 @@ struct PcListPageV2 {
     try {
       await RemoteInviteService.connect(invite, UI.get().getHostContext() as common.UIAbilityContext, {
         current: current,
-        granted: () => { clearTimeout(this.inviteTimer); },
+        granted: () => {
+          if (!current()) return;
+          clearTimeout(this.inviteTimer);
+          this.inviteTimer = -1;
+        },
         progress: (message: string) => {
           if (!current()) return;
           this.showPinDialog = false;
@@ -1073,6 +1086,7 @@ struct PcListPageV2 {
           this.showPinDialog = true;
         },
         approve: (code: string, name: string): Promise<boolean> => {
+          if (!current()) return Promise.resolve(false);
           this.inviteMessage = `请在 ${name} 的 Sunshine 本地面板核对设备和短码并批准`;
           this.inviteCode = code;
           return new Promise<boolean>((resolve) => {

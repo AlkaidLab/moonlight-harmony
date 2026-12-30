@@ -78,6 +78,12 @@ interface RouteObservation {
   error?: string;
 }
 
+interface Opening {
+  uuid: string;
+  operation: Promise<DirectRoute>;
+  current?: () => boolean;
+}
+
 interface Probe {
   uuid: string;
   certificate: string;
@@ -129,9 +135,8 @@ class ServiceDirectLease implements DirectLease {
 export class EasyTierDirectService {
   private static instance: EasyTierDirectService | null = null;
   private active: ActiveDirect | null = null;
-  private opening: Promise<DirectRoute> | null = null;
+  private opening: Opening | null = null;
   private probe: Probe | null = null;
-  private openingHost: string = '';
   private generation: number = 0;
   private inviting: boolean = false;
 
@@ -171,9 +176,10 @@ export class EasyTierDirectService {
     if (probe && (probe.uuid !== computer.uuid || probe.certificate !== computer.serverCert)) {
       this.cancelPreflight();
     }
-    if (this.opening && this.openingHost === computer.uuid) {
+    this.discardStaleOpening();
+    if (this.opening?.uuid === computer.uuid) {
       if (this.probe) this.probe.joined = true;
-      return this.opening;
+      return this.opening.operation;
     }
     return this.beginOpen(computer, context, onProgress, isCurrent);
   }
@@ -189,6 +195,7 @@ export class EasyTierDirectService {
     if (Date.now() >= expiresAt) throw new Error('邀请已过期，请重新生成');
     if (this.inviting) throw new Error('已有邀请正在处理');
     this.cancelPreflight();
+    this.discardStaleOpening();
     if (this.opening || (this.active && this.active.leases > 0)) throw new Error('请先结束当前直连');
     if (this.active) this.stopActive('切换到临时配对');
     this.inviting = true;
@@ -247,7 +254,7 @@ export class EasyTierDirectService {
     const probe = this.probe;
     if (!probe) return;
     this.probe = null;
-    if (this.opening && this.openingHost === probe.uuid) {
+    if (this.opening?.uuid === probe.uuid) {
       this.generation++;
       this.opening = null;
     }
@@ -267,6 +274,14 @@ export class EasyTierDirectService {
     return this.probe === probe && this.active === active;
   }
 
+  /** 旧页面任务可能仍在等待网络回调，不能让新请求复用它或阻塞邀请。 */
+  private discardStaleOpening(): void {
+    const opening = this.opening;
+    if (!opening?.current || opening.current()) return;
+    this.generation++;
+    this.opening = null;
+  }
+
   private async beginOpen(computer: ComputerInfo, context: common.Context,
     onProgress?: (message: string) => void, isCurrent?: () => boolean, probe?: Probe): Promise<DirectRoute> {
     const generation = ++this.generation;
@@ -279,12 +294,11 @@ export class EasyTierDirectService {
       }
     };
     const operation = this.openInternal(computer, context, check, onProgress, probe);
-    this.opening = operation;
-    this.openingHost = computer.uuid;
+    this.opening = { uuid: computer.uuid, operation: operation, current: probe ? undefined : isCurrent };
     try {
       return await operation;
     } finally {
-      if (this.opening === operation) {
+      if (this.opening?.operation === operation) {
         this.opening = null;
       }
     }
@@ -614,7 +628,7 @@ export class EasyTierDirectService {
       if (includeInvitation) this.cancelInvitation();
       return;
     }
-    if (this.opening && this.openingHost === uuid) {
+    if (this.opening?.uuid === uuid) {
       this.generation++;
       this.opening = null;
     }

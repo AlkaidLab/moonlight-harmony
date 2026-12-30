@@ -527,7 +527,7 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
 function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
-  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite',
+  const methods = ['showConfirmDialog', 'receiveInvite', 'cancelInvite', 'leaveConnectionPage',
     'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite', 'async handleQrPairing'].map(name => {
     const start = source.indexOf(`  private ${name}(`);
     assert.ok(start >= 0, name);
@@ -685,7 +685,7 @@ test('late local pairing results cannot dismiss the invitation PIN or navigate a
 });
 
 test('a newer invitation takes ownership during QR discovery, pairing, saving or enrollment', async () => {
-  for (const interrupt of ['add', 'pair', 'save', 'enroll', 'none']) {
+  for (const interrupt of ['add', 'pair', 'save', 'enroll', 'approval', 'retry', 'none']) {
     const events = [];
     const host = { uuid: 'qr-host', pairState: 'unpaired' };
     const step = name => {
@@ -711,16 +711,163 @@ test('a newer invitation takes ownership during QR discovery, pairing, saving or
       UI: { get: () => ({ getHostContext: () => ({}) }) },
       EasyTierEnrollmentService: { enrollAfterPairing: async () => {
         step('enroll');
+        if (approval) return { state: 'enrolled' };
         return { state: 'approval', approvalCode: 'abcd1234' };
       } }
     }, ['PcListActions']);
-    page.actions = new PcListActions({ syncViewModel() {}, showConfirmDialog: () => events.push('approval') });
+    let approval;
+    page.actions = new PcListActions({ syncViewModel() {}, showConfirmDialog(dialog) {
+      events.push('approval');
+      approval = dialog;
+    } });
     await page.handleQrPairing('moonlight://pair?host=192.0.2.1&pin=1234');
+    if (interrupt === 'retry') {
+      approval.confirmButton.onClick();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(events.slice(-3), ['approval', 'enroll', 'navigate']);
+      continue;
+    }
+    if (interrupt === 'approval') {
+      page.receiveInvite();
+      approval.confirmButton.onClick();
+      approval.cancelButton.onClick();
+    }
+    if (interrupt === 'none') {
+      assert.equal(events.at(-1), 'approval');
+      approval.cancelButton.onClick();
+    }
     const expected = ['add', 'pair', 'save', 'enroll', 'approval', 'navigate'];
-    const count = { add: 1, pair: 3, save: 3, enroll: 4, none: 6 }[interrupt];
+    const count = { add: 1, pair: 3, save: 3, enroll: 4, approval: 5, none: 6 }[interrupt];
     assert.deepEqual(events, expected.slice(0, count), interrupt);
     if (interrupt !== 'none') assert.equal(page.pendingInvite.record.hostUuid, 'pc');
   }
+});
+
+test('late invitation approval and grant cannot replace the next invitation or clear its timer', async () => {
+  let old;
+  const { page, timer } = invitePage({
+    EasyTierDirectService: { getInstance: () => ({ cancelInvitation() {} }) },
+    RemoteInviteService: {
+      parse: () => ({ expiresAt: Date.now() + 5000, record: {
+        hostUuid: 'pc', configuration: { discoveryPeer: 'tcp://example.test:1000', discoveryBackupPeers: [] }
+      } }),
+      connect: (_, __, ui) => {
+        old = ui;
+        ui.progress('connecting');
+        return new Promise(() => {});
+      }
+    }
+  });
+  page.receiveInvite();
+  page.acceptInvite();
+  page.cancelInvite();
+  page.receiveInvite();
+  const expire = timer();
+  assert.equal(typeof expire, 'function');
+  old.granted();
+  assert.equal(timer(), expire);
+  assert.equal(await old.approve('1234', 'old'), false);
+  assert.equal(page.inviteMessage, '');
+  assert.equal(page.inviteCode, '');
+});
+
+test('superseded connection callbacks cannot interfere with the next invitation or a hidden page', async () => {
+  for (const stage of ['lookup', 'success', 'failure', 'refresh', 'request', 'retry', 'reapply', 'quick', 'resume', 'hide']) {
+    const { page } = invitePage();
+    const events = [];
+    const host = { uuid: 'local', isPaired: true, isOnline: true, pairState: 'paired' };
+    let dialog;
+    const interrupt = () => {
+      if (stage === 'hide') page.leaveConnectionPage();
+      else page.receiveInvite();
+      events.length = 0;
+    };
+    const direct = {
+      async hasEnrollment() {
+        if (stage === 'lookup') interrupt();
+        return !['lookup', 'retry'].includes(stage);
+      },
+      async openDirect(_, __, progress, current) {
+        interrupt();
+        assert.equal(current(), false);
+        progress('late');
+        if (stage === 'failure') throw new Error('late error');
+      }
+    };
+    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+      enrollmentApproval, PairState: { PAIRED: 'paired' },
+      ComputerManager: { getInstance: () => ({ getComputer: () => host }) },
+      UI: { get: () => ({ getHostContext: () => ({}) }) },
+      NvHttp: { fromComputer: () => ({ async getAppList() {
+        interrupt();
+        if (stage === 'resume') throw new Error('late failure');
+        return [];
+      } }) },
+      ToastQueue: { show: ({ message }) => events.push(message) },
+      AppNav: { push: () => events.push('navigation') },
+      EasyTierDirectService: { getInstance: () => direct },
+      EasyTierEnrollmentService: {
+        async refreshPairedHost() {
+          if (stage === 'refresh') interrupt();
+          return { state: 'refreshRejected' };
+        },
+        async enrollPairedHost() {
+          events.push('request');
+          if (stage === 'request') interrupt();
+          return { state: 'approval', approvalCode: 'abcd1234' };
+        }
+      }
+    }, ['PcListActions']);
+    page.actions = new PcListActions({
+      showConfirmDialog(config) { events.push('dialog'); dialog = config; },
+      showInfoDialog() { events.push('error'); }
+    });
+    if (stage === 'quick') await page.actions.handleQuickStream(host);
+    else if (stage === 'resume') await page.actions.resumeGame(host);
+    else await page.actions.connectDirect(host, ['refresh', 'reapply'].includes(stage) ? 'refresh' :
+      stage === 'request' ? 'request' : 'connect');
+    if (stage === 'retry' || stage === 'reapply') {
+      interrupt();
+      dialog.confirmButton.onClick();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(events, [], stage);
+    if (stage !== 'hide') assert.equal(page.pendingInvite.record.hostUuid, 'pc', stage);
+    else assert.equal(page.backgroundPageVisible, false);
+  }
+});
+
+test('a cancelled open cannot block an invitation or poison a second tap on the same host', async () => {
+  const { EasyTierDirectService: Direct } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierDirectService.ets', {
+      ...bindings, instanceName, EasyTierBridge: { available: () => true }
+    }, ['EasyTierDirectService']);
+  Direct.isFeatureEnabled = async () => true;
+  const direct = Direct.getInstance();
+  const pending = [];
+  direct.openInternal = async (host, _, check) => {
+    await new Promise(resolve => pending.push(resolve));
+    check();
+    return host;
+  };
+  direct.startWithLoopbackFallback = async () => ({});
+  const invite = () => direct.withInvitation(record(), {}, Date.now() + 30000, () => true, async () => {});
+  const open = id => direct.openDirect({ uuid: 'host' }, {}, undefined, () => id === epoch);
+  let epoch = 1;
+  const first = open(epoch);
+  await assert.rejects(invite(), /请先结束/);
+  const second = open(++epoch);
+  assert.equal(pending.length, 2);
+  pending.shift()();
+  await assert.rejects(first, /取消/);
+  await assert.rejects(invite(), /请先结束/);
+  pending.shift()();
+  assert.equal((await second).uuid, 'host');
+  const third = open(++epoch);
+  epoch++;
+  await invite();
+  pending.shift()();
+  await assert.rejects(third, /取消/);
 });
 
 test('route timeout guidance distinguishes a missing host from failed direct connectivity', async () => {
