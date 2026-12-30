@@ -2,10 +2,37 @@
 
 ## 用户流程
 
+### 在主机上准备远程连接
+
+1. 在主机上打开 Foundation Sunshine 控制面板，设置 WebUI 用户名和密码。进入「远程连接」，也可以从「客户端配对」页选择「我要远程串流」。请在主机本地面板生成邀请和批准设备。
+2. 点「添加节点」，填写支持 EasyTier 安全模式（`secure-mode`）的节点地址。面板中直接填写 `host:port` 使用 UDP，TCP 地址使用 `tcp://host:port`。
+3. 点「加入列表」，在「绑定节点」中确认至少一个节点已绑定，再点「保存节点」。最多可保存 128 个地址，实际同时使用一个主节点和最多两个备用节点。
+4. 打开「在此主机启用远程连接」，等待服务显示「已启动」。在「绑定节点」中检查节点是否已连接。若显示连接失败，先核对节点地址、端口和安全模式。
+
+### 通过远程邀请配对
+
+1. 在主机「远程连接」页点「邀请远程设备」，选择「生成远程邀请二维码」或复制邀请链接。邀请有效期为 5 分钟。二维码和链接包含临时私钥，请仅通过可信渠道传递，不要贴到公开的截图、日志或问题报告中。
+2. 在鸿蒙端主机列表扫码，或在「手动添加」中粘贴完整的 `moonlight://remote-connect#…` 链接。支持此协议的应用也可以通过系统打开链接。
+3. 核对主机 UUID 和节点后点击「连接主机」。新设备需要在主机输入手机显示的 PIN。支持合并授权的本地面板可以选择「配对并允许远程连接」，客户端随后用同一邀请和已配对证书完成登记。已有配对使用保存的主机证书。
+4. 如果显示核对码，在主机本地面板核对设备和短码并批准，随后点击「我已完成授权」。客户端停止临时隧道，使用正式凭据重连并打开应用列表。
+
+临时隧道只转发 HTTP 和 HTTPS，不发布串流路由。邀请过期、取消或失败都会停止临时实例。已完成的 PIN 配对独立保留，未完成远程授权时可以重新生成邀请。仅通过邀请添加的主机不保存回环地址或虚拟地址。
+
+### 遇到邀请或直连问题
+
+| 客户端提示 | 下一步 |
+|---|---|
+| 远程邀请无效 | 重新扫码或复制整个链接，保留 `#` 以及后面的全部内容。 |
+| 远程邀请已过期 | 在主机控制面板生成新邀请。如果刚生成就过期，检查两端系统时间。 |
+| 直连超时，提示检查主机服务和绑定节点 | 确认主机在线、远程连接服务已启动、绑定节点已连接，检查两端网络。变更绑定节点可能短暂中断连接，等待服务重启后再试。 |
+| 直连超时，提示已发现主机 | 客户端看到了主机路由，但未建立点对点连接。检查两端防火墙、NAT 和网络策略，或切换网络重试。节点已连接不保证两台设备之间可以直连。 |
+
+### 在同一局域网内开通
+
 1. 手机与电脑处于同一局域网，先完成普通 GameStream 配对。
 2. 配对成功后，客户端用**已配对的 TLS 身份**向 Sunshine 申请开通异地直连：
-   - 主机支持时直接开通；
-   - 需要确认时弹出核对码，用户在 Sunshine 上确认一次即可。
+   - 首次授权时，在主机的 Foundation Sunshine 本地面板核对设备和短码并批准，然后在客户端点「我已完成授权」。
+   - 已授权设备可重新获取正式凭据。更换节点或升级主机后，在同一局域网内打开在线主机菜单，选择「刷新异地直连授权」。普通刷新失败保留原有记录，主机明确撤销授权时停用该记录并断开对应直连。
 3. 以后在外网直接点击主机卡片，客户端自动建立 EasyTier P2P 隧道并进入应用列表；
    无需手动组网、无需系统 VPN 权限。
 
@@ -33,7 +60,7 @@
 └──────────────────────────────┘
 ```
 
-- **`libeasytier_ffi.so`**：从 [AlkaidLab/EasyTier 严格分支](https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r8)
+- **`libeasytier_ffi.so`**：从 [AlkaidLab/EasyTier 严格分支](https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r13)
   以 `aarch64-unknown-linux-ohos` 目标构建，只依赖 `libc.so`，以动态库形式打包在
   `nativelib/libs/arm64-v8a/`。构建参数与 SHA-256 见该目录下的 `EASYTIER_NOTICE.md`。
 - **`easytier_napi.cpp`**：延迟 `dlopen` 该库并导出少量 NAPI 函数；同时用 OpenSSL
@@ -58,7 +85,7 @@
 
 ```
 POST /api/v1/easytier-enrollment/challenge  "{}"
-  -> {version:1, challenge:<64hex>, host_ephemeral_public_key:<64hex>}
+  -> {version:1, peer_list_version:1, challenge:<64hex>, host_ephemeral_public_key:<64hex>}
 
 proof = HMAC-SHA256(
   X25519(设备私钥, host_ephemeral_public_key),
@@ -68,12 +95,16 @@ proof = HMAC-SHA256(
 POST /api/v1/easytier-enrollment/complete
   {version:1, challenge, client_public_key, proof}
   -> {version:1, network_name, host_public_key, host_virtual_ipv4,
-      client_virtual_ipv4, discovery_peer, http_port}
+      client_virtual_ipv4, client_public_key, client_private_key, discovery_peers, http_port}
 ```
 
 - 409 + `X-EasyTier-Approval-Code: <8hex>` 表示需要用户在 Sunshine 上确认。
+- 手动刷新只读取已激活的身份，仅在 `/complete` 请求中发送 `X-EasyTier-Refresh-Only: 1`。收到 410 和 `enrollment_revoked` 后停用对应授权，保留局域网配对、设备身份和主机公钥。打开应用列表不会自动重新申请，用户可点「重新申请」或接受新邀请。授权记录的修订号防止延迟响应覆盖后续授权。
+- 旧主机返回 403 和 `enrollment_rejected` 时仍可手动重新申请，但不会停用现有记录。旧主机也可能忽略刷新头并返回 409，此时可核对短码后继续。
 - 403/404/503 视为主机不支持或拒绝开通；老版本 Sunshine 不会阻止普通同网串流。
-- 备用 discovery peer 通过 `X-EasyTier-Discovery-Peer` 响应头下发，最多保留 2 个。
+- 新主机下发 1 至 3 个有序的 `discovery_peers`，每个节点均可使用 TCP 或 UDP。
+- 主机声明 `peer_list_version: 1` 后，客户端要求完整的节点列表和正式密钥对。客户端在本地验证密钥对匹配，再以原证明公钥检查开通记录是否仍有效，最后将正式密钥和节点一起写入。
+- 旧版响应沿用本地证明密钥，读取 `discovery_peer` 和最多两个 `X-EasyTier-Discovery-Peer` 备用节点。旧版响应可解析，但 r8 与 r13 的严格握手字段不同，主机也需要升级至兼容的严格核心。
 
 ## 凭据存储
 
@@ -112,7 +143,16 @@ POST /api/v1/easytier-enrollment/complete
 
 ## 测试
 
-- `node --test scripts/test-easytier-config.cjs`：配置校验、信任主机文件、
-  端口转发 TOML 与实例名。
+- `node --test scripts/test-easytier-config.cjs` 覆盖新旧开通响应、凭据替换、授权撤销与重新申请、审批重试、节点验证、信任主机文件、端口转发 TOML 和实例生命周期。
+- 手动刷新回归可依次模拟 403 拒绝、409 待审批和 410 撤销。前两次应保持授权可用，第三次应停用授权。取消后重新打开应用列表，确认未发出登记请求。点「重新申请」后，确认 `/complete` 不带仅刷新请求头，成功后恢复直连资格。
 - `assembleApp`：验证 `libeasytier_ffi.so` 被打包进 HAP 的 `libs/arm64-v8a/`。
 - 真机：同网配对 → 开通 → 切换到蜂窝网络 → 点主机卡片 → 应用列表 → 串流。
+
+### 邀请流程的模拟器回归
+
+HarmonyOS 6.1.1（API 24）平板模拟器使用 x86_64。常规 HAP 只为 ARM64 提供 EasyTier，测试时需要将同一 r13 源码编译为 `x86_64-unknown-linux-ohos`，临时放入 `nativelib/libs/x86_64/` 后重新打包。测试结束后移除临时库并重新构建常规 HAP。
+
+1. 使用有效的临时密钥对和仅指向回环地址的测试节点，分别通过冷启动、热启动、手动添加和系统扫码图库传入邀请。确认框应显示主机 UUID 和节点，点取消后不应新增主机。
+2. 确认连接，通过 `hdc shell netstat -an` 检查默认端口。临时实例只应转发回环 TCP 47984、47989，不应开放 RTSP 或串流 UDP 端口。
+3. 分别测试点取消、按系统返回键、等待邀请过期和等待 65 秒路由超时。每次都应释放两个监听端口，下一次邀请可以正常启动。过期链接应提示重新生成，损坏的链接应提示重新扫码或复制，两者均不应启动临时隧道。
+4. 本地测试节点无法完成主机配对。实际 PIN、主机审批、正式凭据重连和串流需要配合支持邀请的 Foundation Sunshine 验证。

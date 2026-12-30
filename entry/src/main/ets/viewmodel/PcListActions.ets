@@ -33,6 +33,7 @@ import { ConfirmDialogConfig, InfoDialogConfig } from '../components/dialogs/Con
 import { AppColors } from '../common/Theme';
 import { isLoopbackIPv4 } from '../utils/NetHelper';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
+import { enrollmentApproval } from './EnrollmentApproval';
 import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
 import { ToastQueue } from '../utils/ToastQueue';
@@ -64,6 +65,8 @@ export interface PcListUICallbacks {
 export class PcListActions {
   private computerManager: ComputerManager;
   private ui: PcListUICallbacks;
+  private connectionEpoch: number = 0;
+  private awaitingApproval: boolean = false;
 
   constructor(ui: PcListUICallbacks) {
     this.computerManager = ComputerManager.getInstance();
@@ -72,7 +75,8 @@ export class PcListActions {
 
   /** 处理电脑卡片点击 */
   handleComputerTap(computer: ObservableComputer): void {
-    if (computer.isDirectActive) {
+    if (computer.isDirectActive || (computer.isOnline && computer.isPaired)) {
+      this.invalidateConnectionTasks();
       AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       return;
     }
@@ -83,45 +87,62 @@ export class PcListActions {
       }
       return; // 未配对的离线主机由调用方显示菜单
     }
-    if (computer.isPaired) {
-      AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      return;
-    }
     this.pairWithComputer(computer);
   }
 
   /** 尝试建立异地直连并进入应用列表。 */
-  async connectDirect(computer: ObservableComputer): Promise<void> {
+  async connectDirect(computer: ObservableComputer, action: 'connect' | 'refresh' | 'request' = 'connect'): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const computerInfo = this.computerManager.getComputer(computer.uuid);
     if (!computerInfo) {
       return;
     }
-    const enrolled = await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
+    const current = this.beginConnectionTask();
+    const enrolled = action === 'connect' && await EasyTierDirectService.getInstance().hasEnrollment(computerInfo, context);
+    if (!current()) return;
     if (!enrolled) {
-      const result = await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context);
-      if (result.state === 'approval' && result.approvalCode) {
-        this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-          this.connectDirect(computer);
+      const result = action === 'refresh'
+        ? await EasyTierEnrollmentService.refreshPairedHost(computerInfo, context)
+        : await EasyTierEnrollmentService.enrollPairedHost(computerInfo, context, action === 'request');
+      if (!current()) return;
+      if (result.state === 'refreshRejected') {
+        this.showEnrollmentDialog(current, {
+          title: '需要重新申请异地直连',
+          message: `${result.message} 重新申请会在主机上发起授权请求，不影响局域网配对。`,
+          confirmButton: { text: '重新申请', onClick: () => { if (current()) this.connectDirect(computer, 'request'); } },
+          cancelButton: { text: '取消', onClick: () => {} }
         });
+        return;
+      }
+      const approval = enrollmentApproval(result, () => {
+        if (current()) this.connectDirect(computer, action === 'connect' ? 'connect' : 'request');
+      });
+      if (approval) {
+        this.showEnrollmentDialog(current, approval);
         return;
       }
       if (result.state !== 'enrolled') {
         this.ui.showInfoDialog({
-          title: '暂时无法开通异地直连',
+          title: action === 'refresh' ? '暂时无法刷新异地直连' : '暂时无法开通异地直连',
           content: result.message ?? '请确认主机已运行支持异地直连的 Sunshine'
         });
         return;
       }
     }
+    if (action !== 'connect') {
+      ToastQueue.show({ message: '异地直连授权和节点已更新' });
+      return;
+    }
     ToastQueue.show({ message: '正在建立异地直连…', duration: 1500 });
     try {
       await EasyTierDirectService.getInstance().openDirect(computerInfo, context, (message) => {
-        ToastQueue.show({ message: message, duration: 1200 });
-      });
+        if (current()) ToastQueue.show({ message: message, duration: 1200 });
+      }, current);
+      if (!current()) return;
       ToastQueue.show({ message: '异地直连已就绪', duration: 1200 });
       AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
     } catch (err) {
+      if (!current()) return;
       this.ui.showInfoDialog({
         title: '暂时连不上这台主机',
         content: (err as Error).message
@@ -131,11 +152,12 @@ export class PcListActions {
 
   /** 断开当前异地直连（菜单入口）。 */
   async disconnectDirect(computer: ObservableComputer): Promise<void> {
+    const current = this.beginConnectionTask();
     try {
       await EasyTierDirectService.getInstance().disconnect(computer.uuid);
-      ToastQueue.show({ message: '已断开异地直连' });
+      if (current()) ToastQueue.show({ message: '已断开异地直连' });
     } catch (err) {
-      ToastQueue.show({ message: '停止直连失败，请重试' });
+      if (current()) ToastQueue.show({ message: '停止直连失败，请重试' });
     }
   }
 
@@ -145,6 +167,7 @@ export class PcListActions {
       ToastQueue.show({ message: '设备未就绪' });
       return;
     }
+    const current = this.beginConnectionTask();
     try {
       ToastQueue.show({ message: '正在准备串流...', duration: 1000 });
       const computerInfo = this.computerManager.getComputer(computer.uuid);
@@ -155,6 +178,7 @@ export class PcListActions {
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       const nvHttp = NvHttp.fromComputer(computerInfo, context);
       const apps = await nvHttp.getAppList();
+      if (!current()) return;
       if (computer.runningGameId > 0) {
         const runningApp = apps.find(a => a.id === computer.runningGameId);
         const cmdList = runningApp?.cmdList;
@@ -180,8 +204,35 @@ export class PcListActions {
         resume: false
       } as StreamPageParams);
     } catch (err) {
-      ToastQueue.show({ message: `启动失败: ${(err as Error).message}` });
+      if (current()) ToastQueue.show({ message: `启动失败: ${(err as Error).message}` });
     }
+  }
+
+  /** 只有等待用户确认的授权弹窗可跨前后台保留，网络请求仍按原规则失效。 */
+  private showEnrollmentDialog(current: () => boolean, dialog: ConfirmDialogConfig): void {
+    const finish = (callback: () => void): () => void => {
+      return (): void => {
+        if (current()) this.awaitingApproval = false;
+        callback();
+      };
+    };
+    dialog.confirmButton.onClick = finish(dialog.confirmButton.onClick);
+    if (dialog.cancelButton) dialog.cancelButton.onClick = finish(dialog.cancelButton.onClick);
+    this.awaitingApproval = true;
+    this.ui.showConfirmDialog(dialog);
+  }
+
+  invalidateConnectionTasks(background: boolean = false): void {
+    if (background && this.awaitingApproval) return;
+    this.awaitingApproval = false;
+    this.connectionEpoch++;
+  }
+
+  /** 配对、直连、授权与串流共用一个代次，只有最新任务能更新界面或跳转。 */
+  private beginConnectionTask(): () => boolean {
+    this.invalidateConnectionTasks();
+    const epoch = this.connectionEpoch;
+    return (): boolean => epoch === this.connectionEpoch;
   }
 
   /** 配对 */
@@ -190,41 +241,74 @@ export class PcListActions {
       ToastQueue.show({ message: '电脑离线，无法配对' });
       return;
     }
+    const current = this.beginConnectionTask();
     const pin = PairingManager.generatePin();
     this.ui.showPinDialog(pin, computer.name);
     try {
-      const context = UI.get().getHostContext() as common.UIAbilityContext;
-      const pairingManager = new PairingManager(selectBestAddress(computer), computer.uuid, context, computer.httpPort);
-      const result = await pairingManager.pair(pin);
-      this.ui.hidePinDialog();
-      if (result.state === PMPairState.PAIRED) {
-        let serverCertBase64 = '';
-        if (result.serverCert) {
-          const buf = buffer.from(result.serverCert);
-          serverCertBase64 = buf.toString('base64');
-        }
-        await this.computerManager.updateComputer(computer.uuid, {
-          pairState: PairState.PAIRED,
-          serverCert: serverCertBase64,
-          pairName: result.pairName || ''
-        });
-        this.ui.syncViewModel();
-        ToastQueue.show({ message: '配对成功！' });
-        const latest = this.computerManager.getComputer(computer.uuid);
-        if (latest) {
-          await this.tryEnrollAfterPairing(latest);
-        }
-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: 'PIN 码错误，请重试' });
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中' });
-      } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}` });
-      }
+      await this.runPairing(computer, pin, current);
     } catch (error) {
+      if (!current()) return;
       this.ui.hidePinDialog();
       ToastQueue.show({ message: `配对失败: ${(error as Error).message}` });
+    }
+  }
+
+  async pairFromQr(address: string, pin: string, serverName: string): Promise<void> {
+    const current = this.beginConnectionTask();
+    ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
+
+    try {
+      const computer = await this.computerManager.addComputer(address);
+      this.ui.syncViewModel();
+      if (!current()) return;
+
+      if (computer.pairState === PairState.PAIRED) {
+        ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
+        return;
+      }
+
+      ToastQueue.show({ message: `正在与 ${serverName} 配对...`, duration: 2000 });
+      await this.runPairing(computer, pin, current, serverName);
+    } catch (error) {
+      if (!current()) return;
+      ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
+    }
+  }
+
+  private async runPairing(computer: ObservableComputer | ComputerInfo, pin: string,
+    current: () => boolean, qrName?: string): Promise<void> {
+    const fromQr = qrName !== undefined;
+    const context = UI.get().getHostContext() as common.UIAbilityContext;
+    const pairingManager = new PairingManager(selectBestAddress(computer), computer.uuid, context, computer.httpPort);
+    const result = await pairingManager.pair(pin);
+    if (!fromQr && current()) this.ui.hidePinDialog();
+    // 旧任务成功时仍保存配对结果，但不再发起授权或跳转。
+    if (!current() && result.state !== PMPairState.PAIRED) return;
+    if (result.state === PMPairState.PAIRED) {
+      let serverCertBase64 = '';
+      if (result.serverCert) {
+        const buf = buffer.from(result.serverCert);
+        serverCertBase64 = buf.toString('base64');
+      }
+      await this.computerManager.updateComputer(computer.uuid, {
+        pairState: PairState.PAIRED,
+        serverCert: serverCertBase64,
+        pairName: result.pairName || ''
+      });
+      this.ui.syncViewModel();
+      if (!current()) return;
+      if (fromQr) ToastQueue.show({ message: `已成功配对 ${qrName}！`, duration: 2000 });
+      else ToastQueue.show({ message: '配对成功！' });
+      const latest = this.computerManager.getComputer(computer.uuid);
+      if (latest) await this.tryEnrollAfterPairing(latest, current);
+      if (current()) AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
+    } else if (result.state === PMPairState.PIN_WRONG) {
+      if (fromQr) ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
+      else ToastQueue.show({ message: 'PIN 码错误，请重试' });
+    } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
+      ToastQueue.show({ message: '另一个设备正在配对中' });
+    } else {
+      ToastQueue.show({ message: `配对失败: ${result.state}` });
     }
   }
 
@@ -321,6 +405,7 @@ export class PcListActions {
 
   /** 恢复游戏 */
   async resumeGame(computer: ObservableComputer): Promise<void> {
+    const current = this.beginConnectionTask();
     // 获取应用列表以获取超级指令（cmdList）
     try {
       const computerInfo = this.computerManager.getComputer(computer.uuid);
@@ -328,6 +413,7 @@ export class PcListActions {
         const context = UI.get().getHostContext() as common.UIAbilityContext;
         const nvHttp = NvHttp.fromComputer(computerInfo, context);
         const apps = await nvHttp.getAppList();
+        if (!current()) return;
         const runningApp = apps.find(a => a.id === computer.runningGameId);
         const cmdList = runningApp?.cmdList;
         AppNav.push('StreamPage', {
@@ -340,6 +426,7 @@ export class PcListActions {
         return;
       }
     } catch {
+      if (!current()) return;
       // 获取失败时仍然恢复游戏，只是没有超级指令
     }
     AppNav.push('StreamPage', { computerId: computer.uuid, appId: computer.runningGameId, resume: true } as StreamPageParams);
@@ -392,42 +479,28 @@ export class PcListActions {
   }
 
   /** 配对成功后尝试开通异地直连；需要主机确认时弹出核对码。 */
-  async tryEnrollAfterPairing(computer: ComputerInfo): Promise<void> {
+  private async tryEnrollAfterPairing(computer: ComputerInfo, current: () => boolean): Promise<void> {
     const context = UI.get().getHostContext() as common.UIAbilityContext;
-    const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
-    if (result.state === 'approval' && result.approvalCode) {
-      this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-        this.tryEnrollAfterPairing(computer);
-      });
-      return;
-    }
-    if (result.state === 'enrolled') {
-      ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-      return;
-    }
-    if (result.state === 'failed') {
-      ToastQueue.show({
-        message: `异地直连开通失败: ${result.message ?? '未知错误'}`,
-        duration: 2500
-      });
-    }
-    // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
-  }
-
-  private showEnrollmentApprovalDialog(code: string, retry: () => void): void {
-    this.ui.showConfirmDialog({
-      title: '允许此设备异地直连',
-      message: `请在 Sunshine 确认一次，核对码 ${code}。开通前请保持同一局域网。`,
-      confirmButton: {
-        text: '我已完成授权',
-        onClick: retry
-      },
-      cancelButton: {
-        text: '稍后',
-        onClick: () => {
-        }
+    while (current()) {
+      const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
+      if (!current()) return;
+      if (result.state === 'approval') {
+        const retry = await new Promise<boolean>((resolve) => {
+          const dialog = enrollmentApproval(result, () => resolve(true), () => resolve(false));
+          if (dialog) this.showEnrollmentDialog(current, dialog);
+          else resolve(false);
+        });
+        if (retry) continue;
+      } else if (result.state === 'enrolled') {
+        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
+      } else if (result.state === 'failed') {
+        ToastQueue.show({
+          message: `异地直连开通失败: ${result.message ?? '未知错误'}`,
+          duration: 2500
+        });
       }
-    });
+      return;
+    }
   }
 
   /** 测试网络 */

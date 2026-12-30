@@ -9,18 +9,21 @@
  */
 
 import { PcDirectPreflight } from '../viewmodel/PcDirectPreflight';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
+import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
+import { RemoteInviteService, RemoteInvite } from '../service/easytier/RemoteInviteService';
+import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
-import { ComputerInfo, PairState, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo } from '../model/ComputerInfo';
 import { ComputerManager, UsbDiscoveryResult } from '../service/ComputerManager';
 import { ComputerCard } from '../components/ComputerCard';
 import { ComputerListViewModel, ObservableComputer, ComputerDataSource } from '../viewmodel/ComputerViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
-import { buffer } from '@kit.ArkTS';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { BackgroundImage } from '../components/BackgroundImage';
 import { sensor } from '@kit.SensorServiceKit';
@@ -29,7 +32,6 @@ import { ConfirmDialog, ConfirmDialogConfig, InfoDialog, InfoDialogConfig } from
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ComputerMenuHelper, ComputerMenuCallbacks } from '../viewmodel/ComputerMenuHelper';
 import { PcListActions, PcListUICallbacks } from '../viewmodel/PcListActions';
-import { PairingManager, PairState as PMPairState } from '../service/network/PairingManager';
 import { QrShareService } from '../service/network/QrShareService';
 import { CustomKeyStore } from '../service/customkey/CustomKeyStore';
 import { PcListTitleBar, TitleBarConfig } from '../components/PcListTitleBar';
@@ -52,6 +54,14 @@ import { UI } from '../common/UI';
  */
 @Component
 struct PcListPageV2 {
+  @StorageProp('remoteInviteRevision') @Watch('receiveInvite') inviteRevision: number = 0;
+  @State inviteMessage: string = '';
+  @State inviteCode: string = '';
+  @State inviteRunning: boolean = false;
+  private inviteAnswer: ((accepted: boolean) => void) | null = null;
+  private inviteTimer: number = -1;
+  private invite: RemoteInvite | null = null;
+  private restoreCheckPending: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -100,11 +110,6 @@ struct PcListPageV2 {
     options: [],
     onSelect: () => {}
   };
-  private confirmDialogConfig: ConfirmDialogConfig = {
-    title: '',
-    message: '',
-    confirmButton: { text: '', onClick: () => {} }
-  };
   private infoDialogConfig: InfoDialogConfig = {
     title: '',
     content: ''
@@ -113,23 +118,24 @@ struct PcListPageV2 {
   // CustomDialogController 实例
   private optionPickerDialogController: CustomDialogController | null = null;
   private confirmDialogController: CustomDialogController | null = null;
+  private inviteDialogController: CustomDialogController | null = null;
   private infoDialogController: CustomDialogController | null = null;
   private aboutDialogController: CustomDialogController | null = null;
 
   /**
    * 显示确认弹窗
    */
-  private showConfirmDialog(config: ConfirmDialogConfig): void {
-    this.confirmDialogConfig = config;
+  private showConfirmDialog(config: ConfirmDialogConfig, onCancel?: () => void): void {
+    // ArkUI 从组件字段赋值生成 setController，不能在工厂方法中直接返回构造表达式。
     this.confirmDialogController = new CustomDialogController({
       builder: ConfirmDialog({
-        config: this.confirmDialogConfig
+        config: config
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
       backgroundColor: Color.Transparent,
-      // Confirm dialogs require an explicit choice; a mask tap must not
-      // silently dismiss the background disclaimer and wedge its state.
+      // 系统返回与遮罩点击分开处理。只有明确指定的操作才映射到返回键。
+      cancel: () => { onCancel?.(); },
       autoCancel: false
     });
     this.confirmDialogController.open();
@@ -179,7 +185,7 @@ struct PcListPageV2 {
 
     // 初始化业务逻辑处理类
     this.actions = new PcListActions({
-      showConfirmDialog: (config: ConfirmDialogConfig) => this.showConfirmDialog(config),
+      showConfirmDialog: (config: ConfirmDialogConfig) => this.showConfirmDialog(config, config.cancelButton?.onClick),
       showInfoDialog: (config: InfoDialogConfig) => this.showInfoDialog(config),
       syncViewModel: () => { this.syncViewModelFromManager(); },
       showPinDialog: (pin: string, computerName: string) => {
@@ -307,6 +313,8 @@ struct PcListPageV2 {
       this.isInitializing = false;
 
       // 首次安装检测：提示从备份恢复
+      this.restoreCheckPending = true;
+      this.receiveInvite();
       this.checkFirstLaunchRestore();
 
       // 异步刷新状态
@@ -329,14 +337,22 @@ struct PcListPageV2 {
    * 首次安装检测：如果电脑列表为空且未提示过，弹窗询问是否从备份恢复
    */
   private async checkFirstLaunchRestore(): Promise<void> {
+    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.invite) return;
+    this.restoreCheckPending = false;
     try {
       const prompted = await PreferencesUtil.get<boolean>('backup_restore_prompted', false);
       if (prompted) return;
 
-      // 标记已提示（无论用户是否恢复）
-      await PreferencesUtil.put('backup_restore_prompted', true);
-
-      if (this.viewModel.computers.length > 0) return;
+      // 邀请可能刚保存主机，列表视图尚未同步。
+      const computers = await this.computerManager.getComputers();
+      if (!this.backgroundPageVisible || this.invite) {
+        this.restoreCheckPending = true;
+        return;
+      }
+      if (computers.length > 0) {
+        await PreferencesUtil.put('backup_restore_prompted', true);
+        return;
+      }
 
       this.showConfirmDialog({
         title: '恢复设置',
@@ -352,6 +368,7 @@ struct PcListPageV2 {
           onClick: () => {}
         }
       });
+      await PreferencesUtil.put('backup_restore_prompted', true);
     } catch (e) {
       // 静默忽略
     }
@@ -469,8 +486,8 @@ struct PcListPageV2 {
   }
 
   aboutToDisappear(): void {
+    this.leaveConnectionPage();
     AppStateService.getInstance().removeListener(this.appStateChanged);
-    this.backgroundPageVisible = false;
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -484,6 +501,8 @@ struct PcListPageV2 {
 
   onPageShow(): void {
     this.backgroundPageVisible = true;
+    this.receiveInvite();
+    this.checkFirstLaunchRestore();
     this.settingsRequested = false;
     this.appsRequested = false;
     this.schedulePreload();
@@ -502,8 +521,15 @@ struct PcListPageV2 {
     this.startShakeDetection();
   }
 
-  onPageHide(): void {
-    this.backgroundPageVisible = false;
+  onPageHide(reason?: VisibilityChangeReason): void {
+    // API 21 以前没有隐藏原因，退到后台时电脑列表仍在栈顶。
+    let background: boolean;
+    if (deviceInfo.sdkApiVersion >= 21) {
+      background = reason === VisibilityChangeReason.APP_STATE;
+    } else {
+      background = AppNav.stack.getAllPathName().pop() === 'PcListPageV2';
+    }
+    this.leaveConnectionPage(background);
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -602,13 +628,33 @@ struct PcListPageV2 {
       .width('100%')
       .height('100%')
       .defaultFocus(true)
+      .enabled(!this.inviteRunning)
 
+      if (this.inviteRunning) {
+        Column({ space: 16 }) {
+          if (!this.inviteCode) {
+            LoadingProgress().width(36).height(36).color(AppColors.Primary)
+          }
+          Text(this.inviteMessage).fontColor(AppColors.TextPrimary).textAlign(TextAlign.Center)
+          if (this.inviteCode) {
+            Text(this.inviteCode).fontSize(28).fontWeight(FontWeight.Bold).fontColor(AppColors.Primary)
+            Button('我已完成授权').onClick(() => this.inviteAnswer?.(true))
+          }
+          Button('取消').onClick(() => this.cancelInvite())
+        }
+        .padding(24).width('100%').height('100%').justifyContent(FlexAlign.Center)
+        .backgroundColor(AppColors.Background)
+      }
       // PIN 对话框
       if (this.showPinDialog) {
         PinDialogView({
           pin: this.currentPin,
+          remoteInvite: this.inviteRunning,
           computerName: this.pairingComputerName,
-          onClose: () => { this.showPinDialog = false; }
+          onClose: () => {
+            if (this.inviteRunning) this.cancelInvite();
+            this.showPinDialog = false;
+          }
         })
       }
     }
@@ -620,8 +666,12 @@ struct PcListPageV2 {
     }
     .hideTitleBar(true)
     .onShown(() => this.onPageShow())
-    .onHidden(() => this.onPageHide())
+    .onHidden((reason) => this.onPageHide(reason))
     .onBackPressed(() => {
+      if (this.invite) {
+        this.cancelInvite();
+        return true;
+      }
       // 根页面：返回键退到后台（router 时代首页按返回的系统默认行为，进程保活可秒恢复）
       if (AppNav.stack.size() <= 1) {
         this.moveSelfToBackground();
@@ -935,7 +985,139 @@ struct PcListPageV2 {
     }
   }
 
-  /** 扫码：自动识别配对 URL 或按键配置 */
+  /** 等主机列表就绪并可见后，统一确认扫码、粘贴或系统唤起的邀请。 */
+  private receiveInvite(): void {
+    if (this.isInitializing || !this.backgroundPageVisible) return;
+    const uri = RemoteInviteInbox.take();
+    if (!uri) return;
+    if (this.invite || this.showPinDialog) {
+      ToastQueue.show({ message: '请先完成当前配对' });
+      return;
+    }
+    const invite = RemoteInviteService.parse(uri);
+    if (!invite || invite === 'expired') {
+      const message = invite === 'expired' ? '远程邀请已过期，请在主机控制面板重新生成' :
+        '远程邀请无效，请重新扫码或复制完整的邀请链接';
+      ToastQueue.show({ message: message, duration: 3500 });
+      return;
+    }
+    this.actions?.invalidateConnectionTasks();
+    this.invite = invite;
+    const uuid = invite.record.hostUuid;
+    const name = this.computerManager.getComputer(uuid)?.name ?? '新主机';
+    const timer = setTimeout(() => {
+      if (this.invite !== invite || this.inviteTimer !== timer) return;
+      this.cancelInvite();
+      ToastQueue.show({ message: '远程邀请已过期，请在主机控制面板重新生成', duration: 3500 });
+    }, Math.max(0, invite.expiresAt - Date.now()));
+    this.inviteTimer = timer;
+    const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
+    const dismiss = (): void => {
+      if (this.invite !== invite || this.inviteRunning) return;
+      this.inviteDialogController = null;
+      this.cancelInvite();
+    };
+    const config: ConfirmDialogConfig = {
+      title: '接受远程配对邀请？',
+      message: `${name}\n${uuid}\n${nodes.join('\n')}\n请只接受可信主机发来的邀请。`,
+      // ConfirmDialog closes itself after either button callback.
+      confirmButton: { text: '连接主机', onClick: () => {
+        if (this.invite !== invite || this.inviteRunning) return;
+        this.inviteDialogController = null;
+        this.acceptInvite();
+      } },
+      cancelButton: { text: '取消', onClick: dismiss }
+    };
+    this.inviteDialogController = new CustomDialogController({
+      cancel: dismiss,
+      builder: ConfirmDialog({ config: config }),
+      alignment: DialogAlignment.Center,
+      customStyle: true,
+      backgroundColor: Color.Transparent,
+      autoCancel: false
+    });
+    this.inviteDialogController.open();
+  }
+
+  private leaveConnectionPage(background: boolean = false): void {
+    this.backgroundPageVisible = false;
+    this.actions?.invalidateConnectionTasks(background);
+    this.showPinDialog = false;
+    this.currentPin = '';
+    this.cancelInvite();
+  }
+
+  private clearInviteTimer(): void {
+    clearTimeout(this.inviteTimer);
+    this.inviteTimer = -1;
+  }
+
+  private cancelInvite(): void {
+    this.clearInviteTimer();
+    this.invite = null;
+    this.inviteDialogController?.close();
+    this.inviteDialogController = null;
+    if (this.inviteRunning) {
+      this.inviteRunning = false;
+      this.inviteAnswer?.(false);
+      this.inviteMessage = '';
+      this.inviteCode = '';
+      this.showPinDialog = false;
+      this.currentPin = '';
+      EasyTierDirectService.getInstance().cancelInvitation();
+    }
+    this.checkFirstLaunchRestore();
+  }
+
+  private async acceptInvite(): Promise<void> {
+    const invite = this.invite;
+    if (!invite || this.inviteRunning) return;
+    this.inviteRunning = true;
+    this.preflight.stop(this.viewModel.computers);
+    // 从确认到正式连接都持有同一个邀请对象，取消后旧回调立即失效。
+    const current = (): boolean => this.invite === invite && this.backgroundPageVisible;
+    try {
+      await RemoteInviteService.connect(invite, UI.get().getHostContext() as common.UIAbilityContext, {
+        current: current,
+        granted: () => {
+          if (current()) this.clearInviteTimer();
+        },
+        progress: (message: string) => {
+          if (!current()) return;
+          this.showPinDialog = false;
+          this.currentPin = '';
+          this.inviteMessage = message;
+        },
+        pin: (pin: string, name: string) => {
+          if (!current()) return;
+          this.currentPin = pin;
+          this.pairingComputerName = name;
+          this.showPinDialog = true;
+        },
+        approve: (code: string, name: string): Promise<boolean> => {
+          if (!current()) return Promise.resolve(false);
+          this.inviteMessage = `请在 ${name} 的 Sunshine 本地面板核对设备和短码并批准`;
+          this.inviteCode = code;
+          return new Promise<boolean>((resolve) => {
+            this.inviteAnswer = (accepted: boolean): void => {
+              this.inviteAnswer = null;
+              this.inviteCode = '';
+              resolve(accepted);
+            };
+          });
+        }
+      });
+      if (current()) {
+        this.syncViewModelFromManager();
+        AppNav.push('AppListPageV2', { computerId: invite.record.hostUuid } as AppListPageParams);
+      }
+    } catch (err) {
+      if (current()) this.showInfoDialog({ title: '远程连接失败', content: (err as Error).message });
+    } finally {
+      if (this.invite === invite) this.cancelInvite();
+    }
+  }
+
   private async scanAndImportKeys(): Promise<void> {
     if (!QrShareService.isScanQrCodeSupported()) {
       ToastQueue.show({
@@ -954,7 +1136,10 @@ struct PcListPageV2 {
 
     // 检测 moonlight://pair URL（Sunshine QR 配对）
     const trimmed = result.trim();
-    Logger.info('PcListPageV2', `[Scan] 扫码结果 (${trimmed.length}字符): ${trimmed.substring(0, 100)}`);
+    if (trimmed.startsWith(INVITE_PREFIX)) {
+      RemoteInviteInbox.offer(trimmed);
+      return;
+    }
     if (trimmed.startsWith('moonlight://pair')) {
       await this.handleQrPairing(trimmed);
       return;
@@ -1019,54 +1204,13 @@ struct PcListPageV2 {
       return;
     }
 
-    const address = portStr ? `${host}:${portStr}` : host;
-    ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
-
-    try {
-      // 1. 添加电脑
-      const computer = await this.computerManager.addComputer(address);
-      this.syncViewModelFromManager();
-
-      if (computer.pairState === PairState.PAIRED) {
-        ToastQueue.show({ message: `${serverName} 已配对`, duration: 2000 });
-        return;
-      }
-
-      // 2. 使用 QR 码中的 PIN 自动配对（服务端已 preset，无需用户输入）
-      ToastQueue.show({ message: `正在与 ${serverName} 配对...`, duration: 2000 });
-      const context = UI.get().getHostContext() as common.UIAbilityContext;
-      const pairingManager = new PairingManager(
-        selectBestAddress(computer), computer.uuid, context, computer.httpPort
-      );
-      const result = await pairingManager.pair(pin);
-
-      if (result.state === PMPairState.PAIRED) {
-        let serverCertBase64 = '';
-        if (result.serverCert) {
-          serverCertBase64 = buffer.from(result.serverCert).toString('base64');
-        }
-        await this.computerManager.updateComputer(computer.uuid, {
-          pairState: PairState.PAIRED,
-          serverCert: serverCertBase64,
-          pairName: result.pairName || ''
-        });
-        this.syncViewModelFromManager();
-        ToastQueue.show({ message: `已成功配对 ${serverName}！` });
-        const latest = this.computerManager.getComputer(computer.uuid);
-        if (latest) {
-          await this.actions?.tryEnrollAfterPairing(latest);
-        }
-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        ToastQueue.show({ message: '另一个设备正在配对中', duration: 2000 });
-      } else {
-        ToastQueue.show({ message: `配对失败: ${result.state}`, duration: 2000 });
-      }
-    } catch (error) {
-      ToastQueue.show({ message: `连接失败: ${(error as Error).message}`, duration: 3000 });
+    const actions = this.actions;
+    if (!actions || this.invite || this.showPinDialog) {
+      ToastQueue.show({ message: '请先完成当前配对' });
+      return;
     }
+    const address = portStr ? `${host}:${portStr}` : host;
+    await actions.pairFromQr(address, pin, serverName);
   }
 
   /**
@@ -1125,6 +1269,9 @@ struct PcListPageV2 {
       onUnpair: (c) => this.actions!.unpairComputer(c),
       onDirectConnect: (c) => {
         this.actions!.connectDirect(c);
+      },
+      onDirectRefresh: (c) => {
+        this.actions!.connectDirect(c, 'refresh');
       },
       onDirectDisconnect: (c) => {
         this.actions!.disconnectDirect(c);

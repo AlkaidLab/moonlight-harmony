@@ -33,6 +33,7 @@ const QQ_GROUP_NUMBER = '103206957';
 @Component
 export struct PinDialogView {
   @Prop pin: string = '';
+  @Prop remoteInvite: boolean = false;
   @Prop computerName: string = '';
   onClose: () => void = () => {};
 
@@ -77,7 +78,8 @@ export struct PinDialogView {
         .width('100%')
         .margin({ bottom: AppSpacing.XLarge })
 
-        Text('正在等待配对完成...')
+        Text(this.remoteInvite ? '核对设备后，可在主机面板选择「配对并允许远程连接」。如仍需审批，请继续核对短码。' : '正在等待配对完成...')
+          .textAlign(TextAlign.Center)
           .fontSize(AppSizes.FontCaption)
           .fontColor(AppColors.TextSecondary)
 

@@ -16,7 +16,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { CryptoUtil } from '../../utils/CryptoUtil';
 import { PreferencesUtil } from '../../utils/PreferencesUtil';
-import { EasyTierBridge } from '../jni/EasyTierBridge';
+import { EasyTierBridge, EasyTierDeviceKey } from '../jni/EasyTierBridge';
 import { Logger } from '../../common/Logger';
 import {
   EasyTierConfiguration,
@@ -31,6 +31,12 @@ const HUKS_ALIAS = 'moonlight_easytier_device_key_v1';
 const BINDING_LABEL = 'MOONLIGHT-HARMONY-EASYTIER-V1';
 const GCM_NONCE_SIZE = 12;
 const GCM_TAG_SIZE = 16;
+
+interface EnrollmentBinding {
+  key: string;
+  hostHash: string;
+  clientHash: string;
+}
 
 export class EasyTierEnrollmentStore {
   // ---------------------------------------------------------------------------
@@ -64,6 +70,46 @@ export class EasyTierEnrollmentStore {
     const encoder = new util.TextEncoder();
     const text = `${BINDING_LABEL}\u0000${hostUuid}\u0000${hostHash}\u0000${clientHash}`;
     return await EasyTierEnrollmentStore.sha256Hex(encoder.encodeInto(text));
+  }
+
+  private static async resolveBinding(hostUuid: string, serverCertBase64: string,
+    clientCertPem: string): Promise<EnrollmentBinding> {
+    const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
+    const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
+    const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
+    return { key: key, hostHash: hostHash, clientHash: clientHash };
+  }
+
+  private static async findActive(hostUuid: string, serverCertBase64: string,
+    clientCertPem: string): Promise<StoredEasyTierRecord | null> {
+    if (!hostUuid || !serverCertBase64 || !clientCertPem) return null;
+    const binding = await EasyTierEnrollmentStore.resolveBinding(hostUuid, serverCertBase64, clientCertPem);
+    const records = await EasyTierEnrollmentStore.readAll();
+    const stored = records[binding.key];
+    return stored && stored.state === 'active' && stored.configuration ? stored : null;
+  }
+
+  private static async readIdentity(stored: StoredEasyTierRecord): Promise<EasyTierEnrollmentRecord> {
+    const secret = await EasyTierEnrollmentStore.decryptDeviceKey(stored.deviceKeyEncrypted);
+    return EasyTierEnrollmentStore.toIdentity(stored, secret);
+  }
+
+  private static toIdentity(stored: StoredEasyTierRecord, secret: string): EasyTierEnrollmentRecord {
+    const config: EasyTierConfiguration = {
+      networkName: '', hostPublicKeyHex: '', hostVirtualIpv4: '', clientVirtualIpv4: '',
+      discoveryPeer: '', httpPort: 0, discoveryBackupPeers: []
+    };
+    return {
+      hostUuid: stored.hostUuid,
+      revision: stored.revision ?? 0,
+      revoked: stored.state === 'revoked',
+      hostCertSha256: stored.hostCertSha256,
+      clientCertSha256: stored.clientCertSha256,
+      clientPublicKeyHex: stored.clientPublicKeyHex,
+      devicePrivateKeyHex: secret,
+      configuration: stored.state !== 'pending' && stored.configuration ?
+        normalizeEasyTierConfiguration(stored.configuration) : config
+    };
   }
 
   private static base64ToBytes(base64: string): Uint8Array {
@@ -120,41 +166,16 @@ export class EasyTierEnrollmentStore {
    */
   static async getActiveRecord(hostUuid: string, serverCertBase64: string,
     clientCertPem: string): Promise<EasyTierEnrollmentRecord | null> {
-    if (!hostUuid || !serverCertBase64 || !clientCertPem) {
-      return null;
-    }
-    const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
-    const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
-    const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
-    const records = await EasyTierEnrollmentStore.readAll();
-    const stored = records[key];
-    if (!stored || stored.state !== 'active' || !stored.configuration) {
-      return null;
-    }
-    const privateKeyHex = await EasyTierEnrollmentStore.decryptDeviceKey(stored.deviceKeyEncrypted);
-    return {
-      hostUuid: stored.hostUuid,
-      hostCertSha256: stored.hostCertSha256,
-      clientCertSha256: stored.clientCertSha256,
-      clientPublicKeyHex: stored.clientPublicKeyHex,
-      devicePrivateKeyHex: privateKeyHex,
-      configuration: normalizeEasyTierConfiguration(stored.configuration)
-    };
+    const stored = await EasyTierEnrollmentStore.findActive(hostUuid, serverCertBase64, clientCertPem);
+    return stored ? EasyTierEnrollmentStore.readIdentity(stored) : null;
   }
 
   /** 只判断是否存在已激活记录，不解密私钥（用于 UI 快速判断）。 */
   static async hasActiveRecord(hostUuid: string, serverCertBase64: string,
     clientCertPem: string): Promise<boolean> {
-    if (!hostUuid || !serverCertBase64 || !clientCertPem) {
-      return false;
-    }
     try {
-      const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
-      const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
-      const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
-      const records = await EasyTierEnrollmentStore.readAll();
-      const stored = records[key];
-      return !!stored && stored.state === 'active' && !!stored.configuration;
+      const stored = await EasyTierEnrollmentStore.findActive(hostUuid, serverCertBase64, clientCertPem);
+      return stored !== null;
     } catch (err) {
       Logger.warn('EasyTierEnrollmentStore', `${TAG} 检查开通记录失败`, err);
       return false;
@@ -175,40 +196,13 @@ export class EasyTierEnrollmentStore {
     if (!hostUuid || !serverCertBase64 || !clientCertPem) {
       return null;
     }
-    const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
-    const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
-    const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
+    const binding = await EasyTierEnrollmentStore.resolveBinding(hostUuid, serverCertBase64, clientCertPem);
+    const key = binding.key;
     const records = await EasyTierEnrollmentStore.readAll();
     const existing = records[key];
-    if (existing && existing.state === 'active' && existing.configuration) {
-      const existingKey = await EasyTierEnrollmentStore.decryptDeviceKey(existing.deviceKeyEncrypted);
-      return {
-        hostUuid: existing.hostUuid,
-        hostCertSha256: existing.hostCertSha256,
-        clientCertSha256: existing.clientCertSha256,
-        clientPublicKeyHex: existing.clientPublicKeyHex,
-        devicePrivateKeyHex: existingKey,
-        configuration: normalizeEasyTierConfiguration(existing.configuration)
-      };
-    }
-    if (existing && existing.state === 'pending') {
-      const pendingKey = await EasyTierEnrollmentStore.decryptDeviceKey(existing.deviceKeyEncrypted);
-      return {
-        hostUuid: existing.hostUuid,
-        hostCertSha256: existing.hostCertSha256,
-        clientCertSha256: existing.clientCertSha256,
-        clientPublicKeyHex: existing.clientPublicKeyHex,
-        devicePrivateKeyHex: pendingKey,
-        configuration: {
-          networkName: '',
-          hostPublicKeyHex: '',
-          hostVirtualIpv4: '',
-          clientVirtualIpv4: '',
-          discoveryPeer: '',
-          httpPort: 0,
-          discoveryBackupPeers: []
-        }
-      };
+    if (existing && (existing.state === 'pending' ||
+      ((existing.state === 'active' || existing.state === 'revoked') && existing.configuration))) {
+      return EasyTierEnrollmentStore.readIdentity(existing);
     }
 
     const generated = EasyTierBridge.generateDeviceKey();
@@ -220,73 +214,68 @@ export class EasyTierEnrollmentStore {
       version: 1,
       state: 'pending',
       hostUuid: hostUuid,
-      hostCertSha256: hostHash,
-      clientCertSha256: clientHash,
+      hostCertSha256: binding.hostHash,
+      clientCertSha256: binding.clientHash,
       clientPublicKeyHex: generated.publicKeyHex,
       deviceKeyEncrypted: encrypted,
       createdAt: Date.now()
     };
     records[key] = pending;
     await EasyTierEnrollmentStore.writeAll(records);
-    return {
-      hostUuid: hostUuid,
-      hostCertSha256: hostHash,
-      clientCertSha256: clientHash,
-      clientPublicKeyHex: generated.publicKeyHex,
-      devicePrivateKeyHex: generated.privateKeyHex,
-      configuration: {
-        networkName: '',
-        hostPublicKeyHex: '',
-        hostVirtualIpv4: '',
-        clientVirtualIpv4: '',
-        discoveryPeer: '',
-        httpPort: 0,
-        discoveryBackupPeers: []
-      }
-    };
+    return EasyTierEnrollmentStore.toIdentity(pending, generated.privateKeyHex);
+  }
+
+  /** 仅停用本次刷新使用的授权，保留设备身份及主机公钥供显式重新申请。 */
+  static async revoke(identity: EasyTierEnrollmentRecord): Promise<boolean> {
+    return EasyTierEnrollmentStore.mutate(async (): Promise<boolean> => {
+      const key = await EasyTierEnrollmentStore.binding(identity.hostUuid, identity.hostCertSha256,
+        identity.clientCertSha256);
+      const records = await EasyTierEnrollmentStore.readAll();
+      const stored = records[key];
+      if (!stored || stored.state !== 'active' || stored.clientPublicKeyHex !== identity.clientPublicKeyHex ||
+        (stored.revision ?? 0) !== identity.revision) return false;
+      stored.state = 'revoked';
+      stored.revision = (stored.revision ?? 0) + 1;
+      await EasyTierEnrollmentStore.writeAll(records);
+      return true;
+    });
   }
 
   /** 主机确认 /complete 成功后提交激活记录。 */
   static async activate(hostUuid: string, serverCertBase64: string, clientCertPem: string,
-    clientPublicKeyHex: string, devicePrivateKeyHex: string,
-    configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
+    proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
+    configuration: EasyTierConfiguration, revision: number = 0): Promise<EasyTierEnrollmentRecord> {
     return EasyTierEnrollmentStore.mutate(() => EasyTierEnrollmentStore.activateLocked(hostUuid, serverCertBase64, clientCertPem,
-      clientPublicKeyHex, devicePrivateKeyHex, configuration));
+      proofPublicKey, tunnelKey, configuration, revision));
   }
 
   private static async activateLocked(hostUuid: string, serverCertBase64: string, clientCertPem: string,
-    clientPublicKeyHex: string, devicePrivateKeyHex: string,
-    configuration: EasyTierConfiguration): Promise<EasyTierEnrollmentRecord> {
-    const hostHash = await EasyTierEnrollmentStore.certSha256FromBase64(serverCertBase64);
-    const clientHash = await EasyTierEnrollmentStore.pemSha256(clientCertPem);
-    const key = await EasyTierEnrollmentStore.binding(hostUuid, hostHash, clientHash);
+    proofPublicKey: string, tunnelKey: EasyTierDeviceKey,
+    configuration: EasyTierConfiguration, revision: number): Promise<EasyTierEnrollmentRecord> {
+    const binding = await EasyTierEnrollmentStore.resolveBinding(hostUuid, serverCertBase64, clientCertPem);
+    const key = binding.key;
     const records = await EasyTierEnrollmentStore.readAll();
     // /complete 等待期间可能已经取消配对，或重新生成了设备密钥。
-    if (!records[key] || records[key].clientPublicKeyHex !== clientPublicKeyHex) {
+    if (!records[key] || records[key].clientPublicKeyHex !== proofPublicKey ||
+      (records[key].revision ?? 0) !== revision) {
       throw new Error('开通身份已失效，请重新开通');
     }
-    const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(devicePrivateKeyHex);
+    const encrypted = await EasyTierEnrollmentStore.encryptDeviceKey(tunnelKey.privateKeyHex);
     const stored: StoredEasyTierRecord = {
       version: 1,
       state: 'active',
+      revision: revision + 1,
       hostUuid: hostUuid,
-      hostCertSha256: hostHash,
-      clientCertSha256: clientHash,
-      clientPublicKeyHex: clientPublicKeyHex,
+      hostCertSha256: binding.hostHash,
+      clientCertSha256: binding.clientHash,
+      clientPublicKeyHex: tunnelKey.publicKeyHex,
       deviceKeyEncrypted: encrypted,
       configuration: configuration,
       createdAt: records[key]?.createdAt ?? Date.now()
     };
     records[key] = stored;
     await EasyTierEnrollmentStore.writeAll(records);
-    return {
-      hostUuid: hostUuid,
-      hostCertSha256: hostHash,
-      clientCertSha256: clientHash,
-      clientPublicKeyHex: clientPublicKeyHex,
-      devicePrivateKeyHex: devicePrivateKeyHex,
-      configuration: configuration
-    };
+    return EasyTierEnrollmentStore.toIdentity(stored, tunnelKey.privateKeyHex);
   }
 
   /** 删除某台主机的全部开通记录（取消配对 / 删除主机时调用）。 */

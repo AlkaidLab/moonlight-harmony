@@ -27,6 +27,7 @@ import { BandwidthProbeService } from '../service/network/BandwidthProbeService'
 import { Logger } from '../common/Logger';
 import { UI } from '../common/UI';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
+import { enrollmentApproval } from '../viewmodel/EnrollmentApproval';
 import { EasyTierEnrollmentService } from '../service/easytier/EasyTierEnrollmentService';
 import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
 import { DirectLease } from '../service/easytier/EasyTierTypes';
@@ -309,7 +310,7 @@ struct AppListPageV2 {
         }
         ToastQueue.show({ message: '局域网不可达，正在尝试异地直连…', duration: 1500 });
         await EasyTierDirectService.getInstance().openDirect(computer, context, (message) => {
-          ToastQueue.show({ message: message, duration: 1200 });
+          if (isCurrent()) ToastQueue.show({ message: message, duration: 1200 });
         }, isCurrent);
         if (!isCurrent()) { return; }
         const latest = this.computerManager.getComputer(this.computerId) ?? computer;
@@ -329,7 +330,7 @@ struct AppListPageV2 {
       this.viewModel.setApps(apps, this.nvHttp);
       // 已配对但未开通异地直连：在局域网内打开应用列表时尝试补开通（不阻塞 UI）。
       if (!computer.directAddress) {
-        void this.tryEnrollExistingPairing(computer, context);
+        void this.tryEnrollExistingPairing(computer, context, isCurrent);
       }
       this.calculateOptimalRowCount();
       this.loadDisplays();
@@ -353,7 +354,7 @@ struct AppListPageV2 {
 
   /** 已配对主机在局域网内打开时补开通异地直连。 */
   private async tryEnrollExistingPairing(computer: ComputerInfo,
-    context: common.UIAbilityContext): Promise<void> {
+    context: common.UIAbilityContext, isCurrent: () => boolean): Promise<void> {
     if (this.enrollPrompted) {
       return;
     }
@@ -363,44 +364,30 @@ struct AppListPageV2 {
       if (await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert)) {
         return;
       }
-      const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
-      if (result.state === 'enrolled') {
-        ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
-      } else if (result.state === 'approval' && result.approvalCode) {
-        this.showConfirmDialog({
-          title: '允许此设备异地直连',
-          message: `请在 Sunshine 确认一次，核对码 ${result.approvalCode}。开通前请保持同一局域网。`,
-          confirmButton: {
-            text: '我已完成授权',
-            onClick: () => {
-              this.retryEnrollExistingPairing(computer, context);
-            }
-          },
-          cancelButton: {
-            text: '稍后',
-            onClick: () => {
-            }
-          }
-        });
-      }
-      // unsupported：老版本 Sunshine 不支持，保持普通同网串流，不打扰用户。
+      await this.enrollExistingPairing(computer, context, false, isCurrent);
     } catch (err) {
       Logger.warn('AppListPageV2', `AppListPageV2: 补开通异地直连失败: ${(err as Error).message}`);
     }
   }
 
-  private async retryEnrollExistingPairing(computer: ComputerInfo,
-    context: common.UIAbilityContext): Promise<void> {
+  private async enrollExistingPairing(computer: ComputerInfo,
+    context: common.UIAbilityContext, retry: boolean, isCurrent: () => boolean): Promise<void> {
+    if (!isCurrent()) return;
     const result = await EasyTierEnrollmentService.enrollPairedHost(computer, context);
+    if (!isCurrent()) return;
     if (result.state === 'enrolled') {
       ToastQueue.show({ message: '异地直连已开通，以后在外网点主机即可直连', duration: 2500 });
       return;
     }
-    if (result.state === 'approval' && result.approvalCode) {
-      ToastQueue.show({ message: `请在 Sunshine 确认，核对码 ${result.approvalCode}`, duration: 3000 });
+    // 自动补开通只提示一次，用户手动重试后仍待审批时显示核对码即可。
+    if (retry) {
+      const message = result.state === 'approval' && result.approvalCode ?
+        `请在 Sunshine 确认，核对码 ${result.approvalCode}` : result.message ?? '异地直连开通失败';
+      ToastQueue.show({ message: message, duration: 2500 });
       return;
     }
-    ToastQueue.show({ message: result.message ?? '异地直连开通失败', duration: 2500 });
+    const approval = enrollmentApproval(result, () => { this.enrollExistingPairing(computer, context, true, isCurrent); });
+    if (approval) this.showConfirmDialog(approval);
   }
 
   private releaseDirectLease(): void {

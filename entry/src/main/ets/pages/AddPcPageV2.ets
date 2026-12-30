@@ -9,6 +9,7 @@
  */
 
 import { AppNav } from '../common/AppNav';
+import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
 import { ComputerManager } from '../service/ComputerManager';
 import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
 import { parseAddressAndPort } from '../utils/NetHelper';
@@ -332,7 +333,7 @@ struct AddPcPageV2 {
       Column() {
         // 标签
         Row() {
-          Text('主机地址')
+          Text('主机地址或远程邀请')
             .fontSize(AppSizes.FontCaption)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.inputFocused ? AppColors.Primary : AppColors.TextSecondary)
@@ -349,7 +350,7 @@ struct AddPcPageV2 {
             .margin({ right: AppSpacing.Medium })
             .animation({ duration: AppAnimation.Fast })
 
-          TextInput({ placeholder: '192.168.1.100 或 hostname', text: this.ipAddress })
+          TextInput({ placeholder: '输入 IP、域名或粘贴邀请链接', text: this.ipAddress })
             .layoutWeight(1)
             .height(44)
             .fontSize(AppSizes.FontBody)
@@ -399,9 +400,8 @@ struct AddPcPageV2 {
         })
         .animation({ duration: AppAnimation.Fast })
 
-        // 端口提示
         if (!this.errorMessage && this.ipAddress.length === 0) {
-          Text('支持 IPv4、IPv6 和自定义端口（如 :47989）')
+          Text('支持 IPv4、IPv6 和自定义端口。远程邀请请粘贴完整链接。')
             .fontSize(11)
             .fontColor(AppColors.TextTertiary)
             .margin({ top: AppSpacing.XSmall })
@@ -483,6 +483,22 @@ struct AddPcPageV2 {
   @Builder
   HelpSection() {
     Column() {
+      Text('如何获取远程邀请？')
+        .fontSize(AppSizes.FontCaption)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.TextPrimary)
+        .width('100%')
+      Text('在主机上打开 Foundation Sunshine 控制面板，进入「远程连接」，点「邀请远程设备」。复制链接粘贴到上方，或返回主机列表扫码。')
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextSecondary)
+        .width('100%')
+        .margin({ top: AppSpacing.Small })
+      Text('首次使用请先绑定并保存节点，启用远程连接，等服务启动后再生成邀请。邀请 5 分钟内有效，请勿公开分享。')
+        .fontSize(AppSizes.FontCaption)
+        .fontColor(AppColors.TextSecondary)
+        .width('100%')
+        .margin({ top: AppSpacing.Small, bottom: AppSpacing.XLarge })
+
       // 标题
       Row() {
         Image($r('app.media.ic_lightbulb'))
@@ -490,7 +506,7 @@ struct AddPcPageV2 {
           .height(14)
           .fillColor(AppColors.TextSecondary)
           .margin({ right: 6 })
-        Text('连接提示')
+        Text('局域网连接提示')
           .fontSize(AppSizes.FontCaption)
           .fontWeight(FontWeight.Medium)
           .fontColor(AppColors.TextSecondary)
@@ -536,6 +552,10 @@ struct AddPcPageV2 {
 
   private validateInput(): void {
     const value = this.ipAddress.trim();
+    if (value.startsWith('moonlight:')) {
+      this.isValidInput = value.startsWith(INVITE_PREFIX);
+      return;
+    }
     
     if (!value) {
       this.isValidInput = false;
@@ -585,6 +605,13 @@ struct AddPcPageV2 {
       return;
     }
 
+    if (this.ipAddress.trim().startsWith(INVITE_PREFIX)) {
+      RemoteInviteInbox.offer(this.ipAddress.trim());
+      this.ipAddress = '';
+      this.isValidInput = false;
+      AppNav.pop();
+      return;
+    }
     this.isAdding = true;
     this.errorMessage = '';
 

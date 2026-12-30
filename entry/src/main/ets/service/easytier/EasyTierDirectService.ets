@@ -78,6 +78,12 @@ interface RouteObservation {
   error?: string;
 }
 
+interface Opening {
+  uuid: string;
+  operation: Promise<DirectRoute>;
+  current?: () => boolean;
+}
+
 interface Probe {
   uuid: string;
   certificate: string;
@@ -86,6 +92,7 @@ interface Probe {
 }
 
 interface ActiveDirect {
+  temporary?: boolean;
   probe?: Probe;
   loopback: string;
   route: DirectRoute;
@@ -128,10 +135,10 @@ class ServiceDirectLease implements DirectLease {
 export class EasyTierDirectService {
   private static instance: EasyTierDirectService | null = null;
   private active: ActiveDirect | null = null;
-  private opening: Promise<DirectRoute> | null = null;
+  private opening: Opening | null = null;
   private probe: Probe | null = null;
-  private openingHost: string = '';
   private generation: number = 0;
+  private inviting: boolean = false;
 
   static getInstance(): EasyTierDirectService {
     if (!EasyTierDirectService.instance) {
@@ -164,20 +171,68 @@ export class EasyTierDirectService {
    */
   async openDirect(computer: ComputerInfo, context: common.Context,
     onProgress?: (message: string) => void, isCurrent?: () => boolean): Promise<DirectRoute> {
+    if (this.inviting) throw new Error('请先完成远程邀请配对');
     const probe = this.probe;
     if (probe && (probe.uuid !== computer.uuid || probe.certificate !== computer.serverCert)) {
       this.cancelPreflight();
     }
-    if (this.opening && this.openingHost === computer.uuid) {
+    this.discardStaleOpening();
+    if (this.opening?.uuid === computer.uuid) {
       if (this.probe) this.probe.joined = true;
-      return this.opening;
+      return this.opening.operation;
     }
     return this.beginOpen(computer, context, onProgress, isCurrent);
   }
 
   /** 预探测不抢占前台连接，也不向普通轮询发布回环地址。 */
   canPreflight(): boolean {
-    return !this.active && !this.opening;
+    return !this.active && !this.opening && !this.inviting;
+  }
+
+  /** 临时凭据仅用于配对，绝不向 ComputerManager 发布可串流的路由。 */
+  async withInvitation(record: EasyTierEnrollmentRecord, context: common.Context, expiresAt: number,
+    isCurrent: () => boolean, run: (route: DirectRoute, check: () => void) => Promise<void>): Promise<void> {
+    if (Date.now() >= expiresAt) throw new Error('邀请已过期，请重新生成');
+    if (this.inviting) throw new Error('已有邀请正在处理');
+    this.cancelPreflight();
+    this.discardStaleOpening();
+    if (this.opening || (this.active && this.active.leases > 0)) throw new Error('请先结束当前直连');
+    if (this.active) this.stopActive('切换到临时配对');
+    this.inviting = true;
+    const generation = ++this.generation;
+    const check = (): void => {
+      if (Date.now() >= expiresAt) throw new Error('邀请已过期，请重新生成');
+      if (generation !== this.generation || !isCurrent()) throw new Error('邀请已取消');
+    };
+    const instance = instanceName(record.hostUuid) + '-invite';
+    const path = `${context.filesDir}/easytier_hosts_invite.json`;
+    const timer = setTimeout(() => this.cancelInvitation(), Math.max(0, expiresAt - Date.now()));
+    try {
+      if (!await EasyTierDirectService.isFeatureEnabled() || !EasyTierBridge.available()) {
+        throw new Error('请先在设置中开启异地直连，并确认安装包支持 EasyTier');
+      }
+      const route = await this.startWithLoopbackFallback(record, null, context, instance, path, check);
+      check();
+      await run(route, check);
+      check();
+    } finally {
+      clearTimeout(timer);
+      this.inviting = false;
+      if (this.active?.temporary) this.stopActive('临时配对结束');
+    }
+  }
+
+  cancelInvitation(): void {
+    if (!this.inviting) return;
+    this.generation++;
+    if (this.active?.temporary) {
+      try {
+        this.stopActive('临时配对取消');
+      } catch (_) {
+        // withInvitation 的 finally 会重试清理。
+        Logger.warn('EasyTierDirectService', '临时隧道停止失败，将重试');
+      }
+    }
   }
 
   async preflight(computer: ComputerInfo, context: common.Context, isCurrent: () => boolean): Promise<boolean> {
@@ -199,10 +254,7 @@ export class EasyTierDirectService {
     const probe = this.probe;
     if (!probe) return;
     this.probe = null;
-    if (this.opening && this.openingHost === probe.uuid) {
-      this.generation++;
-      this.opening = null;
-    }
+    this.cancelOpening(probe.uuid);
     if (this.active?.probe === probe) this.stopActive('结束列表预探测');
   }
 
@@ -219,6 +271,18 @@ export class EasyTierDirectService {
     return this.probe === probe && this.active === active;
   }
 
+  /** 旧页面任务可能仍在等待网络回调，不能让新请求复用它或阻塞邀请。 */
+  private discardStaleOpening(): void {
+    const opening = this.opening;
+    if (opening?.current && !opening.current()) this.cancelOpening(opening.uuid);
+  }
+
+  private cancelOpening(uuid?: string): void {
+    if (uuid !== undefined && this.opening?.uuid !== uuid) return;
+    this.generation++;
+    this.opening = null;
+  }
+
   private async beginOpen(computer: ComputerInfo, context: common.Context,
     onProgress?: (message: string) => void, isCurrent?: () => boolean, probe?: Probe): Promise<DirectRoute> {
     const generation = ++this.generation;
@@ -231,12 +295,11 @@ export class EasyTierDirectService {
       }
     };
     const operation = this.openInternal(computer, context, check, onProgress, probe);
-    this.opening = operation;
-    this.openingHost = computer.uuid;
+    this.opening = { uuid: computer.uuid, operation: operation, current: probe ? undefined : isCurrent };
     try {
       return await operation;
     } finally {
-      if (this.opening === operation) {
+      if (this.opening?.operation === operation) {
         this.opening = null;
       }
     }
@@ -279,35 +342,33 @@ export class EasyTierDirectService {
 
     const instance = instanceName(computer.uuid);
     const trustedHostsPath = `${context.filesDir}/easytier_hosts_${instance}.json`;
-    // 127.0.0.3 是 Android 严格直连的约定地址；个别系统/内核只允许绑定 127.0.0.1，
-    // 启动失败时回退一次。端口转发与证书验证都使用实际选中的地址。
-    const loopbacks: string[] = [EASYTIER_LOOPBACK, '127.0.0.1'];
-    let lastError: Error | null = null;
-    for (let i = 0; i < loopbacks.length; i++) {
+    return this.startWithLoopbackFallback(record, computer, context, instance, trustedHostsPath, check, onProgress, probe);
+  }
+
+  /** 只在回环地址绑定失败且旧实例已清理时回退，证书或路由错误直接上报。 */
+  private async startWithLoopbackFallback(record: EasyTierEnrollmentRecord, computer: ComputerInfo | null,
+    context: common.Context, instance: string, trustedHostsPath: string, check: () => void,
+    onProgress?: (message: string) => void, probe?: Probe): Promise<DirectRoute> {
+    check();
+    try {
+      return await this.startInstance(record, computer, context, instance, trustedHostsPath,
+        EASYTIER_LOOPBACK, check, onProgress, probe);
+    } catch (err) {
       check();
-      const loopback = loopbacks[i];
-      try {
-        return await this.startInstance(record, computer, context, instance, trustedHostsPath,
-          loopback, check, onProgress, probe);
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err));
-        check();
-        if (!this.isLoopbackBindError(lastError) || i === loopbacks.length - 1) {
-          throw lastError;
-        }
-        Logger.warn('EasyTierDirectService',
-          `${TAG} ${loopback} 不可用，改用 127.0.0.1 重试: ${lastError.message}`);
-      }
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (this.active || !this.isLoopbackBindError(error)) throw error;
+      Logger.warn('EasyTierDirectService', `${TAG} 回环地址不可用，改用 127.0.0.1 重试: ${error.message}`);
+      return this.startInstance(record, computer, context, instance, trustedHostsPath,
+        '127.0.0.1', check, onProgress, probe);
     }
-    throw lastError ?? new Error('EasyTier 启动失败');
   }
 
   /** 启动单个回环地址的实例并完成路由与证书验证。 */
-  private async startInstance(record: EasyTierEnrollmentRecord, computer: ComputerInfo,
+  private async startInstance(record: EasyTierEnrollmentRecord, computer: ComputerInfo | null,
     context: common.Context, instance: string, trustedHostsPath: string, loopback: string, check: () => void,
     onProgress?: (message: string) => void, probe?: Probe): Promise<DirectRoute> {
     const toml = renderEasyTierConfig(instance, record, record.devicePrivateKeyHex,
-      trustedHostsPath, loopback);
+      trustedHostsPath, loopback, computer === null);
     const parseResult = EasyTierBridge.parseConfig(toml);
     if (parseResult !== 0) {
       throw new Error(`EasyTier 配置无效: ${EasyTierBridge.lastError()}`);
@@ -320,12 +381,13 @@ export class EasyTierDirectService {
     }
 
     const route: DirectRoute = {
-      uuid: computer.uuid,
+      uuid: computer?.uuid ?? record.hostUuid,
       address: `${loopback}:${record.configuration.httpPort}`,
       httpsPort: record.configuration.httpPort + EASYTIER_HTTPS_OFFSET,
       instance: instance
     };
     const active: ActiveDirect = {
+      temporary: computer === null,
       probe: probe,
       loopback: loopback,
       route: route,
@@ -340,6 +402,7 @@ export class EasyTierDirectService {
     try {
       await this.waitForDirectRoute(active, check, onProgress);
       check();
+      if (!computer) return route;
       await this.verifyHostTls(record, computer, context, loopback, check, onProgress);
       check();
       if (this.active !== active || active.state === 'retired') {
@@ -376,6 +439,7 @@ export class EasyTierDirectService {
   private async waitForDirectRoute(active: ActiveDirect, check: () => void,
     onProgress?: (message: string) => void): Promise<void> {
     const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    let sawHostRoute = false;
     let lastProgressAt = 0;
     while (Date.now() < deadline) {
       check();
@@ -389,6 +453,7 @@ export class EasyTierDirectService {
         }
         return;
       }
+      if (observation.hostRoute) sawHostRoute = true;
       if (observation.hostRoute && Date.now() - lastProgressAt > 3000) {
         lastProgressAt = Date.now();
         if (onProgress) {
@@ -397,7 +462,10 @@ export class EasyTierDirectService {
       }
       await sleep(ROUTE_POLL_INTERVAL_MS);
     }
-    throw new Error('EasyTier 未在 65 秒内建立直连路由，请检查两端网络');
+    const hint = sawHostRoute ?
+      '已发现主机，但未能建立点对点连接。请检查两端的防火墙和 NAT 设置，或切换网络后重试。' :
+      '请在 Sunshine 控制面板的「远程连接」页确认服务已启动、绑定节点已连接，并检查两端网络。';
+    throw new Error(`异地直连超时（${CONNECT_TIMEOUT_MS / 1000} 秒）。${hint}`);
   }
 
   private observeRoute(instance: string, hostIpv4: string): RouteObservation {
@@ -556,11 +624,12 @@ export class EasyTierDirectService {
   }
 
   /** 立即断开异地直连。 */
-  async disconnect(uuid: string): Promise<void> {
-    if (this.opening && this.openingHost === uuid) {
-      this.generation++;
-      this.opening = null;
+  async disconnect(uuid: string, includeInvitation: boolean = true): Promise<void> {
+    if (this.active?.temporary && this.active.route.uuid === uuid) {
+      if (includeInvitation) this.cancelInvitation();
+      return;
     }
+    this.cancelOpening(uuid);
     const active = this.active;
     if (active && active.route.uuid === uuid) {
       this.stopActive('用户断开');
@@ -568,8 +637,7 @@ export class EasyTierDirectService {
   }
 
   disable(): void {
-    this.generation++;
-    this.opening = null;
+    this.cancelOpening();
     this.stopActive('设置关闭');
   }
 
@@ -585,7 +653,7 @@ export class EasyTierDirectService {
     }
     if (active.probe) {
       if (this.probe === active.probe) this.probe = null;
-    } else {
+    } else if (!active.temporary) {
       ComputerManager.getInstance().clearDirectRoute(active.route.uuid);
     }
     if (EasyTierBridge.deleteInstance(active.instance) !== 0) {

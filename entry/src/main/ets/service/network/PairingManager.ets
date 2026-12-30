@@ -78,7 +78,13 @@ export class PairingManager {
   // 全局客户端名称缓存（使用设备名称）
   private static cachedClientName: string | null = null;
 
-  constructor(address: string, uniqueId: string, context?: common.Context, httpPort?: number) {
+  private inviteHttpsPort?: number;
+  private checkInvite?: () => void;
+
+  constructor(address: string, uniqueId: string, context?: common.Context, httpPort?: number,
+    inviteHttpsPort?: number, checkInvite?: () => void) {
+    this.inviteHttpsPort = inviteHttpsPort;
+    this.checkInvite = checkInvite;
     // 解析地址中可能包含的端口号
     const parsed = parseAddressAndPort(address);
     this.address = parsed.host;
@@ -360,7 +366,7 @@ export class PairingManager {
    * @param useClientCert 是否使用客户端证书（HTTPS 请求需要）
    */
   private async doRequest(url: string, timeout: number = 7000, useClientCert: boolean = false): Promise<string> {
-    Logger.info('PairingManager', `PairingManager: 请求 ${url}`);
+    this.checkInvite?.();
     Logger.info('PairingManager', `PairingManager: 超时设置 = ${timeout > 0 ? timeout : '无限制'}, 使用客户端证书 = ${useClientCert}`);
 
     if (useClientCert && this.certFilePath && this.keyFilePath) {
@@ -471,6 +477,7 @@ export class PairingManager {
    * 优先使用 serverinfo 返回的 HttpsPort，兜底用 httpPort - 5
    */
   private async getHttpsUrl(): Promise<string> {
+    if (this.inviteHttpsPort) return `https://${this.formattedHost}:${this.inviteHttpsPort}`;
     try {
       const response = await this.fetchServerInfo();
       const httpsPortStr = XmlUtil.getValue(response, 'HttpsPort');

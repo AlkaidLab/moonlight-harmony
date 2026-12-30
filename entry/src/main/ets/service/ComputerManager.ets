@@ -8,13 +8,11 @@
  * (at your option) any later version.
  */
 
-import { ComputerInfo, ComputerState, PairState, ComputerInfoBuilder, selectBestAddress } from '../model/ComputerInfo';
+import { ComputerInfo, ComputerState, PairState, ComputerInfoBuilder } from '../model/ComputerInfo';
 import { NvHttp, ServerInfo } from './streaming/NvHttp';
-import { PairingManager, PairState as PMPairState } from './network/PairingManager';
 import { MdnsDiscovery, DiscoveredComputer } from './network/MdnsDiscovery';
 import { ComputerPersistence } from './ComputerPersistence';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
-import { CryptoUtil } from '../utils/CryptoUtil';
 import { WakeOnLan } from './network/WakeOnLan';
 import { isLanAddress, getBestIpv6Address, isIPv4Address, isIPv6Address, isLanIPv4Address, isLoopbackIPv4, parseAddressAndPort, formatAddressForUrl } from '../utils/NetHelper';
 import {
@@ -30,7 +28,6 @@ import { UsbTetherMonitor } from './network/UsbTetherMonitor';
 import { UsbHostScanner } from './network/UsbHostScanner';
 import { connection } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
-import { buffer } from '@kit.ArkTS';
 import { Logger } from '../common/Logger';
 
 /**
@@ -559,6 +556,42 @@ export class ComputerManager {
   getComputer(uuid: string): ComputerInfo | undefined {
     const computer = this.computers.get(uuid);
     return computer ? ComputerPersistence.cloneComputer(computer) : undefined;
+  }
+
+  /** 邀请只保存已核对的配对身份，回环和虚拟地址不参与常规轮询。 */
+  async saveInvitedPair(uuid: string, name: string, port: number, cert: string, pairName: string): Promise<void> {
+    if (this.hostTableReplacing > 0) throw new Error('正在导入主机列表，请稍后重试配对');
+    const existing = this.computers.get(uuid);
+    if (existing?.serverCert && existing.serverCert !== cert) throw new Error('已保存的主机证书不同');
+    const previousCert = existing?.serverCert;
+    const checkCurrent = (): void => {
+      if (this.computers.get(uuid) !== existing || existing?.serverCert !== previousCert) {
+        throw new Error('主机配对状态已变化，请重试');
+      }
+    };
+    await this.enqueueSave(async () => {
+      checkCurrent();
+      // 仅在副本中准备配对。写入失败时，下一次邀请不能凭内存中的证书跳过 PIN。
+      const host = existing ? ComputerPersistence.cloneComputer(existing) :
+        new ComputerInfoBuilder().setUuid(uuid).setName(name).setHttpPort(port).setState(ComputerState.OFFLINE).build();
+      host.pairState = PairState.PAIRED;
+      host.serverCert = cert;
+      host.pairName = pairName;
+      const snapshot = new Map<string, ComputerInfo>(this.computers);
+      snapshot.set(uuid, host);
+      await ComputerPersistence.saveComputers(snapshot, true);
+      checkCurrent();
+      if (existing) {
+        // 保留排队或写入期间轮询更新的地址和状态。
+        existing.pairState = host.pairState;
+        existing.serverCert = cert;
+        existing.pairName = pairName;
+      } else {
+        this.computers.set(uuid, host);
+      }
+    });
+    if (this.hostTableReplacing > 0) throw new Error('正在导入主机列表，请稍后重试配对');
+    this.notifyListChanged();
   }
 
   /**
@@ -1380,6 +1413,8 @@ export class ComputerManager {
       includeUsb: this.usbTetherMonitor.getLinkState().online
     });
     if (addresses.length === 0) {
+      // 通过邀请首次添加的主机可能只有已经验证的直连端点。
+      if (computer.directAddress) return true;
       // 没有任何地址可试，直接认定离线；强制 OFFLINE 后计数不再被读取，清除即可
       computer.state = ComputerState.OFFLINE;
       this.offlineCount.delete(computer.uuid);
@@ -1764,54 +1799,6 @@ export class ComputerManager {
   }
 
   /**
-   * 与电脑配对（使用完整的 PairingManager，匹配 Android 配对流程）
-   */
-  async pairComputer(uuid: string): Promise<string> {
-    const computer = this.computers.get(uuid);
-    if (!computer) {
-      throw new Error('电脑不存在');
-    }
-
-    const pin = this.generatePin();
-    computer.pairState = PairState.NOT_PAIRED;
-
-    try {
-      const pairingManager = new PairingManager(
-        selectBestAddress(computer), computer.uuid, this.context || undefined, computer.httpPort
-      );
-      const result = await pairingManager.pair(pin);
-
-      if (result.state === PMPairState.PAIRED) {
-        computer.pairState = PairState.PAIRED;
-        if (result.serverCert) {
-          const buf = buffer.from(result.serverCert);
-          computer.serverCert = buf.toString('base64');
-        }
-        computer.pairName = result.pairName || '';
-        await this.saveComputers();
-        return pin;
-      } else if (result.state === PMPairState.PIN_WRONG) {
-        computer.pairState = PairState.FAILED;
-        throw new Error('PIN 码错误');
-      } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
-        computer.pairState = PairState.FAILED;
-        throw new Error('另一个设备正在配对中');
-      } else {
-        computer.pairState = PairState.FAILED;
-        throw new Error(`配对失败: ${result.state}`);
-      }
-    } catch (err) {
-      if (computer.pairState !== PairState.FAILED) {
-        computer.pairState = PairState.FAILED;
-      }
-      if (err instanceof Error) {
-        throw err;
-      }
-      throw new Error(`配对失败: ${err}`);
-    }
-  }
-
-  /**
    * 取消配对
    */
   async unpairComputer(uuid: string): Promise<void> {
@@ -1844,22 +1831,6 @@ export class ComputerManager {
     );
   }
 
-  /**
-   * 生成配对 PIN 码（使用加密安全的随机数）
-   */
-  private generatePin(): string {
-    // 使用 CryptoUtil 生成安全随机数（内部含降级保护，不会产出 NaN）
-    const randomBytes = CryptoUtil.generateRandomBytes(4);
-    if (randomBytes.length < 4) {
-      return Math.floor(1000 + Math.random() * 9000).toString();
-    }
-    let pin = '';
-    for (let i = 0; i < 4; i++) {
-      pin += (randomBytes[i] % 10).toString();
-    }
-    return pin;
-  }
-
   // ═══════════════════════════════════════════════════════════
   // 持久化（委托给 ComputerPersistence）
   // ═══════════════════════════════════════════════════════════
@@ -1875,11 +1846,13 @@ export class ComputerManager {
     if (this.hostTableReplacing > 0) {
       return;
     }
+    await this.enqueueSave(() => ComputerPersistence.saveComputers(this.computers));
+  }
+
+  private enqueueSave(write: () => Promise<void>): Promise<void> {
     const prev = this.saveFlight ?? Promise.resolve();
-    this.saveFlight = prev.catch((): void => { }).then(async (): Promise<void> => {
-      await ComputerPersistence.saveComputers(this.computers);
-    });
-    await this.saveFlight;
+    this.saveFlight = prev.catch((): void => { }).then(write);
+    return this.saveFlight;
   }
 
   /**

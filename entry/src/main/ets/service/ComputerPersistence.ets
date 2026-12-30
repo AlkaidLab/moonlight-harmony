@@ -110,7 +110,7 @@ export class ComputerPersistence {
   /**
    * 保存电脑列表到持久化存储
    */
-  static async saveComputers(computers: Map<string, ComputerInfo>): Promise<void> {
+  static async saveComputers(computers: Map<string, ComputerInfo>, requireWrite: boolean = false): Promise<void> {
     try {
       const computerList: SavedComputerData[] = [];
       computers.forEach((computer) => {
@@ -145,11 +145,18 @@ export class ComputerPersistence {
       });
 
       await PreferencesUtil.put(STORAGE_KEY, JSON.stringify(computerList));
-      SettingsBackupService.scheduleAutoSave();
-      Logger.info('ComputerPersistence', `ComputerPersistence: 保存 ${computerList.length} 台电脑`);
     } catch (err) {
       Logger.error('ComputerPersistence', 'ComputerPersistence: 保存电脑列表失败', err);
+      if (requireWrite) throw new Error('配对记录保存失败，请检查存储空间后重试');
+      return;
     }
+    // 主机表已 flush，备份调度失败不应把成功的配对误报为失败。
+    try {
+      SettingsBackupService.scheduleAutoSave();
+    } catch (err) {
+      Logger.warn('ComputerPersistence', 'ComputerPersistence: 调度自动备份失败', err);
+    }
+    Logger.info('ComputerPersistence', `ComputerPersistence: 保存 ${computers.size} 台电脑`);
   }
 
   // ---------------------------------------------------------------------------

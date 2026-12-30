@@ -150,9 +150,9 @@ https://www.openssl.org/source/license.html
 - **项目**: EasyTier — AlkaidLab 严格直连分支
 - **许可证**: LGPL-3.0-only
 - **说明**: 异地直连使用的 P2P 虚拟网络运行时；应用通过 `libeasytier_ffi.so` 的 C ABI 启动 `no_tun` 严格直连实例，把 Sunshine 流量经加密隧道转发到主机虚拟 IPv4。
-- **源码**: https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r8
+- **源码**: https://github.com/AlkaidLab/EasyTier/tree/easytier-strict-v1-r13
 - **二进制**: `nativelib/libs/arm64-v8a/libeasytier_ffi.so`
-  - SHA-256: `2aea5d6d573dfb7fc93ad143ea2860c94c44c437c6727f4dd74573ac81ffcac4`
+  - SHA-256: `fdefa17931001c74832843ce6b855af813609224bf1fcfb0c5ddc54b99e8bf88`
   - 构建目标: `aarch64-unknown-linux-ohos`，源码与二进制的对应关系见 `nativelib/libs/arm64-v8a/EASYTIER_NOTICE.md`
 - **合规**: 本应用以动态链接方式使用 EasyTier，遵循 LGPL-3.0；对应源码可通过上述链接获取。
 
