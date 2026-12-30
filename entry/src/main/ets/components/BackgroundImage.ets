@@ -15,64 +15,111 @@
  */
 import { AppColors } from '../common/Theme';
 import { BackgroundImageUtil } from '../utils/BackgroundImageUtil';
-import { common } from '@kit.AbilityKit';
-import { promptAction } from '@kit.ArkUI';
+import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ToastQueue } from '../utils/ToastQueue';
 import { Logger } from '../common/Logger';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 
-/**
- * 背景图组件属性
- */
-interface BackgroundImageProps {
-  imageUrl: string;
-  imageOpacity?: number;
-  enableLongPressSave?: boolean;
-}
-
-// 像素地图中单个 tile
 interface PixelTile {
-  ch: string;        // 'V'山岩 / '+'草木
+  col: number;
+  row: number;
+  ch: string;
   color: string;
 }
 
-// 复古像素风地图色板（6 种地形）
-const TILE_PALETTE: PixelTile[] = [
-  { ch: '+', color: 'rgba(143, 203, 107, 0.85)' },  // 草绿 - 平原
-  { ch: '+', color: 'rgba(229, 199, 107, 0.85)' },  // 沙黄 - 沙漠
-  { ch: 'V', color: 'rgba(168, 116, 74,  0.90)' },  // 山棕 - 山岩
-  { ch: 'V', color: 'rgba(91,  168, 216, 0.85)' },  // 水蓝 - 海洋
-  { ch: '+', color: 'rgba(220, 110, 150, 0.80)' },  // 花粉 - 花田
-  { ch: 'V', color: 'rgba(156, 107, 198, 0.85)' }   // 山紫 - 魔法地
-];
+interface TileStyle {
+  ch: string;
+  rgb: string;
+  alpha: number;
+}
 
-// 28x42 高密度像素地图
-const PIXEL_MAP_COLS = 28;
-const PIXEL_MAP_ROWS = 42;
-const PIXEL_TILES: PixelTile[] = (() => {
-  const arr: PixelTile[] = [];
+// 色板按 60% 饱和度预混，alpha 已包含原装饰层的 0.55 透明度。
+const TILE_PALETTE: TileStyle[] = [
+  { ch: '+', rgb: '159,195,138', alpha: 119 },
+  { ch: '+', rgb: '217,199,144', alpha: 119 },
+  { ch: 'V', rgb: '150,119,94', alpha: 126 },
+  { ch: 'V', rgb: '117,163,192', alpha: 119 },
+  { ch: '+', rgb: '187,121,145', alpha: 112 },
+  { ch: 'V', rgb: '143,114,168', alpha: 119 }
+];
+const SHADE_LEVELS: number[] = [0.35, 0.55, 0.8, 1.1, 1.4];
+const SHADE_STEP = 4;
+const GRAIN_SIZE = 48;
+
+function tileNoise(col: number, row: number): number {
+  let value = col * 374761393 + row * 668265263 + 0x51F15E;
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return (value ^ (value >>> 16)) & 0x7FFFFFFF;
+}
+
+function shadeAt(x: number, y: number): number {
+  return SHADE_LEVELS[tileNoise(x, y) % SHADE_LEVELS.length];
+}
+
+// 在相邻的明暗采样点之间平滑过渡，避免出现方块边界。
+function smoothStep(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+function tileColor(style: TileStyle, col: number, row: number, variation: number): string {
+  const x = Math.floor(col / SHADE_STEP);
+  const y = Math.floor(row / SHADE_STEP);
+  const u = smoothStep(col / SHADE_STEP - x);
+  const v = smoothStep(row / SHADE_STEP - y);
+  const top = shadeAt(x, y) * (1 - u) + shadeAt(x + 1, y) * u;
+  const bottom = shadeAt(x, y + 1) * (1 - u) + shadeAt(x + 1, y + 1) * u;
+  const patch = top * (1 - v) + bottom * v;
+  const grain = 0.8 + (tileNoise(col, row) % 41) / 100;
+  const rgb = variation === 1 ? '37,31,28' : variation === 7 ? '241,235,220' : style.rgb;
+  const alpha = variation === 1 ? 126 : variation === 7 ? 70 : style.alpha;
+  return `rgba(${rgb},${Math.round(alpha * patch * grain) / 255})`;
+}
+
+// 竖屏网格，横屏时交换行列。
+const PIXEL_MAP_COLS = 20;
+const PIXEL_MAP_ROWS = 30;
+function createPixelTiles(): PixelTile[] {
+  const tiles: PixelTile[] = [];
   for (let r = 0; r < PIXEL_MAP_ROWS; r++) {
     for (let c = 0; c < PIXEL_MAP_COLS; c++) {
-      const h = (r * 7 + c * 13 + r * c * 3 + (r * r + c * c) % 11) % TILE_PALETTE.length;
-      // 二级哈希：用于生成随机斝驳（碳化黑点 / 褐色亮点 / 缺失空位）
-      const h2 = (r * 31 + c * 17 + (r ^ c) * 5 + r * c * c) % 25;
-      let tile = TILE_PALETTE[h];
-      if (h2 === 1) {
-        tile = { ch: tile.ch, color: 'rgba(40, 30, 25, 0.90)' };       // 黑斝 - 碳化/烧焦
-      } else if (h2 === 7) {
-        tile = { ch: tile.ch, color: 'rgba(245, 235, 210, 0.50)' };    // 亮斝 - 褐色/反光
-      } else if (h2 === 13) {
-        tile = { ch: '', color: '' };                                  // 缺失 - 背景透出
-      }
-      arr.push(tile);
+      const variation = (r * 31 + c * 17 + (r ^ c) * 5 + r * c * c) % 25;
+      if (variation === 13) continue; // 保留原地图的空位。
+      const paletteIndex = (r * 7 + c * 13 + r * c * 3 + (r * r + c * c) % 11) % TILE_PALETTE.length;
+      const style = TILE_PALETTE[paletteIndex];
+      tiles.push({ col: c, row: r, ch: style.ch, color: tileColor(style, c, r, variation) });
     }
   }
-  return arr;
-})();
+  return tiles;
+}
+
+const PIXEL_TILES = createPixelTiles();
+
+// 各页面共用一张小纹理，避免全屏逐像素计算。
+let paperGrain: ImageBitmap | undefined = undefined;
+
+function grainTexture(): ImageBitmap {
+  if (paperGrain) return paperGrain;
+  const offscreen = new OffscreenCanvasRenderingContext2D(GRAIN_SIZE, GRAIN_SIZE);
+  const pixels = offscreen.createImageData(GRAIN_SIZE, GRAIN_SIZE);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const noise = tileNoise(i / 4, 17);
+    const tone = (noise & 1) === 0 ? 0 : 255;
+    data[i] = tone;
+    data[i + 1] = tone;
+    data[i + 2] = tone;
+    data[i + 3] = (noise >> 1) % 6;
+  }
+  offscreen.putImageData(pixels, 0, 0);
+  paperGrain = offscreen.transferToImageBitmap();
+  return paperGrain;
+}
 
 @Component
 export struct BackgroundImage {
+  @StorageProp('colorMode') @Watch('drawPixelMap') colorMode: ConfigurationConstant.ColorMode =
+    ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
   @Prop @Watch('onImageUrlChanged') imageUrl: string = '';
   @Prop imageOpacity: number = 0.15;
   @Prop enableLongPressSave: boolean = true;
@@ -124,24 +171,52 @@ export struct BackgroundImage {
     this.showSaveDialog = false;
   };
 
+  private drawGlow(x: number, y: number, rgb: string, alpha: number): void {
+    const ctx = this.mapContext;
+    const radius = Math.hypot(this.mapWidth, this.mapHeight) * 0.58;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, `rgba(${rgb},${alpha})`);
+    glow.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, this.mapWidth, this.mapHeight);
+  }
+
+  private drawPaper(): void {
+    const ctx = this.mapContext;
+    const dark = this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    if (dark) {
+      ctx.fillStyle = '#101724';
+      ctx.fillRect(0, 0, this.mapWidth, this.mapHeight);
+    }
+    this.drawGlow(this.mapWidth * 0.12, this.mapHeight * 0.1, '94,79,255', dark ? 0.12 : 0.05);
+    this.drawGlow(this.mapWidth * 0.9, this.mapHeight * 0.9, '255,143,49', dark ? 0.07 : 0.05);
+    const grain = ctx.createPattern(grainTexture(), 'repeat');
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(0, 0, this.mapWidth, this.mapHeight);
+    }
+  }
+
   private drawPixelMap(): void {
     if (!this.mapCanvasReady || this.mapWidth <= 0 || this.mapHeight <= 0) return;
     const ctx = this.mapContext;
-    const cellWidth = this.mapWidth / PIXEL_MAP_COLS;
-    const cellHeight = this.mapHeight / PIXEL_MAP_ROWS;
+    // 横屏转置整张地图，让格子接近正方形，同时保留明暗分区。
+    const landscape = this.mapWidth > this.mapHeight;
+    const cellWidth = this.mapWidth / (landscape ? PIXEL_MAP_ROWS : PIXEL_MAP_COLS);
+    const cellHeight = this.mapHeight / (landscape ? PIXEL_MAP_COLS : PIXEL_MAP_ROWS);
     ctx.clearRect(0, 0, this.mapWidth, this.mapHeight);
-    // Canvas 字号使用物理像素，匹配原 Text 的 12fp。
-    const fontPx = this.getUIContext().fp2px(12);
-    ctx.font = `bold ${fontPx}px HarmonyOS Mono`;
+    this.drawPaper();
+    // 字号取格子短边的 62.5%，为字符之间留出空隙。
+    const fontVp = Math.min(cellWidth, cellHeight) * 0.625;
+    ctx.font = `bold ${fontVp}vp HarmonyOS Mono`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let index = 0; index < PIXEL_TILES.length; index++) {
       const tile = PIXEL_TILES[index];
-      if (tile.ch === '') continue;
-      const row = Math.floor(index / PIXEL_MAP_COLS);
-      const col = index % PIXEL_MAP_COLS;
       ctx.fillStyle = tile.color;
-      ctx.fillText(tile.ch, col * cellWidth + cellWidth / 2, row * cellHeight + cellHeight / 2);
+      const x = (landscape ? tile.row : tile.col) + 0.5;
+      const y = (landscape ? tile.col : tile.row) + 0.5;
+      ctx.fillText(tile.ch, x * cellWidth, y * cellHeight);
     }
   }
 
@@ -153,12 +228,11 @@ export struct BackgroundImage {
         .height('100%')
         .backgroundColor(AppColors.Background)
 
-      // 默认装饰层：Canvas 保留原来的多色像素地图，同时避免创建
-      // 1,176 个 GridItem/Text 节点。
+      // 用单个 Canvas 绘制像素地图，避免为每个字符创建组件。
       Canvas(this.mapContext)
         .width('100%')
         .height('100%')
-        .opacity(this.imageLoaded ? 0 : 0.55)
+        .opacity(this.imageLoaded ? 0 : 1)
         .animation({ duration: 600, curve: Curve.EaseOut })
         .onReady(() => {
           this.mapCanvasReady = true;
