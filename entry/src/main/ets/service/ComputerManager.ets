@@ -563,15 +563,37 @@ export class ComputerManager {
 
   /** 邀请只保存已核对的配对身份，回环和虚拟地址不参与常规轮询。 */
   async saveInvitedPair(uuid: string, name: string, port: number, cert: string, pairName: string): Promise<void> {
+    if (this.hostTableReplacing > 0) throw new Error('正在导入主机列表，请稍后重试配对');
     const existing = this.computers.get(uuid);
     if (existing?.serverCert && existing.serverCert !== cert) throw new Error('已保存的主机证书不同');
-    const host = existing ?? new ComputerInfoBuilder().setUuid(uuid).setName(name)
-      .setHttpPort(port).setState(ComputerState.OFFLINE).build();
-    host.pairState = PairState.PAIRED;
-    host.serverCert = cert;
-    host.pairName = pairName;
-    this.computers.set(uuid, host);
-    await this.saveComputers();
+    const previousCert = existing?.serverCert;
+    const checkCurrent = (): void => {
+      if (this.computers.get(uuid) !== existing || existing?.serverCert !== previousCert) {
+        throw new Error('主机配对状态已变化，请重试');
+      }
+    };
+    await this.enqueueSave(async () => {
+      checkCurrent();
+      // 仅在副本中准备配对。写入失败时，下一次邀请不能凭内存中的证书跳过 PIN。
+      const host = existing ? ComputerPersistence.cloneComputer(existing) :
+        new ComputerInfoBuilder().setUuid(uuid).setName(name).setHttpPort(port).setState(ComputerState.OFFLINE).build();
+      host.pairState = PairState.PAIRED;
+      host.serverCert = cert;
+      host.pairName = pairName;
+      const snapshot = new Map<string, ComputerInfo>(this.computers);
+      snapshot.set(uuid, host);
+      await ComputerPersistence.saveComputers(snapshot, true);
+      checkCurrent();
+      if (existing) {
+        // 保留排队或写入期间轮询更新的地址和状态。
+        existing.pairState = host.pairState;
+        existing.serverCert = cert;
+        existing.pairName = pairName;
+      } else {
+        this.computers.set(uuid, host);
+      }
+    });
+    if (this.hostTableReplacing > 0) throw new Error('正在导入主机列表，请稍后重试配对');
     this.notifyListChanged();
   }
 
@@ -1891,11 +1913,13 @@ export class ComputerManager {
     if (this.hostTableReplacing > 0) {
       return;
     }
+    await this.enqueueSave(() => ComputerPersistence.saveComputers(this.computers));
+  }
+
+  private enqueueSave(write: () => Promise<void>): Promise<void> {
     const prev = this.saveFlight ?? Promise.resolve();
-    this.saveFlight = prev.catch((): void => { }).then(async (): Promise<void> => {
-      await ComputerPersistence.saveComputers(this.computers);
-    });
-    await this.saveFlight;
+    this.saveFlight = prev.catch((): void => { }).then(write);
+    return this.saveFlight;
   }
 
   /**

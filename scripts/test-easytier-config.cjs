@@ -445,14 +445,77 @@ test('temporary tunnel only forwards pairing ports and cannot be leased, publish
   assert.equal(direct.canPreflight(), true);
 });
 
+function inviteManager(put) {
+  const model = loadArkTsModule('entry/src/main/ets/model/ComputerInfo.ets', {},
+    ['ComputerInfoBuilder', 'PairState', 'ComputerState']);
+  const { ComputerPersistence } = loadArkTsModule('entry/src/main/ets/service/ComputerPersistence.ets', {
+    ...bindings, ...model, PreferencesUtil: { put }, SettingsBackupService: { scheduleAutoSave() {} }
+  }, ['ComputerPersistence']);
+  const { ComputerManager } = loadArkTsModule('entry/src/main/ets/service/ComputerManager.ets', {
+    ...bindings, ...model, ComputerPersistence, UsbTetherMonitor: class {}
+  }, ['ComputerManager']);
+  return ComputerManager.getInstance();
+}
+
+test('invited pair is published only after a successful write and can retry after failure', async () => {
+  let fail = true;
+  let stored;
+  let notifications = 0;
+  const manager = inviteManager(async (_, value) => {
+    if (fail) throw new Error('flush failed');
+    stored = JSON.parse(value);
+  });
+  manager.setOnComputerListChangedListener(() => notifications++);
+  const save = () => manager.saveInvitedPair('pc', 'desktop', 47989, 'cert', 'client');
+  await assert.rejects(save(), /保存失败/);
+  assert.equal(manager.getComputer('pc'), undefined);
+  assert.equal(notifications, 0);
+  await manager.saveComputers(); // ordinary background writes remain best effort
+  fail = false;
+  await save();
+  assert.equal(stored[0].pairState, 'PAIRED');
+  assert.equal(stored[0].serverCert, 'cert');
+  assert.equal(manager.getComputer('pc').serverCert, 'cert');
+  assert.equal(notifications, 1);
+  fail = true;
+  await assert.rejects(manager.saveInvitedPair('pc', 'desktop', 47989, 'cert', 'new name'), /保存失败/);
+  assert.equal(manager.getComputer('pc').pairName, 'client');
+  assert.equal(notifications, 1);
+});
+
+test('invite persistence respects host table replacement and serialized saves', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const writes = [];
+  const manager = inviteManager(async (_, value) => {
+    writes.push(JSON.parse(value));
+    await gate;
+  });
+  const save = () => manager.saveInvitedPair('pc', 'desktop', 47989, 'cert', 'client');
+  await manager.withHostTableReplaced(async () => {
+    await assert.rejects(save(), /导入主机列表/);
+  });
+  assert.equal(writes.length, 0);
+  const pairing = save();
+  const background = manager.saveComputers();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writes.length, 1);
+  assert.equal(manager.getComputer('pc'), undefined);
+  release();
+  await Promise.all([pairing, background]);
+  assert.deepEqual(writes.map(list => list[0].serverCert), ['cert', 'cert']);
+});
+
 test('remote enrollment checks UUID, skips PIN for known hosts and stops temporary route before streaming', async () => {
   const events = [];
   let saved;
   let uuid = record().hostUuid;
   let approved = false;
+  let failSave = true;
   const manager = {
     getComputer: () => saved,
     saveInvitedPair: async (id, name, port, cert) => {
+      if (failSave) throw new Error('flush failed');
       saved = { uuid: id, serverCert: cert, pairState: 1 };
       events.push('save');
     }
@@ -485,6 +548,9 @@ test('remote enrollment checks UUID, skips PIN for known hosts and stops tempora
     current: () => true, progress() {}, granted() {}, pin: () => events.push('pin'),
     approve: async code => { events.push(code); approved = true; return true; }
   });
+  await assert.rejects(connect(), /flush failed/);
+  assert.deepEqual(events.splice(0), ['pin', 'stop']);
+  failSave = false;
   await connect();
   assert.deepEqual(events.splice(0), ['pin', 'save', 'fresh', 'abcd1234', 'fresh', 'stop', 'stream']);
   await connect();
