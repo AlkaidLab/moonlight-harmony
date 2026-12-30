@@ -35,6 +35,9 @@ function fixture(autoEnabled, extraBindings = {}) {
   const busy = new Set();
   const added = [];
   const messages = [];
+  const logs = [];
+  const log = (tag, message) => logs.push(message);
+  const logger = { info: log, warn: log };
   const usbManager = {
     getDevices: () => devices, hasRight: () => true,
     connectDevice: () => ({}), closePipe() {}
@@ -51,7 +54,7 @@ function fixture(autoEnabled, extraBindings = {}) {
     'entry/src/main/ets/service/usbdriver/UsbInterfaceClaim.ets', { deviceInfo, usbManager }, ['claimUsbInterface']);
   const { UsbIsoTransferService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbIsoTransferService.ets', {
-      Ds5Pcm, claimUsbInterface, usbManager, deviceInfo, Logger: { info() {}, warn() {} }
+      Ds5Pcm, claimUsbInterface, usbManager, deviceInfo, Logger: logger
     }, ['UsbIsoTransferService']);
   const { UsbForwardingService } = loadArkTsModule(
     'entry/src/main/ets/service/usbdriver/UsbForwardingService.ets', {
@@ -70,7 +73,7 @@ function fixture(autoEnabled, extraBindings = {}) {
   const begin = () => service.beginStreamForwarding({}, 'host', {
     getUsbForwardingCapability: async () => ({ available: false })
   }, {});
-  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp, deviceInfo, UsbIsoTransferService };
+  return { service, devices, disk, pad, busy, added, begin, messages, usbManager, driver, usbIp, deviceInfo, UsbIsoTransferService, logger, logs };
 }
 
 // Full-path fixture: capability/certificates succeed, startTunnel captured.
@@ -243,7 +246,7 @@ function pcmFixture() {
   ]);
   f.usbManager.getRawDescriptor = () => raw;
   const { DualSensePcm } = loadArkTsModule('entry/src/main/ets/service/usbdriver/DualSensePcm.ets', {
-    Ds5Pcm, usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: { warn() {} }
+    Ds5Pcm, usbManager: f.usbManager, UsbIsoTransferService: f.UsbIsoTransferService, Logger: f.logger
   }, ['DualSensePcm']);
   const modes = [];
   const pcm = new DualSensePcm(on => modes.push(on), () => modes.push('closed'));
@@ -252,6 +255,20 @@ function pcmFixture() {
   });
   return { ...f, raw, modes, pcm, complete, DualSensePcm };
 }
+
+test('DDK PCM probes the high-speed 054c:0ce6 playback endpoint with 384-byte packets', async () => {
+  const f = pcmFixture();
+  // Interface 1 alt 1 from https://github.com/nondebug/dualsense/blob/main/lsusb-descriptor-info.txt
+  f.raw.set([9, 5, 1, 9, 0x88, 1, 4, 0, 0], 27);
+  const ready = f.pcm.open(f.pad);
+  assert.deepEqual(f.events, ['claim 1', 'alt 1', 'submit']);
+  assert.equal(f.pending[0].isoPacketCount, 10);
+  assert.equal(f.pending[0].length, 3840);
+  assert.match(f.logs.join('\n'), /wMaxPacketSize=392 bInterval=4/);
+  f.complete(0);
+  assert.ok(await ready);
+  f.pcm.close();
+});
 
 test('DDK PCM requires a successful silent USB probe and places L/R on channels 3/4', async () => {
   const f = pcmFixture();
@@ -321,8 +338,34 @@ test('DDK PCM flushes a single short effect and cancels delayed output on close'
   assert.equal(f.pending.length, 2);
 });
 
+test('DDK PCM reports the failed probe stage before falling back', async () => {
+  for (const [setup, reason] of [
+    [f => f.raw[33] = 3, /bInterval=3/],
+    [f => f.raw[0] = 0, /offset=0 len=0/],
+    [f => f.usbManager.claimInterface = () => 22, /iface=1 rc=22/],
+    [f => f.usbManager.setInterface = () => -1, /SET_INTERFACE iface=1 alt=1 rc=-1/]
+  ]) {
+    const f = pcmFixture();
+    setup(f);
+    assert.equal(await f.pcm.open(f.pad), false);
+    assert.match(f.logs.join('\n'), reason);
+    assert.equal(f.pending.length, 0);
+    assert.equal(f.events.at(-1), 'close');
+  }
+});
+
+test('DDK PCM logs a silent probe timeout and ignores late completion', async () => {
+  const f = pcmFixture();
+  assert.equal(await f.pcm.open(f.pad), false);
+  assert.match(f.logs.join('\n'), /静音试写超时 320ms/);
+  assert.deepEqual(f.events.slice(-2), ['cancel 1', 'close']);
+  f.complete(0);
+  assert.equal(f.modes.at(-1), 'closed');
+});
+
 test('DDK PCM rejects wrong layouts, unsupported products and short probe packets', async () => {
   for (const mutate of [f => f.raw[20] = 2, f => f.raw[29] = 0x81,
+    f => f.raw[31] = 127, f => f.raw[30] = 2,
     f => f.raw[0] = 0, f => f.pad.productId = 0xdf2, f => f.deviceInfo.sdkApiVersion = 17]) {
     const f = pcmFixture();
     mutate(f);
@@ -333,6 +376,7 @@ test('DDK PCM rejects wrong layouts, unsupported products and short probe packet
   const ready = f.pcm.open(f.pad);
   f.complete(0, 380);
   assert.equal(await ready, false);
+  assert.match(f.logs.join('\n'), /sizes=380,380/);
   assert.equal(f.events.at(-1), 'close');
 });
 

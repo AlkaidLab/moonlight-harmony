@@ -31,6 +31,7 @@ export class DualSensePcm {
       this.iso = UsbIsoTransferService.openPlayback(device, this.pipe);
       if (this.iso) {
         // Verify all ten silent packets before committing the session to raw PCM.
+        Logger.info('Ds5Pcm', `开始静音试写 ${Ds5Pcm.PACKETS} x ${Ds5Pcm.PACKET_BYTES} bytes`);
         const ok = await new Promise<boolean>((resolve) => {
           this.probe = resolve;
           this.submit(new Uint8Array(Ds5Pcm.BATCH_BYTES));
@@ -55,14 +56,14 @@ export class DualSensePcm {
       return;
     }
     const id = ++this.seq;
-    this.timers.set(id, setTimeout(() => this.fail(), 320));
+    this.timers.set(id, setTimeout(() => this.fail(id, '超时 320ms'), 320));
     this.iso.submitPlayback(id, bytes, (ok: boolean) => {
       const timer = this.timers.get(id);
       if (timer === undefined || this.closed) return;
       clearTimeout(timer);
       this.timers.delete(id);
       if (!ok) {
-        this.fail();
+        this.fail(id, '分包写入失败');
         return;
       }
       if (this.probe) {
@@ -132,9 +133,9 @@ export class DualSensePcm {
     this.onMode(false);
   }
 
-  private fail(): void {
-    Logger.warn('Ds5Pcm', this.ready ? 'ISO OUT 写入失败，后续 PCM 转为本地模拟振动' :
-      'ISO OUT 探测失败，保留 IR 触觉');
+  private fail(id: number, reason: string): void {
+    Logger.warn('Ds5Pcm', this.ready ? `ISO OUT ${reason} seq=${id}，后续 PCM 转为本地模拟振动` :
+      `ISO OUT 静音试写${reason}，保留 IR 触觉`);
     this.close();
   }
 

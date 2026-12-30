@@ -52,7 +52,11 @@ export class DualSenseController extends AbstractDualSenseController {
   private pcmPlaying: boolean = false;
 
   async openPcm(): Promise<boolean> {
-    if (this.pcm || !this.isDdkPolling() || this.outputStopping || this.device.productId !== 0x0ce6) return false;
+    const ddk = this.isDdkPolling();
+    if (this.pcm || !ddk || this.outputStopping || this.device.productId !== 0x0ce6) {
+      Logger.warn('Ds5Pcm', `跳过探测 active=${!!this.pcm} ddk=${ddk} stopping=${this.outputStopping} pid=${this.device.productId.toString(16)}`);
+      return false;
+    }
     const output = new DualSensePcm((playing: boolean) => {
       if (this.pcmPlaying === playing) return;
       this.pcmPlaying = playing;
