@@ -417,10 +417,11 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
   }
 });
 
-test('invite expiry and cancellation leave a later confirmation open', () => {
+function invitePage(overrides = {}) {
   // Exercise the page methods without loading the ArkUI layout in Node.
   const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
-  const methods = ['createConfirmDialog', 'showConfirmDialog', 'receiveInvite', 'cancelInvite'].map(name => {
+  const methods = ['createConfirmDialog', 'showConfirmDialog', 'receiveInvite', 'cancelInvite',
+    'async checkFirstLaunchRestore', 'async initializeAsync', 'async acceptInvite'].map(name => {
     const start = source.indexOf(`  private ${name}(`);
     assert.ok(start >= 0, name);
     return source.slice(start, source.indexOf('\n  }', start) + 4);
@@ -435,6 +436,8 @@ test('invite expiry and cancellation leave a later confirmation open', () => {
       record: { hostUuid: 'pc', configuration: { discoveryPeer: 'tcp://example.test:1000', discoveryBackupPeers: [] } }
     }) },
     ToastQueue: { show() {} },
+    UI: { get: () => ({ getHostContext: () => ({}) }) },
+    PreferencesUtil: { get: async () => false, put: async () => {} },
     setTimeout: callback => { expire = callback; return 1; },
     clearTimeout: () => { expire = null; },
     DialogAlignment: { Center: 1 }, Color: { Transparent: 0 },
@@ -443,14 +446,27 @@ test('invite expiry and cancellation leave a later confirmation open', () => {
       constructor({ builder }) { this.config = builder; }
       open() { opened.push(this); }
       close() { closed.push(this); }
-    }
+    },
+    ...overrides
   });
   const page = new Page();
   page.backgroundPageVisible = true;
-  page.computerManager = { getComputer: () => null };
+  page.inviteEpoch = 0;
+  page.preflight = { stop() {} };
+  page.viewModel = { computers: [] };
+  page.computerManager = {
+    getComputer: () => null, getComputers: async () => [], init: async () => {},
+    setOnComputerListChangedListener() {}, startBackgroundScan() {}, refreshAllComputers: async () => {}, startPolling() {}
+  };
+  page.syncViewModelFromManager = () => {};
+  return { page, opened, closed, timer: () => expire };
+}
+
+test('invite expiry and cancellation leave a later confirmation open', () => {
+  const { page, opened, closed, timer } = invitePage();
   page.receiveInvite();
   page.showConfirmDialog({ title: '需要重新申请异地直连' });
-  expire();
+  timer()();
   assert.deepEqual(closed, [opened[0]]);
   assert.equal(page.pendingInvite, null);
   assert.equal(page.inviteDialogController, null);
@@ -460,9 +476,81 @@ test('invite expiry and cancellation leave a later confirmation open', () => {
   assert.equal(page.inviteDialogController, opened[2]);
   opened[2].config.cancelButton.onClick();
   opened[2].close(); // ConfirmDialog closes itself after calling the handler.
-  assert.equal(expire, null);
+  assert.equal(timer(), null);
   assert.equal(page.pendingInvite, null);
   assert.deepEqual(closed, [opened[0], opened[2]]);
+});
+
+test('first launch resumes restore once after invalid, cancelled or expired invites', async () => {
+  for (const outcome of ['invalid', 'cancel', 'expire', 'hidden', 'saved']) {
+    const { page, opened, timer } = invitePage(outcome === 'invalid' ? { RemoteInviteService: { parse: () => null } } : {});
+    await page.initializeAsync();
+    const restores = () => opened.filter(dialog => dialog.config.title === '恢复设置').length;
+    if (outcome !== 'invalid') {
+      assert.equal(restores(), 0);
+      if (outcome === 'hidden') page.backgroundPageVisible = false;
+      if (outcome === 'saved') page.computerManager.getComputers = async () => [{ uuid: 'pc' }];
+      if (outcome === 'expire') timer()();
+      else opened[0].config.cancelButton.onClick();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    if (outcome === 'hidden') {
+      assert.equal(restores(), 0);
+      page.backgroundPageVisible = true;
+      await page.checkFirstLaunchRestore();
+    }
+    assert.equal(restores(), outcome === 'saved' ? 0 : 1, outcome);
+    await page.checkFirstLaunchRestore();
+    assert.equal(restores(), outcome === 'saved' ? 0 : 1);
+  }
+});
+
+test('late local pairing results cannot dismiss the invitation PIN or navigate away', async () => {
+  for (const outcome of ['paired', 'wrong', 'error']) {
+    const { page, opened } = invitePage({
+      RemoteInviteService: {
+        parse: () => ({ expiresAt: Date.now() + 5000, record: {
+          hostUuid: 'pc', configuration: { discoveryPeer: 'tcp://example.test:1000', discoveryBackupPeers: [] }
+        } }),
+        connect: (_invite, _context, ui) => {
+          ui.progress('connecting');
+          ui.pin('5678', 'remote');
+          return new Promise(() => {});
+        }
+      }
+    });
+    let finish;
+    let saved = false;
+    let navigated = false;
+    const { PcListActions } = loadArkTsModule('entry/src/main/ets/viewmodel/PcListActions.ets', {
+      ComputerManager: { getInstance: () => ({
+        updateComputer: async () => { saved = true; }, getComputer: () => null
+      }) },
+      UI: { get: () => ({ getHostContext: () => ({}) }) },
+      PairingManager: class {
+        static generatePin() { return '1234'; }
+        pair() { return new Promise((resolve, reject) => {
+          finish = () => outcome === 'error' ? reject(new Error('timeout')) : resolve({ state: outcome });
+        }); }
+      },
+      selectBestAddress: () => 'localhost', PMPairState: { PAIRED: 'paired', PIN_WRONG: 'wrong' },
+      PairState: { PAIRED: 'paired' }, ToastQueue: { show() {} }, AppNav: { push() { navigated = true; } }
+    }, ['PcListActions']);
+    page.actions = new PcListActions({
+      showPinDialog() { page.showPinDialog = true; }, hidePinDialog() { page.showPinDialog = false; },
+      syncViewModel() {}
+    });
+    const pairing = page.actions.pairWithComputer({ isOnline: true, uuid: 'local' });
+    page.showPinDialog = false; // Dismiss the local PIN while the host is still responding.
+    page.receiveInvite();
+    opened[0].config.confirmButton.onClick();
+    assert.equal(page.currentPin, '5678');
+    finish();
+    await pairing;
+    assert.equal(page.showPinDialog, true, outcome);
+    assert.equal(saved, outcome === 'paired');
+    assert.equal(navigated, false);
+  }
 });
 
 test('temporary tunnel only forwards pairing ports and cannot be leased, published or reused', async () => {

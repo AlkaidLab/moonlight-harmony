@@ -62,6 +62,7 @@ struct PcListPageV2 {
   private inviteAnswer: ((accepted: boolean) => void) | null = null;
   private inviteTimer: number = -1;
   private pendingInvite: RemoteInvite | null = null;
+  private restoreCheckPending: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -316,7 +317,9 @@ struct PcListPageV2 {
       this.isInitializing = false;
 
       // 首次安装检测：提示从备份恢复
-      if (!this.receiveInvite()) this.checkFirstLaunchRestore();
+      this.restoreCheckPending = true;
+      this.receiveInvite();
+      this.checkFirstLaunchRestore();
 
       // 异步刷新状态
       this.computerManager.refreshAllComputers().then(() => {
@@ -338,14 +341,22 @@ struct PcListPageV2 {
    * 首次安装检测：如果电脑列表为空且未提示过，弹窗询问是否从备份恢复
    */
   private async checkFirstLaunchRestore(): Promise<void> {
+    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.pendingInvite || this.inviteMessage) return;
+    this.restoreCheckPending = false;
     try {
       const prompted = await PreferencesUtil.get<boolean>('backup_restore_prompted', false);
       if (prompted) return;
 
-      // 标记已提示（无论用户是否恢复）
-      await PreferencesUtil.put('backup_restore_prompted', true);
-
-      if (this.viewModel.computers.length > 0) return;
+      // 邀请可能刚保存主机，列表视图尚未同步。
+      const computers = await this.computerManager.getComputers();
+      if (!this.backgroundPageVisible || this.pendingInvite || this.inviteMessage) {
+        this.restoreCheckPending = true;
+        return;
+      }
+      if (computers.length > 0) {
+        await PreferencesUtil.put('backup_restore_prompted', true);
+        return;
+      }
 
       this.showConfirmDialog({
         title: '恢复设置',
@@ -361,6 +372,7 @@ struct PcListPageV2 {
           onClick: () => {}
         }
       });
+      await PreferencesUtil.put('backup_restore_prompted', true);
     } catch (e) {
       // 静默忽略
     }
@@ -478,9 +490,9 @@ struct PcListPageV2 {
   }
 
   aboutToDisappear(): void {
+    this.backgroundPageVisible = false;
     this.cancelInvite();
     AppStateService.getInstance().removeListener(this.appStateChanged);
-    this.backgroundPageVisible = false;
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -495,6 +507,7 @@ struct PcListPageV2 {
   onPageShow(): void {
     this.backgroundPageVisible = true;
     this.receiveInvite();
+    this.checkFirstLaunchRestore();
     this.settingsRequested = false;
     this.appsRequested = false;
     this.schedulePreload();
@@ -514,8 +527,8 @@ struct PcListPageV2 {
   }
 
   onPageHide(): void {
-    this.cancelInvite();
     this.backgroundPageVisible = false;
+    this.cancelInvite();
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
@@ -972,19 +985,20 @@ struct PcListPageV2 {
   }
 
   /** 等主机列表就绪并可见后，统一确认扫码、粘贴或系统唤起的邀请。 */
-  private receiveInvite(): boolean {
-    if (this.isInitializing || !this.backgroundPageVisible) return false;
+  private receiveInvite(): void {
+    if (this.isInitializing || !this.backgroundPageVisible) return;
     const uri = RemoteInviteInbox.take();
-    if (!uri) return false;
+    if (!uri) return;
     if (this.inviteMessage || this.pendingInvite || this.showPinDialog) {
       ToastQueue.show({ message: '请先完成当前配对' });
-      return true;
+      return;
     }
     const invite = RemoteInviteService.parse(uri);
     if (!invite) {
       ToastQueue.show({ message: '远程邀请无效或已过期，请在主机重新生成' });
-      return true;
+      return;
     }
+    this.actions?.supersedePairing();
     this.pendingInvite = invite;
     const uuid = invite.record.hostUuid;
     const name = this.computerManager.getComputer(uuid)?.name ?? '新主机';
@@ -1009,7 +1023,6 @@ struct PcListPageV2 {
       } }
     });
     this.inviteDialogController.open();
-    return true;
   }
 
   private cancelInvite(): void {
@@ -1018,7 +1031,10 @@ struct PcListPageV2 {
     this.inviteDialogController = null;
     this.pendingInvite = null;
     dialog?.close();
-    if (!this.inviteMessage) return;
+    if (!this.inviteMessage) {
+      this.checkFirstLaunchRestore();
+      return;
+    }
     this.inviteEpoch++;
     this.inviteAnswer?.(false);
     this.inviteMessage = '';
@@ -1026,6 +1042,7 @@ struct PcListPageV2 {
     this.showPinDialog = false;
     this.currentPin = '';
     EasyTierDirectService.getInstance().cancelInvitation();
+    this.checkFirstLaunchRestore();
   }
 
   private async acceptInvite(): Promise<void> {
@@ -1046,6 +1063,7 @@ struct PcListPageV2 {
           this.inviteMessage = message;
         },
         pin: (pin: string, name: string) => {
+          if (!current()) return;
           this.currentPin = pin;
           this.pairingComputerName = name;
           this.showPinDialog = true;

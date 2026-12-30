@@ -64,6 +64,7 @@ export interface PcListUICallbacks {
 export class PcListActions {
   private computerManager: ComputerManager;
   private ui: PcListUICallbacks;
+  private pairingEpoch: number = 0;
 
   constructor(ui: PcListUICallbacks) {
     this.computerManager = ComputerManager.getInstance();
@@ -199,19 +200,27 @@ export class PcListActions {
     }
   }
 
+  /** 新邀请接管界面后，旧配对仍可保存结果，但不能再操作弹窗或跳转。 */
+  supersedePairing(): void {
+    this.pairingEpoch++;
+  }
+
   /** 配对 */
   async pairWithComputer(computer: ObservableComputer): Promise<void> {
     if (!computer.isOnline) {
       ToastQueue.show({ message: '电脑离线，无法配对' });
       return;
     }
+    const epoch = ++this.pairingEpoch;
+    const current = (): boolean => epoch === this.pairingEpoch;
     const pin = PairingManager.generatePin();
     this.ui.showPinDialog(pin, computer.name);
     try {
       const context = UI.get().getHostContext() as common.UIAbilityContext;
       const pairingManager = new PairingManager(selectBestAddress(computer), computer.uuid, context, computer.httpPort);
       const result = await pairingManager.pair(pin);
-      this.ui.hidePinDialog();
+      if (current()) this.ui.hidePinDialog();
+      else if (result.state !== PMPairState.PAIRED) return;
       if (result.state === PMPairState.PAIRED) {
         let serverCertBase64 = '';
         if (result.serverCert) {
@@ -224,10 +233,12 @@ export class PcListActions {
           pairName: result.pairName || ''
         });
         this.ui.syncViewModel();
+        if (!current()) return;
         ToastQueue.show({ message: '配对成功！' });
         const latest = this.computerManager.getComputer(computer.uuid);
         if (latest) {
-          await this.tryEnrollAfterPairing(latest);
+          await this.tryEnrollAfterPairing(latest, current);
+          if (!current()) return;
         }
         AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
       } else if (result.state === PMPairState.PIN_WRONG) {
@@ -238,6 +249,7 @@ export class PcListActions {
         ToastQueue.show({ message: `配对失败: ${result.state}` });
       }
     } catch (error) {
+      if (!current()) return;
       this.ui.hidePinDialog();
       ToastQueue.show({ message: `配对失败: ${(error as Error).message}` });
     }
@@ -407,12 +419,14 @@ export class PcListActions {
   }
 
   /** 配对成功后尝试开通异地直连；需要主机确认时弹出核对码。 */
-  async tryEnrollAfterPairing(computer: ComputerInfo): Promise<void> {
+  async tryEnrollAfterPairing(computer: ComputerInfo, current?: () => boolean): Promise<void> {
+    if (current && !current()) return;
     const context = UI.get().getHostContext() as common.UIAbilityContext;
     const result = await EasyTierEnrollmentService.enrollAfterPairing(computer, context);
+    if (current && !current()) return;
     if (result.state === 'approval' && result.approvalCode) {
       this.showEnrollmentApprovalDialog(result.approvalCode, () => {
-        this.tryEnrollAfterPairing(computer);
+        this.tryEnrollAfterPairing(computer, current);
       });
       return;
     }
