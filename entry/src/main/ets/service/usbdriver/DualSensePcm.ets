@@ -5,15 +5,20 @@ import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 import { UsbIsoTransferService } from './UsbIsoTransferService';
 
+enum PlaybackState {
+  Unchecked,
+  Checking,
+  Playing,
+  Draining
+}
+
 export class DualSensePcm {
   private pipe: usbManager.USBDevicePipe | null = null;
   private iso: UsbIsoTransferService | null = null;
   private ready = false;
   private closed = false;
   private seq = 0;
-  private checking = false;
-  private checked = false;
-  private draining = false;
+  private state: PlaybackState = PlaybackState.Unchecked;
   private routeWarned = false;
   private checkTimer = -1;
   private pendingAt = 0;
@@ -75,7 +80,7 @@ export class DualSensePcm {
   private async checkEndpoint(afterFailure: boolean): Promise<void> {
     const iso = this.iso;
     if (!iso || this.closed) return;
-    this.checking = true;
+    this.state = PlaybackState.Checking;
     this.checkTimer = setTimeout(() => this.fail(this.seq, `GET_INTERFACE 超时`), 320);
     const state = await iso.checkPlayback(afterFailure);
     clearTimeout(this.checkTimer);
@@ -86,7 +91,7 @@ export class DualSensePcm {
       // Confirm all packets with silence before allowing any real output.
       this.submit(new Uint8Array(Ds5Pcm.BATCH_BYTES), true);
     } else {
-      this.checking = false;
+      this.state = PlaybackState.Playing;
       this.drainLatest();
     }
   }
@@ -102,7 +107,7 @@ export class DualSensePcm {
   private submit(bytes: Uint8Array, verifying: boolean = false): void {
     if (!this.iso || this.closed) return;
     // Cap USB work at four 10 ms writes. Keep only the newest unsent batch.
-    if (!verifying && (this.checking || this.draining || this.timers.size >= 4)) {
+    if (this.ready && !verifying && (this.state !== PlaybackState.Playing || this.timers.size >= 4)) {
       this.pendingAt = Date.now();
       this.pending = bytes;
       return;
@@ -118,8 +123,8 @@ export class DualSensePcm {
         this.fail(id, '分包写入失败');
         return;
       }
-      if (rejected && !this.draining) {
-        this.draining = true;
+      if (rejected && this.state !== PlaybackState.Draining) {
+        this.state = PlaybackState.Draining;
         this.pending = null;
         this.used = 0;
         this.buffer.fill(0);
@@ -128,9 +133,8 @@ export class DualSensePcm {
       }
       // No new hardware work until every old callback has returned. Timers
       // still fail closed if a removal suppresses a callback.
-      if (this.draining) {
+      if (this.state === PlaybackState.Draining) {
         if (this.timers.size === 0) {
-          this.draining = false;
           this.checkEndpoint(true);
         }
         return;
@@ -139,7 +143,7 @@ export class DualSensePcm {
         this.probe(true);
         this.probe = null;
       }
-      if (verifying) this.checking = false;
+      if (verifying) this.state = PlaybackState.Playing;
       this.drainLatest();
     });
   }
@@ -158,9 +162,8 @@ export class DualSensePcm {
       this.silence();
       return;
     }
-    if (!this.checked && data.byteLength > 0) {
+    if (this.state === PlaybackState.Unchecked && data.byteLength > 0) {
       // Start the query while the two 5 ms halves are being assembled.
-      this.checked = true;
       this.checkEndpoint(false);
     }
     const delta = (sequence - this.last) >>> 0;

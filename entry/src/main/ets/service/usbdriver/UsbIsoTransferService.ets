@@ -81,6 +81,7 @@ export class UsbIsoTransferService {
     service.micAllowed = micAllowed;
     try {
       const rc = claimUsbInterface(pipe, base, () => {
+        if (service.localPlayback) service.selected = 0;
         if (service.closed || service.disabled) return false;
         service.disable(`USB 音频接口冲突 iface=${iface}`);
         service.resumeSelection();
@@ -140,6 +141,7 @@ export class UsbIsoTransferService {
           maxPacket < Ds5Pcm.PACKET_BYTES || (interval !== 1 && interval !== 4)) continue;
         const service = UsbIsoTransferService.claim(device, pipe, iface);
         if (!service) return null;
+        service.localPlayback = true;
         service.handle({ op: 'select', seq: 0, setting: alt, endpoint: 1, packets: 0,
           data: new Uint8Array(0), canSelect: () => true }, () => {});
         if (service.selected === alt) return service;
@@ -153,11 +155,15 @@ export class UsbIsoTransferService {
 
   // Only used by the dedicated DDK playback pipe. USB/IP owns its alternates.
   private static readonly PLAYBACK_REJECTED = -11;
+  private localPlayback = false;
   private reselected = false;
 
   // -1: stop, 0: submit normally, 1: verify the reselected endpoint with silence.
   async checkPlayback(afterFailure: boolean): Promise<number> {
     if (this.closed || this.disabled || this.outstanding() || !this.selected) return -1;
+    // Close can race GET_INTERFACE. Do not reset an unverified alternate.
+    const expected = this.selected;
+    this.selected = 0;
     const data = new Uint8Array([255]);
     let alt = -1;
     try {
@@ -168,14 +174,18 @@ export class UsbIsoTransferService {
     } catch (err) {
       Logger.warn('UsbIso', `GET_INTERFACE failed: ${err}`);
     }
-    Logger.info('UsbIso', `GET_INTERFACE iface=${this.base.id} alt=${alt} expected=${this.selected} failed=${afterFailure}`);
+    Logger.info('UsbIso', `GET_INTERFACE iface=${this.base.id} alt=${alt} expected=${expected} failed=${afterFailure}`);
     if (this.closed || this.disabled || this.outstanding()) return -1;
     // Unknown is not evidence of a reset. Allow a normal submit, never force a claim.
-    if (alt !== 0) return !afterFailure && (alt < 0 || alt === this.selected) ? 0 : -1;
+    if (alt !== 0) {
+      if (alt !== expected && (alt > 0 || afterFailure)) return -1;
+      this.selected = expected;
+      return afterFailure ? -1 : 0;
+    }
     if (this.reselected) return -1;
     this.reselected = true;
     let result = -1;
-    this.handle({ op: 'select', seq: 0, setting: this.selected, endpoint: 1, packets: 0,
+    this.handle({ op: 'select', seq: 0, setting: expected, endpoint: 1, packets: 0,
       data: new Uint8Array(0), canSelect: () => true }, (status: number) => { result = status; });
     return result === 0 ? 1 : -1;
   }
@@ -410,6 +420,7 @@ export class UsbIsoTransferService {
     }
     this.resumeSelection();
     if (this.outstanding()) {
+      if (this.localPlayback && !this.selected) return false;
       // Only teardown can safely cancel every transfer on this endpoint.
       let pending: usbManager.UsbDataTransferParams[] = Array.from(this.active.values());
       if (pending.length === 0) pending = Array.from(this.retired);

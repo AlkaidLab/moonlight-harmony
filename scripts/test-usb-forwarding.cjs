@@ -960,9 +960,39 @@ test('DDK PCM cannot resurrect a closed pipe while checking alt', async () => {
   assert.equal(f.events.at(-1), 'close');
   assert.equal(f.pending.length, 1);
   assert.equal(f.events.filter(x => x === 'alt 1').length, 1);
+  assert.ok(!f.events.includes('alt 0'));
 });
 
-test('DDK PCM idle releases rumble mode without losing a continuing silent half batch', async () => {
+test('DDK PCM leaves a replacement audio owner alone on close', async () => {
+  for (const loss of ['alt changed', 'conflict during query', 'conflict while writing', 'conflict after write']) {
+    const f = pcmFixture();
+    let conflict;
+    f.deviceInfo.apiAvailable = () => true;
+    f.usbManager.claimInterfaceExclusive = (_, iface, force, cb) => { conflict = cb; };
+    const ready = f.pcm.open(f.pad);
+    f.complete(0);
+    assert.ok(await ready);
+    f.usbManager.usbControlTransfer = async (_, req) => {
+      req.data[0] = loss === 'alt changed' ? 2 : 1;
+      if (loss === 'conflict during query') conflict({});
+      return 1;
+    };
+    f.pcm.push(1, 1, new ArrayBuffer(1920), 1);
+    await new Promise(setImmediate);
+    if (loss === 'conflict while writing' || loss === 'conflict after write') {
+      if (loss === 'conflict after write') f.complete(1);
+      conflict({});
+      f.pcm.close();
+    } else {
+      assert.equal(f.pending.length, 1);
+    }
+    assert.equal(f.events.at(-1), 'close', loss);
+    assert.ok(!f.events.includes('alt 0') && !f.events.includes('cancel 1'), loss);
+  }
+});
+
+test('DDK PCM idle releases rumble mode without losing a continuing silent half batch', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = pcmFixture();
   const ready = f.pcm.open(f.pad);
   f.complete(0);
@@ -970,16 +1000,21 @@ test('DDK PCM idle releases rumble mode without losing a continuing silent half 
   f.pcm.push(1, 1, new Int16Array(960).fill(30).buffer, 1);
   await new Promise(setImmediate);
   f.complete(1);
-  f.pcm.push(2, 0, new ArrayBuffer(1920), 1);
-  f.complete(2);
-  await new Promise(resolve => setTimeout(resolve, 105));
+  t.mock.timers.tick(73);
+  f.pcm.push(2, 0, new Int16Array(480).fill(1).buffer, 1);
+  t.mock.timers.tick(7);
   assert.deepEqual(f.modes, [true, false]);
-  f.pcm.push(2, 0, new ArrayBuffer(960), 1);
-  f.pcm.push(3, 0, new ArrayBuffer(960), 1);
+  assert.equal(f.pending.length, 2);
+  t.mock.timers.tick(1);
+  f.pcm.push(2, 0, new ArrayBuffer(960), 1); // duplicate
+  f.pcm.push(3, 0, new Int16Array(480).fill(-1).buffer, 1);
   assert.equal(f.pending.length, 3);
-  f.pcm.push(4, 0, new ArrayBuffer(960), 1);
-  assert.equal(f.pending.length, 4);
-  f.complete(3);
+  const samples = new Int16Array(f.pending[2].buffer.buffer);
+  for (let i = 0; i < 1920; i += 4) {
+    const value = i < 960 ? 1 : -1;
+    assert.deepEqual([...samples.subarray(i, i + 4)], [0, 0, value, value]);
+  }
+  f.complete(2);
   f.pcm.close();
 });
 
