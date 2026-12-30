@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { loadArkTsModule } = require('./test-helpers/load-arkts.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { loadArkTsModule, stripTypes } = require('./test-helpers/load-arkts.cjs');
 
 const bindings = {
   CryptoUtil: {
@@ -412,6 +415,54 @@ test('invitation parser checks expiration, envelope, key pair and ordered discov
   for (const text of [INVITE_PREFIX + 'bad!', INVITE_PREFIX + 'A'.repeat(8192), 'moonlight://pair']) {
     assert.equal(service.parse(text), null);
   }
+});
+
+test('invite expiry and cancellation leave a later confirmation open', () => {
+  // Exercise the page methods without loading the ArkUI layout in Node.
+  const source = fs.readFileSync(path.join(__dirname, '../entry/src/main/ets/pages/PcListPageV2.ets'), 'utf8');
+  const methods = ['createConfirmDialog', 'showConfirmDialog', 'receiveInvite', 'cancelInvite'].map(name => {
+    const start = source.indexOf(`  private ${name}(`);
+    assert.ok(start >= 0, name);
+    return source.slice(start, source.indexOf('\n  }', start) + 4);
+  });
+  let expire;
+  const opened = [];
+  const closed = [];
+  const Page = vm.runInNewContext(stripTypes(`(class Page {\n${methods.join('\n')}\n})`), {
+    RemoteInviteInbox: { take: () => 'fixture' },
+    RemoteInviteService: { parse: () => ({
+      expiresAt: Date.now() + 5000,
+      record: { hostUuid: 'pc', configuration: { discoveryPeer: 'tcp://example.test:1000', discoveryBackupPeers: [] } }
+    }) },
+    ToastQueue: { show() {} },
+    setTimeout: callback => { expire = callback; return 1; },
+    clearTimeout: () => { expire = null; },
+    DialogAlignment: { Center: 1 }, Color: { Transparent: 0 },
+    ConfirmDialog: ({ config }) => config,
+    CustomDialogController: class {
+      constructor({ builder }) { this.config = builder; }
+      open() { opened.push(this); }
+      close() { closed.push(this); }
+    }
+  });
+  const page = new Page();
+  page.backgroundPageVisible = true;
+  page.computerManager = { getComputer: () => null };
+  page.receiveInvite();
+  page.showConfirmDialog({ title: '需要重新申请异地直连' });
+  expire();
+  assert.deepEqual(closed, [opened[0]]);
+  assert.equal(page.pendingInvite, null);
+  assert.equal(page.inviteDialogController, null);
+
+  page.receiveInvite();
+  opened[0].config.cancelButton.onClick(); // Late callback from the expired invitation.
+  assert.equal(page.inviteDialogController, opened[2]);
+  opened[2].config.cancelButton.onClick();
+  opened[2].close(); // ConfirmDialog closes itself after calling the handler.
+  assert.equal(expire, null);
+  assert.equal(page.pendingInvite, null);
+  assert.deepEqual(closed, [opened[0], opened[2]]);
 });
 
 test('temporary tunnel only forwards pairing ports and cannot be leased, published or reused', async () => {

@@ -110,11 +110,6 @@ struct PcListPageV2 {
     options: [],
     onSelect: () => {}
   };
-  private confirmDialogConfig: ConfirmDialogConfig = {
-    title: '',
-    message: '',
-    confirmButton: { text: '', onClick: () => {} }
-  };
   private infoDialogConfig: InfoDialogConfig = {
     title: '',
     content: ''
@@ -123,6 +118,7 @@ struct PcListPageV2 {
   // CustomDialogController 实例
   private optionPickerDialogController: CustomDialogController | null = null;
   private confirmDialogController: CustomDialogController | null = null;
+  private inviteDialogController: CustomDialogController | null = null;
   private infoDialogController: CustomDialogController | null = null;
   private aboutDialogController: CustomDialogController | null = null;
 
@@ -130,10 +126,14 @@ struct PcListPageV2 {
    * 显示确认弹窗
    */
   private showConfirmDialog(config: ConfirmDialogConfig): void {
-    this.confirmDialogConfig = config;
-    this.confirmDialogController = new CustomDialogController({
+    this.confirmDialogController = this.createConfirmDialog(config);
+    this.confirmDialogController.open();
+  }
+
+  private createConfirmDialog(config: ConfirmDialogConfig): CustomDialogController {
+    return new CustomDialogController({
       builder: ConfirmDialog({
-        config: this.confirmDialogConfig
+        config: config
       }),
       alignment: DialogAlignment.Center,
       customStyle: true,
@@ -142,7 +142,6 @@ struct PcListPageV2 {
       // silently dismiss the background disclaimer and wedge its state.
       autoCancel: false
     });
-    this.confirmDialogController.open();
   }
 
   /**
@@ -994,19 +993,31 @@ struct PcListPageV2 {
       ToastQueue.show({ message: '邀请已过期，请重新生成' });
     }, Math.max(0, invite.expiresAt - Date.now()));
     const nodes = [invite.record.configuration.discoveryPeer].concat(invite.record.configuration.discoveryBackupPeers);
-    this.showConfirmDialog({
+    this.inviteDialogController = this.createConfirmDialog({
       title: '接受远程配对邀请？',
       message: `${name}\n${uuid}\n${nodes.join('\n')}\n请只接受可信主机发来的邀请。`,
-      confirmButton: { text: '连接主机', onClick: () => { this.acceptInvite(); } },
-      cancelButton: { text: '取消', onClick: () => { this.cancelInvite(); } }
+      // ConfirmDialog closes itself after either button callback.
+      confirmButton: { text: '连接主机', onClick: () => {
+        if (this.pendingInvite !== invite) return;
+        this.inviteDialogController = null;
+        this.acceptInvite();
+      } },
+      cancelButton: { text: '取消', onClick: () => {
+        if (this.pendingInvite !== invite) return;
+        this.inviteDialogController = null;
+        this.cancelInvite();
+      } }
     });
+    this.inviteDialogController.open();
     return true;
   }
 
   private cancelInvite(): void {
     clearTimeout(this.inviteTimer);
-    if (this.pendingInvite) this.confirmDialogController?.close();
+    const dialog = this.inviteDialogController;
+    this.inviteDialogController = null;
     this.pendingInvite = null;
+    dialog?.close();
     if (!this.inviteMessage) return;
     this.inviteEpoch++;
     this.inviteAnswer?.(false);
