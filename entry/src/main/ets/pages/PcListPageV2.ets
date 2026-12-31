@@ -349,10 +349,6 @@ struct PcListPageV2 {
 
       // 邀请可能刚保存主机，列表视图尚未同步。
       const computers = await this.computerManager.getComputers();
-      if (!this.backgroundPageVisible || this.invite) {
-        this.restoreCheckPending = true;
-        return;
-      }
       if (computers.length > 0) {
         try {
           await PreferencesUtil.put('backup_restore_prompted', true);
