@@ -368,7 +368,7 @@ export class EasyTierEnrollmentClient {
             return { kind: 'unsupported', refreshFailure: 'revoked', message: '主机已撤销此设备的异地直连授权。' };
           }
           if (response.statusCode === 403 && reason.error === 'enrollment_rejected') {
-            return { kind: 'unsupported', refreshFailure: 'refreshRejected', message: '主机拒绝刷新，异地直连授权可能已撤销。' };
+            return { kind: 'unsupported', refreshFailure: 'refreshRejected', message: '主机拒绝刷新。请先检查主机是否暂停了此设备的远程连接。' };
           }
         } catch (_) {
           // 旧主机可能不返回 JSON，保留通用拒绝提示。

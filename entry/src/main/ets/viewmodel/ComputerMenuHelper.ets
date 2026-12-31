@@ -36,7 +36,7 @@ export interface ComputerMenuCallbacks {
   onUnpair: (computer: ObservableComputer) => void;
   /** 尝试异地直连 */
   onDirectConnect: (computer: ObservableComputer) => void;
-  onDirectRefresh: (computer: ObservableComputer) => void;
+  onDirectAuthorization: (computer: ObservableComputer, action: 'refresh' | 'request') => void;
   /** 断开异地直连 */
   onDirectDisconnect: (computer: ObservableComputer) => void;
   /** 休眠电脑 */
@@ -66,7 +66,8 @@ export class ComputerMenuHelper {
   /**
    * 生成电脑操作菜单
    */
-  static generateMenu(computer: ObservableComputer, callbacks: ComputerMenuCallbacks): ComputerMenuResult {
+  static generateMenu(computer: ObservableComputer, callbacks: ComputerMenuCallbacks,
+    revoked: boolean = false): ComputerMenuResult {
     const options: OptionItem[] = [];
     const actionMap = new Map<string, () => void>();
     let actionIndex = 0;
@@ -148,18 +149,20 @@ export class ComputerMenuHelper {
           value: directOffKey
         });
       } else {
-        const directKey = `action_${actionIndex++}`;
-        actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
-        options.push({
-          title: '异地直连',
-          subtitle: '通过 EasyTier P2P 直连这台主机',
-          value: directKey
-        });
+        if (!revoked) {
+          const directKey = `action_${actionIndex++}`;
+          actionMap.set(directKey, () => callbacks.onDirectConnect(computer));
+          options.push({
+            title: '异地直连',
+            subtitle: '通过 EasyTier P2P 直连这台主机',
+            value: directKey
+          });
+        }
         const refreshKey = `action_${actionIndex++}`;
-        actionMap.set(refreshKey, () => callbacks.onDirectRefresh(computer));
+        actionMap.set(refreshKey, () => callbacks.onDirectAuthorization(computer, revoked ? 'request' : 'refresh'));
         options.push({
-          title: '刷新异地直连授权',
-          subtitle: '在同一局域网内重新获取设备凭据和节点',
+          title: revoked ? '重新申请异地直连授权' : '刷新异地直连授权',
+          subtitle: revoked ? '授权已移除，在同一局域网内申请，不影响配对' : '在同一局域网内重新获取设备凭据和节点',
           value: refreshKey
         });
       }
