@@ -158,7 +158,7 @@ export class EasyTierDirectService {
     }
     try {
       const clientCert = EasyTierEnrollmentStore.readClientCertPem(context);
-      return await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert);
+      return await EasyTierEnrollmentStore.getGrantState(computer.uuid, computer.serverCert, clientCert) === 'active';
     } catch (err) {
       Logger.warn('EasyTierDirectService', `${TAG} 检查开通状态失败`, err);
       return false;
@@ -464,7 +464,7 @@ export class EasyTierDirectService {
     }
     const hint = sawHostRoute ?
       '已发现主机，但未能建立点对点连接。请检查两端的防火墙和 NAT 设置，或切换网络后重试。' :
-      '请在 Sunshine 控制面板的「远程连接」页确认服务已启动、绑定节点已连接，并检查两端网络。';
+      '请在 Sunshine「远程连接」确认服务已启动、绑定节点已连接，并检查两端网络。再到「客户端配对」检查此设备的远程授权是否已暂停或移除。';
     throw new Error(`异地直连超时（${CONNECT_TIMEOUT_MS / 1000} 秒）。${hint}`);
   }
 

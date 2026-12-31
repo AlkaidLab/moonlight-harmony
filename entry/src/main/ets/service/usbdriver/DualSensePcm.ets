@@ -1,7 +1,16 @@
+import { audio } from '@kit.AudioKit';
+import { ToastQueue } from '../../utils/ToastQueue';
 import { usbManager } from '@kit.BasicServicesKit';
 import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
 import { UsbIsoTransferService } from './UsbIsoTransferService';
+
+enum PlaybackState {
+  Unchecked,
+  Checking,
+  Playing,
+  Draining
+}
 
 export class DualSensePcm {
   private pipe: usbManager.USBDevicePipe | null = null;
@@ -9,6 +18,10 @@ export class DualSensePcm {
   private ready = false;
   private closed = false;
   private seq = 0;
+  private state: PlaybackState = PlaybackState.Unchecked;
+  private routeWarned = false;
+  private checkTimer = -1;
+  private pendingAt = 0;
   private last = -1;
   private idle = -1;
   private tail = -1;
@@ -38,6 +51,7 @@ export class DualSensePcm {
         });
         if (ok && !this.closed) {
           this.ready = true;
+          this.warnUsbRoute();
           return true;
         }
       }
@@ -48,31 +62,89 @@ export class DualSensePcm {
     return false;
   }
 
-  private submit(bytes: Uint8Array): void {
+  private warnUsbRoute(): void {
+    if (this.routeWarned) return;
+    try {
+      const routes = audio.getAudioManager().getRoutingManager().getPreferredOutputDeviceForRendererInfoSync({
+        usage: audio.StreamUsage.STREAM_USAGE_GAME, rendererFlags: 0
+      });
+      if (!routes.some((device: audio.AudioDeviceDescriptor) =>
+        device.deviceType === audio.DeviceType.USB_HEADSET || device.deviceType === audio.DeviceType.USB_DEVICE)) return;
+      this.routeWarned = true;
+      ToastQueue.show({ message: 'USB 音频可能影响 DualSense 触觉。可在控制中心将音频输出切换到“本机”。', duration: 4500 });
+    } catch (err) {
+      Logger.info('UsbIso', `无法检查音频输出: ${err}`);
+    }
+  }
+
+  private async checkEndpoint(afterFailure: boolean): Promise<void> {
+    const iso = this.iso;
+    if (!iso || this.closed) return;
+    this.state = PlaybackState.Checking;
+    this.checkTimer = setTimeout(() => this.fail(this.seq, `GET_INTERFACE 超时`), 320);
+    const state = await iso.checkPlayback(afterFailure);
+    clearTimeout(this.checkTimer);
+    if (this.closed || this.iso !== iso) return;
+    if (state < 0) {
+      this.fail(this.seq, '接口状态异常');
+    } else if (state > 0) {
+      // Confirm all packets with silence before allowing any real output.
+      this.submit(new Uint8Array(Ds5Pcm.BATCH_BYTES), true);
+    } else {
+      this.state = PlaybackState.Playing;
+      this.drainLatest();
+    }
+  }
+
+  private drainLatest(): void {
+    const next = this.pending;
+    this.pending = null;
+    if (!next) return;
+    const age = Date.now() - this.pendingAt;
+    if (age >= 0 && age <= 25) this.submit(next);
+  }
+
+  private submit(bytes: Uint8Array, verifying: boolean = false): void {
     if (!this.iso || this.closed) return;
-    // Never let an IPC stall create a long tail of delayed vibration.
-    if (this.timers.size >= 2) {
+    // Cap USB work at four 10 ms writes. Keep only the newest unsent batch.
+    if (this.ready && !verifying && (this.state !== PlaybackState.Playing || this.timers.size >= 4)) {
+      this.pendingAt = Date.now();
       this.pending = bytes;
       return;
     }
     const id = ++this.seq;
     this.timers.set(id, setTimeout(() => this.fail(id, '超时 320ms'), 320));
-    this.iso.submitPlayback(id, bytes, (ok: boolean) => {
+    this.iso.submitPlayback(id, bytes, (ok: boolean, rejected?: boolean) => {
       const timer = this.timers.get(id);
       if (timer === undefined || this.closed) return;
       clearTimeout(timer);
       this.timers.delete(id);
-      if (!ok) {
+      if (!ok && (!rejected || !this.ready || verifying)) {
         this.fail(id, '分包写入失败');
+        return;
+      }
+      if (rejected && this.state !== PlaybackState.Draining) {
+        this.state = PlaybackState.Draining;
+        this.pending = null;
+        this.used = 0;
+        this.buffer.fill(0);
+        clearTimeout(this.tail);
+        this.warnUsbRoute();
+      }
+      // No new hardware work until every old callback has returned. Timers
+      // still fail closed if a removal suppresses a callback.
+      if (this.state === PlaybackState.Draining) {
+        if (this.timers.size === 0) {
+          this.checkEndpoint(true);
+        }
         return;
       }
       if (this.probe) {
         this.probe(true);
         this.probe = null;
       }
-      const next = this.pending;
-      this.pending = null;
-      if (next) this.submit(next);
+      if (verifying) this.state = PlaybackState.Playing;
+      this.drainLatest();
     });
   }
 
@@ -89,6 +161,10 @@ export class DualSensePcm {
     if (gain <= 0) {
       this.silence();
       return;
+    }
+    if (this.state === PlaybackState.Unchecked && data.byteLength > 0) {
+      // Start the query while the two 5 ms halves are being assembled.
+      this.checkEndpoint(false);
     }
     const delta = (sequence - this.last) >>> 0;
     if (this.last >= 0 && !(flags & Ds5Pcm.START) && (delta === 0 || delta >= 0x80000000)) return;
@@ -120,7 +196,13 @@ export class DualSensePcm {
     if (!active && !(flags & Ds5Pcm.END)) return;
     clearTimeout(this.idle);
     // A lost END must not permanently suppress ordinary motor reports.
-    this.idle = setTimeout(() => this.silence(), (flags & Ds5Pcm.END) ? 35 : 80);
+    // Silent PCM may still be flowing. Release only the HID mode in that case:
+    // clearing the queue here would discard a half batch or a pending write.
+    const lastActive = sequence;
+    this.idle = setTimeout(() => {
+      if (lastActive === this.last) this.silence();
+      else this.onMode(false);
+    }, (flags & Ds5Pcm.END) ? 35 : 80);
   }
 
   silence(): void {
@@ -142,6 +224,7 @@ export class DualSensePcm {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.checkTimer);
     this.silence();
     this.timers.forEach((timer: number) => clearTimeout(timer));
     this.timers.clear();

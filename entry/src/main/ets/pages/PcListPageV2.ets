@@ -14,6 +14,7 @@ import { AppState, AppStateService } from '../service/AppStateService';
 import { AppNav } from '../common/AppNav';
 import { INVITE_PREFIX, RemoteInviteInbox } from '../common/RemoteInviteInbox';
 import { RemoteInviteService, RemoteInvite } from '../service/easytier/RemoteInviteService';
+import { EasyTierEnrollmentStore } from '../service/easytier/EasyTierEnrollmentStore';
 import { EasyTierDirectService } from '../service/easytier/EasyTierDirectService';
 import { SuppressWarnings, SuppressWarningsType } from '@ohos.annotation';
 import { AppListPageParams, HostWebUiPageParams } from '../common/PageParams';
@@ -117,6 +118,7 @@ struct PcListPageV2 {
   };
 
   // CustomDialogController 实例
+  private menuGeneration: number = 0;
   private optionPickerDialogController: CustomDialogController | null = null;
   private confirmDialogController: CustomDialogController | null = null;
   private inviteDialogController: CustomDialogController | null = null;
@@ -1005,6 +1007,7 @@ struct PcListPageV2 {
     if (this.isInitializing || !this.backgroundPageVisible) return;
     const uri = RemoteInviteInbox.take();
     if (!uri) return;
+    this.menuGeneration++;
     if (this.invite || this.showPinDialog) {
       ToastQueue.show({ message: '请先完成当前配对' });
       return;
@@ -1055,6 +1058,7 @@ struct PcListPageV2 {
   }
 
   private leaveConnectionPage(background: boolean = false): void {
+    this.menuGeneration++;
     this.backgroundPageVisible = false;
     this.actions?.invalidateConnectionTasks(background);
     this.showPinDialog = false;
@@ -1272,7 +1276,22 @@ struct PcListPageV2 {
       : '刷新完成';
   }
 
-  private showComputerMenu(computer: ObservableComputer): void {
+  private async showComputerMenu(computer: ObservableComputer): Promise<void> {
+    const generation = ++this.menuGeneration;
+    let revoked = false;
+    const cert = this.computerManager.getComputer(computer.uuid)?.serverCert;
+    if (computer.isOnline && computer.isPaired && !computer.isDirectActive && cert) {
+      try {
+        const context = UI.get().getHostContext() as common.UIAbilityContext;
+        const clientCert = EasyTierEnrollmentStore.readClientCertPem(context);
+        revoked = await EasyTierEnrollmentStore.getGrantState(computer.uuid, cert, clientCert) === 'revoked';
+      } catch (err) {
+        Logger.warn('PcListPageV2', '读取异地直连授权状态失败', err);
+      }
+      if (generation !== this.menuGeneration || !this.backgroundPageVisible || this.invite || this.showPinDialog ||
+        this.computerManager.getComputer(computer.uuid)?.serverCert !== cert) return;
+    }
+
     // 使用 ComputerMenuHelper 生成菜单
     const callbacks: ComputerMenuCallbacks = {
       onWake: (c) => this.actions!.wakeComputer(c),
@@ -1285,8 +1304,8 @@ struct PcListPageV2 {
       onDirectConnect: (c) => {
         this.actions!.connectDirect(c);
       },
-      onDirectRefresh: (c) => {
-        this.actions!.connectDirect(c, 'refresh');
+      onDirectAuthorization: (c, action) => {
+        this.actions!.connectDirect(c, action);
       },
       onDirectDisconnect: (c) => {
         this.actions!.disconnectDirect(c);
@@ -1297,7 +1316,7 @@ struct PcListPageV2 {
       onDelete: (c) => this.actions!.deleteComputer(c)
     };
 
-    const menuResult = ComputerMenuHelper.generateMenu(computer, callbacks);
+    const menuResult = ComputerMenuHelper.generateMenu(computer, callbacks, revoked);
 
     // 设置配置
     this.optionPickerDialogConfig = {

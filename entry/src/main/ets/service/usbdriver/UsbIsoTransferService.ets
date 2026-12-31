@@ -1,4 +1,4 @@
-import { deviceInfo, usbManager } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo, usbManager } from '@kit.BasicServicesKit';
 import { claimUsbInterface } from './UsbInterfaceClaim';
 import { Ds5Pcm } from '../Ds5Haptics';
 import { Logger } from '../../common/Logger';
@@ -81,6 +81,7 @@ export class UsbIsoTransferService {
     service.micAllowed = micAllowed;
     try {
       const rc = claimUsbInterface(pipe, base, () => {
+        if (service.localPlayback) service.selected = 0;
         if (service.closed || service.disabled) return false;
         service.disable(`USB 音频接口冲突 iface=${iface}`);
         service.resumeSelection();
@@ -140,6 +141,7 @@ export class UsbIsoTransferService {
           maxPacket < Ds5Pcm.PACKET_BYTES || (interval !== 1 && interval !== 4)) continue;
         const service = UsbIsoTransferService.claim(device, pipe, iface);
         if (!service) return null;
+        service.localPlayback = true;
         service.handle({ op: 'select', seq: 0, setting: alt, endpoint: 1, packets: 0,
           data: new Uint8Array(0), canSelect: () => true }, () => {});
         if (service.selected === alt) return service;
@@ -151,20 +153,58 @@ export class UsbIsoTransferService {
     return null;
   }
 
-  submitPlayback(seq: number, data: Uint8Array, complete: (ok: boolean) => void): void {
+  // Only used by the dedicated DDK playback pipe. USB/IP owns its alternates.
+  private static readonly PLAYBACK_REJECTED = -11;
+  private localPlayback = false;
+  private reselected = false;
+
+  // -1: stop, 0: submit normally, 1: verify the reselected endpoint with silence.
+  async checkPlayback(afterFailure: boolean): Promise<number> {
+    if (this.closed || this.disabled || this.outstanding() || !this.selected) return -1;
+    // Close can race GET_INTERFACE. Do not reset an unverified alternate.
+    const expected = this.selected;
+    this.selected = 0;
+    const data = new Uint8Array([255]);
+    let alt = -1;
+    try {
+      const n = await usbManager.usbControlTransfer(this.pipe, {
+        bmRequestType: 0x81, bRequest: 10, wValue: 0, wIndex: this.base.id, wLength: 1, data
+      }, 60);
+      if (n === 1 && data[0] !== 255) alt = data[0];
+    } catch (err) {
+      Logger.warn('UsbIso', `GET_INTERFACE failed: ${err}`);
+    }
+    Logger.info('UsbIso', `GET_INTERFACE iface=${this.base.id} alt=${alt} expected=${expected} failed=${afterFailure}`);
+    if (this.closed || this.disabled || this.outstanding()) return -1;
+    // Unknown is not evidence of a reset. Allow a normal submit, never force a claim.
+    if (alt !== 0) {
+      if (alt !== expected && (alt > 0 || afterFailure)) return -1;
+      this.selected = expected;
+      return afterFailure ? -1 : 0;
+    }
+    if (this.reselected) return -1;
+    this.reselected = true;
+    let result = -1;
+    this.handle({ op: 'select', seq: 0, setting: expected, endpoint: 1, packets: 0,
+      data: new Uint8Array(0), canSelect: () => true }, (status: number) => { result = status; });
+    return result === 0 ? 1 : -1;
+  }
+
+  submitPlayback(seq: number, data: Uint8Array, complete: (ok: boolean, rejected?: boolean) => void): void {
     if (!this.selected || this.micAllowed || data.length !== Ds5Pcm.BATCH_BYTES) {
       complete(false);
       return;
     }
-    this.handle({ op: 'submit', seq, setting: this.selected, endpoint: 1, packets: Ds5Pcm.PACKETS, data },
+    const cmd: IsoCommand = { op: 'submit', seq, setting: this.selected, endpoint: 1, packets: Ds5Pcm.PACKETS, data };
+    this.handle(cmd,
       (status: number, results?: ArrayBuffer) => {
         const sizes = results && results.byteLength === Ds5Pcm.PACKETS * Int32Array.BYTES_PER_ELEMENT ?
           new Int32Array(results) : null;
         const ok = status === 0 && !!sizes &&
           sizes.every((bytes: number) => bytes === Ds5Pcm.PACKET_BYTES);
         if (!ok) Logger.warn('UsbIso', `PCM 写入异常 seq=${seq} status=${status} sizes=${sizes?.join(',')}`);
-        complete(ok);
-      });
+        complete(ok, status === UsbIsoTransferService.PLAYBACK_REJECTED);
+      }, seq > 1 && !this.reselected);
   }
 
   private outstanding(): number {
@@ -179,7 +219,7 @@ export class UsbIsoTransferService {
     }
   }
 
-  private handle(cmd: IsoCommand, done: IsoCompletion): void {
+  private handle(cmd: IsoCommand, done: IsoCompletion, recoverablePlayback: boolean = false): void {
     if (cmd.op === 'release') {
       done(this.close() ? 0 : -5);
       return;
@@ -269,6 +309,13 @@ export class UsbIsoTransferService {
             done(-5);
             return;
           }
+          // A USB audio route change can invalidate all outstanding DDK writes.
+          // Keep the pipe alive only while the owner drains and checks the alt.
+          if (recoverablePlayback && result?.status === usbManager.UsbTransferStatus.TRANSFER_NO_DEVICE) {
+            Logger.warn('UsbIso', `DDK endpoint lost seq=${cmd.seq} pending=${this.outstanding()}`);
+            done(UsbIsoTransferService.PLAYBACK_REJECTED);
+            return;
+          }
           if (err || !result || result.status !== 0 || result.isoPacketDescs?.length !== cmd.packets) {
             this.disable(`ISO 分包结果无效 err=${err?.code} status=${result?.status} packets=${result?.isoPacketDescs?.length}/${cmd.packets}`);
             done(-5);
@@ -332,6 +379,13 @@ export class UsbIsoTransferService {
       usbManager.usbSubmitTransfer(transfer);
     } catch (err) {
       this.active.delete(cmd.seq);
+      // The same fixed-size write may return 401 while status 5 callbacks are still queued.
+      const code = (err as BusinessError)?.code;
+      if (recoverablePlayback && (code === 14400012 || (code === 401 && this.outstanding() > 0))) {
+        Logger.warn('UsbIso', `PCM submit rejected: ${err}`);
+        done(UsbIsoTransferService.PLAYBACK_REJECTED);
+        return;
+      }
       this.disable(`ISO ${cmd.op} 失败: ${err}`);
       done(-5);
     }
@@ -366,6 +420,7 @@ export class UsbIsoTransferService {
     }
     this.resumeSelection();
     if (this.outstanding()) {
+      if (this.localPlayback && !this.selected) return false;
       // Only teardown can safely cancel every transfer on this endpoint.
       let pending: usbManager.UsbDataTransferParams[] = Array.from(this.active.values());
       if (pending.length === 0) pending = Array.from(this.retired);

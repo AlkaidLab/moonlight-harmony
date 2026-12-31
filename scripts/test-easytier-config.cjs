@@ -235,14 +235,14 @@ test('enrollment mutations preserve other hosts and reject late completion after
   await assert.rejects(activate('b'), /失效/);
   // The status-only lookup must not require access to the private key.
   store.decryptDeviceKey = async () => { throw new Error('locked'); };
-  assert.equal(await store.hasActiveRecord('a', 'host', 'client'), true);
+  assert.equal(await store.getGrantState('a', 'host', 'client'), 'active');
   await assert.rejects(store.getActiveRecord('a', 'host', 'client'), /locked/);
   store.decryptDeviceKey = async x => x;
   const active = () => store.getActiveRecord('a', 'host', 'client');
   const original = await active();
   assert.equal(await store.revoke(original), true);
   assert.equal(await active(), null);
-  assert.equal(await store.hasActiveRecord('a', 'host', 'client'), false);
+  assert.equal(await store.getGrantState('a', 'host', 'client'), 'revoked');
   const revoked = await store.prepareIdentity('a', 'host', 'client');
   assert.equal(revoked.revoked, true);
   assert.equal(revoked.configuration.hostPublicKeyHex, HOST_KEY);
@@ -251,6 +251,7 @@ test('enrollment mutations preserve other hosts and reject late completion after
     { publicKeyHex: issued, privateKeyHex: 'key' }, validConfig(), revision);
   await assert.rejects(renew(original.revision), /失效/);
   await renew(revoked.revision);
+  assert.equal(await store.getGrantState('a', 'host', 'client'), 'active');
   assert.equal(await store.revoke(original), false);
   assert.ok(await active());
 
@@ -304,7 +305,7 @@ async function enrollFixture(body, peerList = 1, invitation, mode = 'paired', st
     } })
   });
   const result = await client.enroll('pc', 'cert', 'client', '', '', '192.168.1.2', 47984, mode, invitation);
-  return { state: result.state, activated, requests, revoked };
+  return { state: result.state, message: result.message, activated, requests, revoked };
 }
 
 test('only explicit refresh marks complete, never challenge, pairing or invitation enrollment', async () => {
@@ -334,9 +335,47 @@ test('refresh preserves credentials on rejection and does not silently retry enr
     [403, 'paired_lan_required', 'unsupported'], [409, 'approval_required', 'approval']]) {
     const result = await enrollFixture({ error }, 1, undefined, 'refresh', status);
     assert.equal(result.state, state);
+    if (state === 'refreshRejected') assert.match(result.message, /暂停/);
     assert.equal(result.requests.length, 2);
     assert.equal(result.activated.length, 0);
     assert.equal(result.revoked.length, 0);
+  }
+});
+
+test('pending, missing and unbound identities have no usable grant', async () => {
+  const { EasyTierEnrollmentStore: store } = loadArkTsModule(
+    'entry/src/main/ets/service/easytier/EasyTierEnrollmentStore.ets', {}, ['EasyTierEnrollmentStore']);
+  store.resolveBinding = async host => ({ key: host });
+  store.readAll = async () => ({ pc: { state: 'pending' } });
+  assert.equal(await store.getGrantState('pc', 'host', 'client'), null);
+  assert.equal(await store.getGrantState('missing', 'host', 'client'), null);
+  assert.equal(await store.getGrantState('pc', '', 'client'), null);
+  assert.equal(await store.getGrantState('pc', 'host', ''), null);
+});
+
+test('only a known revoked grant offers explicit reapplication on an online paired host', () => {
+  const { ComputerMenuHelper } = loadArkTsModule('entry/src/main/ets/viewmodel/ComputerMenuHelper.ets',
+    {}, ['ComputerMenuHelper']);
+  const pc = { isOnline: true, isPaired: true, isDirectActive: false };
+  const actions = [];
+  const callbacks = { onDirectAuthorization: (host, mode) => {
+    assert.equal(host, pc);
+    actions.push(mode);
+  } };
+  for (const revoked of [false, true]) {
+    const menu = ComputerMenuHelper.generateMenu(pc, callbacks, revoked);
+    assert.equal(menu.options.some(item => item.title === '异地直连'), !revoked);
+    const option = menu.options.find(item => item.title.endsWith('异地直连授权'));
+    assert.equal(option.title, revoked ? '重新申请异地直连授权' : '刷新异地直连授权');
+    assert.ok(menu.options.some(item => item.title === '取消配对'));
+    const before = actions.length;
+    menu.actionMap.get(option.value)();
+    assert.equal(actions.length, before + 1);
+  }
+  assert.deepEqual(actions, ['refresh', 'request']);
+  for (const flags of [{ isOnline: false }, { isPaired: false }, { isDirectActive: true }]) {
+    const menu = ComputerMenuHelper.generateMenu({ ...pc, ...flags }, callbacks, true);
+    assert.equal(menu.options.some(item => item.title.endsWith('异地直连授权')), false);
   }
 });
 
@@ -353,6 +392,9 @@ test('only a refresh with 410 enrollment_revoked disables the grant and blocks a
   const automatic = await enrollFixture(grant, 1, undefined, 'paired', 200, false);
   assert.equal(automatic.requests.length, 0);
   assert.equal(automatic.state, 'refreshRejected');
+  const invited = await enrollFixture(grant, 1, record(), 'paired', 200, false);
+  assert.equal(invited.state, 'enrolled');
+  assert.equal(invited.activated.length, 1);
   const retry = await enrollFixture(grant, 1, undefined, 'request', 200, false);
   assert.equal(retry.state, 'enrolled');
   assert.equal(retry.requests[1].headers['X-EasyTier-Refresh-Only'], undefined);
@@ -658,7 +700,7 @@ test('system back on fresh enrollment acts like Later without retrying or leavin
 test('invite expiry and cancellation leave a later confirmation open', () => {
   const { page, opened, closed, timer } = invitePage();
   page.receiveInvite();
-  page.showConfirmDialog({ title: '需要重新申请异地直连' });
+  page.showConfirmDialog({ title: '异地直连授权未更新' });
   timer()();
   assert.deepEqual(closed, [opened[0]]);
   assert.equal(page.invite, null);
@@ -996,7 +1038,7 @@ test('route timeout guidance distinguishes a missing host from failed direct con
     });
     service.observeRoute = () => ({ hostRoute: seen && now === 10000, directHostRoute: false });
     await assert.rejects(service.waitForDirectRoute({ record: record() }, () => {}),
-      seen ? /65 秒.*已发现主机.*防火墙.*NAT/ : /65 秒.*服务已启动.*绑定节点.*两端网络/);
+      seen ? /65 秒.*已发现主机.*防火墙.*NAT/ : /65 秒.*服务已启动.*绑定节点.*两端网络.*客户端配对.*暂停或移除/);
   }
 });
 
