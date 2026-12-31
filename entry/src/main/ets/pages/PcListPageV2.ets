@@ -353,14 +353,21 @@ struct PcListPageV2 {
         return;
       }
       if (computers.length > 0) {
-        await PreferencesUtil.put('backup_restore_prompted', true);
+        try {
+          await PreferencesUtil.put('backup_restore_prompted', true);
+        } catch (e) {
+          Logger.warn('PcListPageV2', '记录恢复提示状态失败');
+        }
         return;
       }
 
       if (this.restoreDialogShowing) return;
       this.restoreDialogShowing = true;
-      // 先记录已提示，避免初始化或状态回调并发创建重复弹窗。
-      await PreferencesUtil.put('backup_restore_prompted', true);
+      // getComputers 之后可能收到邀请或切到后台，状态检查必须紧邻弹窗调用。
+      if (!this.backgroundPageVisible || this.invite) {
+        this.restoreCheckPending = true;
+        return;
+      }
       const result: promptAction.ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({
         title: '恢复设置',
         message: '检测到首次使用，是否从备份文件恢复设置？',
@@ -369,6 +376,12 @@ struct PcListPageV2 {
           { text: '跳过', color: AppColors.TextSecondary }
         ]
       });
+      // 弹窗已经展示后再记录状态，写入失败不能阻止首次提示。
+      try {
+        await PreferencesUtil.put('backup_restore_prompted', true);
+      } catch (e) {
+        Logger.warn('PcListPageV2', '记录恢复提示状态失败');
+      }
       if (result.index === 0 && this.backgroundPageVisible) {
         await SettingsBackupService.importFromFile();
       }

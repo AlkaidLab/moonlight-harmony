@@ -49,7 +49,16 @@ function loadPcActions(overrides) {
     enrollmentApproval,
     PairState: { PAIRED: 'paired' },
     ComputerManager: { getInstance: () => ({ getComputer: uuid => ({ uuid }) }) },
-    UI: { get: () => ({ getHostContext: () => ({}) }) },
+    UI: { get: () => ({
+      getHostContext: () => ({}),
+      getPromptAction: () => ({
+        showDialog: async config => {
+          const dialog = { config, close() { closed.push(dialog); } };
+          opened.push(dialog);
+          return { index: 1 };
+        }
+      })
+    }) },
     ...overrides
   }, ['PcListActions']);
   return PcListActions;
@@ -556,6 +565,8 @@ function invitePage(overrides = {}) {
     setTimeout: callback => { expire = callback; return 1; },
     clearTimeout: () => { expire = null; },
     DialogAlignment: { Center: 1 }, Color: { Transparent: 0 },
+    AppColors: { Primary: '#ffffff', TextSecondary: '#ffffff' },
+    SettingsBackupService: { importFromFile: async () => {} },
     ConfirmDialog: ({ config }) => config,
     CustomDialogController: class {
       constructor({ builder, cancel }) { this.config = builder; this.back = cancel; }
@@ -566,6 +577,15 @@ function invitePage(overrides = {}) {
   });
   const page = new Page();
   page.backgroundPageVisible = true;
+  page.getUIContext = () => ({
+    getPromptAction: () => ({
+      showDialog: async config => {
+        const dialog = { config, close() { closed.push(dialog); } };
+        opened.push(dialog);
+        return { index: 1 };
+      }
+    })
+  });
   page.invite = null;
   page.preflight = { stop() {} };
   page.cancelPreload = page.cancelDeferredRefresh = page.stopShakeDetection = () => {};
@@ -676,6 +696,35 @@ test('first launch resumes restore once after invalid, cancelled or expired invi
     await page.checkFirstLaunchRestore();
     assert.equal(restores(), outcome === 'saved' ? 0 : 1);
   }
+});
+
+test('restore prompt is shown even when the prompted marker cannot be persisted', async () => {
+  const { page, opened } = invitePage({
+    RemoteInviteService: { parse: () => null },
+    PreferencesUtil: {
+      get: async () => false,
+      put: async () => { throw new Error('storage unavailable'); }
+    }
+  });
+  await page.initializeAsync();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(opened.filter(dialog => dialog.config.title === '恢复设置').length, 1);
+});
+
+test('restore prompt is deferred when the page hides while loading the computer list', async () => {
+  let resolveComputers;
+  const { page, opened } = invitePage({
+    PreferencesUtil: { get: async () => false, put: async () => {} }
+  });
+  page.computerManager.getComputers = () => new Promise(resolve => { resolveComputers = resolve; });
+  page.restoreCheckPending = true;
+  const checking = page.checkFirstLaunchRestore();
+  await new Promise(resolve => setImmediate(resolve));
+  resolveComputers([]);
+  page.backgroundPageVisible = false;
+  await checking;
+  assert.equal(opened.filter(dialog => dialog.config.title === '恢复设置').length, 0);
+  assert.equal(page.restoreCheckPending, true);
 });
 
 test('only backgrounding preserves a pending enrollment confirmation', async () => {

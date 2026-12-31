@@ -178,11 +178,11 @@ HLG / HDR Vivid、虚拟显示器、服务端指令等特性依赖 Foundation Su
 ### 开发环境
 
 - **DevEco Studio**：使用包含 HarmonyOS 26.0.1 SDK 的版本；CI 使用 Command Line Tools 26.0.1.450
-- **HarmonyOS SDK**：兼容 API 12+；当前 targetSdkVersion 保持 6.1.1(24)
+- **HarmonyOS SDK**：兼容 API 12+；当前 targetSdkVersion 为 26.0.1
 - **Node.js**：20.x 或更高版本
 - **JDK/JBR**：本地打包 HAP 需要可用的 Java Runtime，可直接使用 DevEco Studio 自带 JBR
 
-编译时使用 26.0.1，目标版本保持 API 24，避免同时改变 ArkUI、权限和系统行为。API 26.0.1 及以上支持预加载应用列表和设置页，旧系统沿用普通导航。
+编译和目标版本均使用 26.0.1。API 26.0.1 及以上支持预加载应用列表和设置页，旧系统沿用普通导航。
 
 在「设置 → USB 驱动 → 手柄测试」可查看本次运行最近一次接口异常。标准 USB 通道在 API 26.0.1 及以上支持冲突通知，旧系统仅记录申请失败。DDK 高速轮询不提供此通知。
 
