@@ -107,7 +107,7 @@ export class PcListActions {
       if (!current()) return;
       if (result.state === 'refreshRejected') {
         this.showEnrollmentDialog(current, {
-          title: '需要重新申请异地直连',
+          title: '异地直连授权未更新',
           message: `${result.message} 重新申请会在主机上发起授权请求，不影响局域网配对。`,
           confirmButton: { text: '重新申请', onClick: () => { if (current()) this.connectDirect(computer, 'request'); } },
           cancelButton: { text: '取消', onClick: () => {} }

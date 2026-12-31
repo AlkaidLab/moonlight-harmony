@@ -80,13 +80,13 @@ export class EasyTierEnrollmentStore {
     return { key: key, hostHash: hostHash, clientHash: clientHash };
   }
 
-  private static async findActive(hostUuid: string, serverCertBase64: string,
+  private static async findConfigured(hostUuid: string, serverCertBase64: string,
     clientCertPem: string): Promise<StoredEasyTierRecord | null> {
     if (!hostUuid || !serverCertBase64 || !clientCertPem) return null;
     const binding = await EasyTierEnrollmentStore.resolveBinding(hostUuid, serverCertBase64, clientCertPem);
     const records = await EasyTierEnrollmentStore.readAll();
     const stored = records[binding.key];
-    return stored && stored.state === 'active' && stored.configuration ? stored : null;
+    return stored?.configuration ? stored : null;
   }
 
   private static async readIdentity(stored: StoredEasyTierRecord): Promise<EasyTierEnrollmentRecord> {
@@ -166,20 +166,16 @@ export class EasyTierEnrollmentStore {
    */
   static async getActiveRecord(hostUuid: string, serverCertBase64: string,
     clientCertPem: string): Promise<EasyTierEnrollmentRecord | null> {
-    const stored = await EasyTierEnrollmentStore.findActive(hostUuid, serverCertBase64, clientCertPem);
-    return stored ? EasyTierEnrollmentStore.readIdentity(stored) : null;
+    const stored = await EasyTierEnrollmentStore.findConfigured(hostUuid, serverCertBase64, clientCertPem);
+    return stored?.state === 'active' ? EasyTierEnrollmentStore.readIdentity(stored) : null;
   }
 
-  /** 只判断是否存在已激活记录，不解密私钥（用于 UI 快速判断）。 */
-  static async hasActiveRecord(hostUuid: string, serverCertBase64: string,
-    clientCertPem: string): Promise<boolean> {
-    try {
-      const stored = await EasyTierEnrollmentStore.findActive(hostUuid, serverCertBase64, clientCertPem);
-      return stored !== null;
-    } catch (err) {
-      Logger.warn('EasyTierEnrollmentStore', `${TAG} 检查开通记录失败`, err);
-      return false;
-    }
+  /** 只读取当前主机和客户端证书绑定的授权状态，不解密私钥或创建身份。 */
+  static async getGrantState(hostUuid: string, serverCertBase64: string,
+    clientCertPem: string): Promise<'active' | 'revoked' | null> {
+    const stored = await EasyTierEnrollmentStore.findConfigured(hostUuid, serverCertBase64, clientCertPem);
+    if (stored?.state === 'active' || stored?.state === 'revoked') return stored.state;
+    return null;
   }
 
   /**

@@ -361,7 +361,8 @@ struct AppListPageV2 {
     this.enrollPrompted = true;
     try {
       const clientCert = EasyTierEnrollmentStore.readClientCertPem(context);
-      if (await EasyTierEnrollmentStore.hasActiveRecord(computer.uuid, computer.serverCert, clientCert)) {
+      // 已撤销的设备须由用户主动重新申请，打开应用列表时不读取私钥。
+      if (await EasyTierEnrollmentStore.getGrantState(computer.uuid, computer.serverCert, clientCert) !== null) {
         return;
       }
       await this.enrollExistingPairing(computer, context, false, isCurrent);
