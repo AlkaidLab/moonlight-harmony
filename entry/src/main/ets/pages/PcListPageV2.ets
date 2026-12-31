@@ -23,7 +23,7 @@ import { ComputerCard } from '../components/ComputerCard';
 import { ComputerListViewModel, ObservableComputer, ComputerDataSource } from '../viewmodel/ComputerViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
-import { display } from '@kit.ArkUI';
+import { display, promptAction } from '@kit.ArkUI';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { BackgroundImage } from '../components/BackgroundImage';
 import { sensor } from '@kit.SensorServiceKit';
@@ -62,6 +62,7 @@ struct PcListPageV2 {
   private inviteTimer: number = -1;
   private invite: RemoteInvite | null = null;
   private restoreCheckPending: boolean = false;
+  private restoreCheckInFlight: boolean = false;
   private restoreDialogShowing: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
@@ -338,8 +339,9 @@ struct PcListPageV2 {
    * 首次安装检测：如果电脑列表为空且未提示过，弹窗询问是否从备份恢复
    */
   private async checkFirstLaunchRestore(): Promise<void> {
-    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.invite) return;
+    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.invite || this.restoreCheckInFlight) return;
     this.restoreCheckPending = false;
+    this.restoreCheckInFlight = true;
     try {
       const prompted = await PreferencesUtil.get<boolean>('backup_restore_prompted', false);
       if (prompted) return;
@@ -359,24 +361,23 @@ struct PcListPageV2 {
       this.restoreDialogShowing = true;
       // 先记录已提示，避免初始化或状态回调并发创建重复弹窗。
       await PreferencesUtil.put('backup_restore_prompted', true);
-      this.showConfirmDialog({
+      const result: promptAction.ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({
         title: '恢复设置',
         message: '检测到首次使用，是否从备份文件恢复设置？',
-        confirmButton: {
-          text: '选择备份文件',
-          onClick: async () => {
-            this.restoreDialogShowing = false;
-            await SettingsBackupService.importFromFile();
-          }
-        },
-        cancelButton: {
-          text: '跳过',
-          onClick: () => { this.restoreDialogShowing = false; }
-        }
+        buttons: [
+          { text: '选择备份文件', color: AppColors.Primary },
+          { text: '跳过', color: AppColors.TextSecondary }
+        ]
       });
+      if (result.index === 0 && this.backgroundPageVisible) {
+        await SettingsBackupService.importFromFile();
+      }
     } catch (e) {
       this.restoreDialogShowing = false;
       // 静默忽略
+    } finally {
+      this.restoreDialogShowing = false;
+      this.restoreCheckInFlight = false;
     }
   }
 
@@ -536,6 +537,7 @@ struct PcListPageV2 {
       background = AppNav.stack.getAllPathName().pop() === 'PcListPageV2';
     }
     this.leaveConnectionPage(background);
+    this.restoreCheckPending = false;
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();
