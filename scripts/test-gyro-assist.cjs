@@ -52,6 +52,86 @@ function fixture(withDevice = true) {
     tick(ms) { now += ms; poll?.(); }, status: () => status };
 }
 
+test('LT at 7.5x suppresses static device readings and returns to held input without an exact zero', () => {
+  const { assist, tablet, packets, tick } = fixture();
+  assist.loadSettings({ source: 'device', sensitivity: 7.5, invertX: false, invertY: false, activationKey: 0 });
+  assist.setEnabled(true);
+  assist.updateGamepadState(0, { ...state, leftTrigger: 100, rightStickX: 900 });
+  const move = (x, z) => tablet(x * Math.PI / 180, -z * Math.PI / 180);
+  move(0.062, 0.162);
+  move(-0.4, 0.1);
+  assert.equal(packets.length, 0);
+  move(12, 0.1);
+  assert.deepEqual(packets.at(-1).slice(4, 6), [900, 16383]);
+  move(-0.063, 0.090);
+  assert.deepEqual(packets.at(-1).slice(4, 7), [900, 0, 100]);
+  move(0.07, -0.02);
+  assert.equal(packets.length, 2);
+  move(0, -0.75);
+  assert.ok(packets.at(-1)[4] > 900 && packets.at(-1)[4] < 900 + 1024);
+  tick(350);
+  assert.deepEqual(packets.at(-1).slice(4, 6), [900, 0]);
+});
+
+test('small LT adjustments reject a single pitch spike but track sustained turns on both sources', () => {
+  for (const source of ['device', 'controller']) {
+    const f = fixture();
+    f.assist.loadSettings({ source, sensitivity: 7.5, invertX: false, invertY: false, activationKey: 0 });
+    f.assist.setEnabled(true);
+    f.assist.updateGamepadState(0, { ...state, leftTrigger: 255 });
+    function pitch(rate) {
+      f.tick(10);
+      if (source === 'device') f.tablet(rate * Math.PI / 180, 0);
+      else f.report(10, 2, rate, 0, 0);
+      return f.packets.at(-1)[5];
+    }
+    assert.equal(pitch(4), 5461);
+    assert.equal(pitch(40), 5461);
+    assert.equal(pitch(4), 5461);
+    assert.equal(pitch(0), 0);
+    assert.equal(pitch(40), 0);
+    assert.equal(pitch(4), 5461);
+    assert.equal(pitch(-40), 5461);
+    assert.equal(pitch(-40), -32766);
+    f.tick(80);
+    assert.equal(f.packets.at(-1)[5], 0);
+    assert.equal(f.status(), source);
+    assert.equal(pitch(4), 5461);
+    assert.equal(pitch(0), 0);
+  }
+});
+
+test('200 Hz device and rapid USB direction changes do not queue ordinary aiming behind a previous sample', () => {
+  const f = fixture();
+  f.assist.setEnabled(true);
+  assert.equal(f.service.getGyroReportRate(), 200);
+  for (const rate of [4, 5, -5, 0]) {
+    f.tick(5);
+    f.tablet(rate * Math.PI / 180, 0);
+    assert.equal(f.packets.at(-1)[5], Math.round(rate * 32766 / 90));
+  }
+  f.report(10, 2, 4, 0, -4);
+  for (const rate of [-4, 0, 4]) {
+    f.tick(1);
+    f.report(10, 2, rate, 0, -4);
+    assert.equal(f.packets.at(-1)[5], Math.round(rate * 32766 / 90));
+  }
+  f.tick(4);
+  f.report(10, 2, 6, 0, -4);
+  assert.equal(f.packets.at(-1)[5], Math.round(6 * 32766 / 90));
+});
+
+test('controller bias is suppressed only for assist, including within the send throttle', () => {
+  const { assist, report, packets, manager, host } = fixture(false);
+  manager.gamepadMotionSensorsEnabled = true;
+  manager.requestedPhysicalMotion.add('0:2');
+  assist.setEnabled(true);
+  report(10, 2, 45, 0, -45);
+  report(10, 2, 0.625, 0, -0.875);
+  assert.deepEqual(packets.at(-1).slice(4, 6), [0, 0]);
+  assert.deepEqual(host.at(-1), [0, 2, 0.625, 0, -0.875]);
+});
+
 test('same-page launch after disposal restores the gyro source and packet callback', async () => {
   const { assist, stream, report, packets } = fixture();
   const noop = () => {};

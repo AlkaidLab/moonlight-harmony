@@ -33,8 +33,9 @@ const DEFAULT_SENSITIVITY: number = 2.0;
 export const GYRO_SENSITIVITY_MIN: number = 0.5;
 export const GYRO_SENSITIVITY_MAX: number = 10.0;
 
-/** 默认报告频率 */
-const GYRO_REPORT_RATE_HZ: number = 120;
+/** 与 DeviceSensorService 的 5 ms 最小请求间隔一致。 */
+const GYRO_REPORT_RATE_HZ: number = 200;
+const CONTROLLER_SEND_INTERVAL_MS = 4;
 
 /**
  * 物理摇杆去噪阈值 (对齐 Android ControllerHandler.PHYS_EPSILON)
@@ -45,6 +46,11 @@ const PHYS_EPSILON: number = 512;
 type GyroSendCallback = (slot: number, state: GamepadState) => void;
 
 const CONTROLLER_TIMEOUT_MS = 250;
+// 先释放过期的摇杆量，稍后再决定是否切换来源，避免短暂断流触发切源。
+const STICK_TIMEOUT_MS = 60;
+// 单位 °/s。机身静置实测峰值 0.4，USB 手柄原始读数另留零偏余量。
+const DEVICE_DEADZONE = 0.5;
+const CONTROLLER_DEADZONE = 1.0;
 
 export enum GyroStatus {
   Disabled = 'disabled',
@@ -72,10 +78,23 @@ class GyroSlot {
     buttons: 0, leftStickX: 0, leftStickY: 0, rightStickX: 0, rightStickY: 0, leftTrigger: 0, rightTrigger: 0
   };
   lastMotionMs: number = -1;
+  lastDeflectionMs: number = -1;
   lastSendMs: number = -1;
   pendingSend: boolean = false;
+  confirmX: number = 0;
+  confirmY: number = 0;
   x: number = 0;
   y: number = 0;
+
+  clearAssist(): void {
+    this.lastDeflectionMs = -1;
+    this.confirmX = 0;
+    this.confirmY = 0;
+    this.lastSendMs = -1;
+    this.pendingSend = false;
+    this.x = 0;
+    this.y = 0;
+  }
 }
 
 export class GyroAssistService {
@@ -193,7 +212,8 @@ export class GyroAssistService {
           const pad = this.slotFor(0);
           if (!this.useController(pad)) this.applyMotion(0, pad, x, z);
         }, GYRO_REPORT_RATE_HZ);
-      if (!this.deviceListening) this.sensorService.setGyroAssist(null, 0);
+      if (this.deviceListening) this.startWatchdog();
+      else this.sensorService.setGyroAssist(null, 0);
     } else if (!wantDevice && this.deviceListening) {
       this.deviceListening = false;
       this.sensorService.setGyroAssist(null, 0);
@@ -222,17 +242,23 @@ export class GyroAssistService {
     const first = pad.lastMotionMs < 0;
     pad.lastMotionMs = Date.now();
     if (first) {
+      if (slot === 0 && this.deviceListening && this.useController(pad)) this.resetStick(slot, pad);
       this.syncSource();
-      if (this.watchdog === -1) this.watchdog = setInterval(() => this.checkControllers(), 100);
+      this.startWatchdog();
     }
     if (this.useController(pad)) this.applyMotion(slot, pad, x, z);
   }
 
-  private checkControllers(): void {
+  private startWatchdog(): void {
+    if (this.watchdog === -1) this.watchdog = setInterval(() => this.checkMotion(), 20);
+  }
+
+  private checkMotion(): void {
     const now = Date.now();
     let changed = false;
     let live = false;
     this.slots.forEach((pad: GyroSlot, slot: number) => {
+      if (pad.lastDeflectionMs >= 0 && now - pad.lastDeflectionMs >= STICK_TIMEOUT_MS) this.resetStick(slot, pad);
       if (pad.lastMotionMs < 0) return;
       if (now - pad.lastMotionMs < CONTROLLER_TIMEOUT_MS) {
         live = true;
@@ -241,7 +267,7 @@ export class GyroAssistService {
       this.clearControllerMotion(slot, pad);
       changed = true;
     });
-    if (!live) {
+    if (!live && !this.deviceListening) {
       clearInterval(this.watchdog);
       this.watchdog = -1;
     }
@@ -267,18 +293,37 @@ export class GyroAssistService {
     this.syncSource();
   }
 
+  // 逐轴抑制静止噪声，避免水平移动引入纵向抖动。超过两倍阈值后恢复原倍率。
+  private filterRate(rate: number, deadzone: number): number {
+    const speed = Math.abs(rate);
+    if (speed <= deadzone) return 0;
+    if (speed >= 2 * deadzone) return rate;
+    return rate * (speed - deadzone) / deadzone;
+  }
+
   private applyMotion(slot: number, pad: GyroSlot, gx: number, gz: number): void {
     if (!this.active(pad) || !Number.isFinite(gx) || !Number.isFinite(gz)) return;
+    const now = Date.now();
+    const deadzone = this.useController(pad) ? CONTROLLER_DEADZONE : DEVICE_DEADZONE;
     const scale = STICK_MAX * this._sensitivityMultiplier / 180;
-    const x = this.clamp(gz * scale * (this._invertX ? 1 : -1), STICK_MAX);
-    const y = this.clamp(gx * scale * (this._invertY ? -1 : 1), STICK_MAX);
+    const rawX = this.clamp(this.filterRate(gz, deadzone) * scale * (this._invertX ? 1 : -1), STICK_MAX);
+    const rawY = this.clamp(this.filterRate(gx, deadzone) * scale * (this._invertY ? -1 : 1), STICK_MAX);
+    // 短暂过零仍算同一次转动。仅对突增超过半杆的样本等待一次同向确认。
+    const moving = pad.lastDeflectionMs >= 0 && now - pad.lastDeflectionMs < STICK_TIMEOUT_MS;
+    const holdX = moving && Math.abs(rawX) - Math.abs(pad.x) > STICK_MAX / 2 && pad.confirmX * rawX <= 0;
+    const holdY = moving && Math.abs(rawY) - Math.abs(pad.y) > STICK_MAX / 2 && pad.confirmY * rawY <= 0;
+    pad.confirmX = holdX ? rawX : 0;
+    pad.confirmY = holdY ? rawY : 0;
+    const x = holdX ? pad.x : rawX;
+    const y = holdY ? pad.y : rawY;
+    if (x !== 0 || y !== 0) pad.lastDeflectionMs = now;
     if (x === pad.x && y === pad.y && !pad.pendingSend) return;
+    // 起转、换向和回中立即发出，只有持续同向的高频 USB 报告需要限速。
+    const continuous = Math.sign(x) === Math.sign(pad.x) && Math.sign(y) === Math.sign(pad.y);
     pad.x = x;
     pad.y = y;
-    // DDK already delivers normal stick reports at the USB polling rate.
-    // Bound extra immediate sends, but never postpone a return to neutral.
-    const now = Date.now();
-    if (this.useController(pad) && (x !== 0 || y !== 0) && pad.lastSendMs >= 0 && now - pad.lastSendMs < 8) {
+    if (this.useController(pad) && continuous && pad.lastSendMs >= 0 &&
+      now - pad.lastSendMs < CONTROLLER_SEND_INTERVAL_MS) {
       pad.pendingSend = true;
       return;
     }
@@ -288,21 +333,17 @@ export class GyroAssistService {
   }
 
   private resetStick(slot: number, pad: GyroSlot): void {
-    pad.lastSendMs = -1;
-    pad.pendingSend = false;
-    if (!pad.x && !pad.y) return;
-    pad.x = 0;
-    pad.y = 0;
-    this.sendCallback?.(slot, pad.state);
+    const changed = pad.x !== 0 || pad.y !== 0;
+    pad.clearAssist();
+    if (changed) this.sendCallback?.(slot, pad.state);
   }
 
   updateGamepadState(slot: number, state: GamepadState): StickXY {
     const pad = this.slotFor(slot);
     pad.state = state;
     pad.pendingSend = false;
-    if (!this.active(pad)) {
-      pad.x = 0;
-      pad.y = 0;
+    if (!this.active(pad) || (pad.lastDeflectionMs >= 0 && Date.now() - pad.lastDeflectionMs >= STICK_TIMEOUT_MS)) {
+      pad.clearAssist();
     }
     return this.fuse(pad);
   }
