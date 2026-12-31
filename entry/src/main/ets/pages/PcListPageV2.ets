@@ -24,7 +24,7 @@ import { ComputerCard } from '../components/ComputerCard';
 import { ComputerListViewModel, ObservableComputer, ComputerDataSource } from '../viewmodel/ComputerViewModel';
 import { AppColors, AppSizes, AppSpacing } from '../common/Theme';
 import { common } from '@kit.AbilityKit';
-import { display } from '@kit.ArkUI';
+import { display, promptAction } from '@kit.ArkUI';
 import { BackgroundImageUtil, BackgroundImageType } from '../utils/BackgroundImageUtil';
 import { BackgroundImage } from '../components/BackgroundImage';
 import { sensor } from '@kit.SensorServiceKit';
@@ -63,6 +63,7 @@ struct PcListPageV2 {
   private inviteTimer: number = -1;
   private invite: RemoteInvite | null = null;
   private restoreCheckPending: boolean = false;
+  private restoreCheckInFlight: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -339,40 +340,56 @@ struct PcListPageV2 {
    * 首次安装检测：如果电脑列表为空且未提示过，弹窗询问是否从备份恢复
    */
   private async checkFirstLaunchRestore(): Promise<void> {
-    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.invite) return;
+    if (!this.restoreCheckPending || !this.backgroundPageVisible || this.invite || this.restoreCheckInFlight) return;
     this.restoreCheckPending = false;
+    this.restoreCheckInFlight = true;
     try {
       const prompted = await PreferencesUtil.get<boolean>('backup_restore_prompted', false);
       if (prompted) return;
 
       // 邀请可能刚保存主机，列表视图尚未同步。
       const computers = await this.computerManager.getComputers();
+      if (computers.length > 0) {
+        try {
+          await PreferencesUtil.put('backup_restore_prompted', true);
+        } catch (e) {
+          Logger.warn('PcListPageV2', '记录恢复提示状态失败');
+        }
+        return;
+      }
+
+      // getComputers 之后可能收到邀请或切到后台，状态检查必须紧邻弹窗调用。
       if (!this.backgroundPageVisible || this.invite) {
         this.restoreCheckPending = true;
         return;
       }
-      if (computers.length > 0) {
-        await PreferencesUtil.put('backup_restore_prompted', true);
-        return;
+      let result: promptAction.ShowDialogSuccessResponse | undefined;
+      try {
+        result = await this.getUIContext().getPromptAction().showDialog({
+          title: '恢复设置',
+          message: '检测到首次使用，是否从备份文件恢复设置？',
+          buttons: [
+            { text: '选择备份文件', color: AppColors.Primary },
+            { text: '跳过', color: AppColors.TextSecondary }
+          ]
+        });
+      } catch (e) {
+        // 系统弹窗被遮罩取消时可能 reject。它仍然算作已提示，避免下次启动重复弹出。
+        Logger.info('PcListPageV2', '恢复提示已取消');
       }
-
-      this.showConfirmDialog({
-        title: '恢复设置',
-        message: '检测到首次使用，是否从备份文件恢复设置？',
-        confirmButton: {
-          text: '选择备份文件',
-          onClick: async () => {
-            await SettingsBackupService.importFromFile();
-          }
-        },
-        cancelButton: {
-          text: '跳过',
-          onClick: () => {}
-        }
-      });
-      await PreferencesUtil.put('backup_restore_prompted', true);
+      // 弹窗展示或被取消后都记录状态，写入失败不能阻止后续流程。
+      try {
+        await PreferencesUtil.put('backup_restore_prompted', true);
+      } catch (e) {
+        Logger.warn('PcListPageV2', '记录恢复提示状态失败');
+      }
+      if (result?.index === 0 && this.backgroundPageVisible) {
+        await SettingsBackupService.importFromFile();
+      }
     } catch (e) {
       // 静默忽略
+    } finally {
+      this.restoreCheckInFlight = false;
     }
   }
 

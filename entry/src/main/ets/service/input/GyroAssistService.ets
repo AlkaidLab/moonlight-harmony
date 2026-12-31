@@ -80,20 +80,20 @@ class GyroSlot {
   lastMotionMs: number = -1;
   lastDeflectionMs: number = -1;
   lastSendMs: number = -1;
-  pendingSend: boolean = false;
   confirmX: number = 0;
   confirmY: number = 0;
   x: number = 0;
   y: number = 0;
+  pendingSend: boolean = false;
 
   clearAssist(): void {
     this.lastDeflectionMs = -1;
     this.confirmX = 0;
     this.confirmY = 0;
     this.lastSendMs = -1;
-    this.pendingSend = false;
     this.x = 0;
     this.y = 0;
+    this.pendingSend = false;
   }
 }
 
@@ -327,8 +327,8 @@ export class GyroAssistService {
       pad.pendingSend = true;
       return;
     }
-    pad.pendingSend = false;
     pad.lastSendMs = now;
+    pad.pendingSend = false;
     this.sendCallback?.(slot, pad.state);
   }
 
@@ -341,7 +341,6 @@ export class GyroAssistService {
   updateGamepadState(slot: number, state: GamepadState): StickXY {
     const pad = this.slotFor(slot);
     pad.state = state;
-    pad.pendingSend = false;
     if (!this.active(pad) || (pad.lastDeflectionMs >= 0 && Date.now() - pad.lastDeflectionMs >= STICK_TIMEOUT_MS)) {
       pad.clearAssist();
     }

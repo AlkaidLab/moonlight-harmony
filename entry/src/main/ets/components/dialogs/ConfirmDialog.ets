@@ -106,10 +106,10 @@ export struct ConfirmDialog {
           .fontSize(AppSizes.FontBody)
           .fontColor(AppColors.TextSecondary)
           .onClick(() => {
+            this.controller.close();
             if (this.config.cancelButton?.onClick) {
               this.config.cancelButton.onClick();
             }
-            this.controller.close();
           })
         
         Divider()
@@ -129,8 +129,8 @@ export struct ConfirmDialog {
           // 确认项默认主色；破坏性操作由调用方传 Error 等强调色
           .fontColor(this.config.confirmButton.color ?? AppColors.Primary)
           .onClick(() => {
-            this.config.confirmButton.onClick();
             this.controller.close();
+            this.config.confirmButton.onClick();
           })
       }
       .width('100%')
@@ -215,10 +215,10 @@ export struct InfoDialog {
         .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.Primary)
         .onClick(() => {
+          this.controller.close();
           if (this.config.onClose) {
             this.config.onClose();
           }
-          this.controller.close();
         })
     }
     .width('100%')
@@ -332,8 +332,8 @@ export struct ActionDialog {
             bottom: 10
           })
           .onClick(() => {
-            action.onClick();
             this.controller.close();
+            action.onClick();
           })
           
           if (index < this.config.actions.length - 1) {
@@ -359,10 +359,10 @@ export struct ActionDialog {
         .fontSize(AppSizes.FontBody)
         .fontColor(AppColors.TextSecondary)
         .onClick(() => {
+          this.controller.close();
           if (this.config.onCancel) {
             this.config.onCancel();
           }
-          this.controller.close();
         })
     }
     .width('100%')

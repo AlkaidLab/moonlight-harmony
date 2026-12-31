@@ -23,7 +23,7 @@
           }
         },
         "compileSdkVersion": "26.0.1",
-        "targetSdkVersion": "6.1.1(24)"
+        "targetSdkVersion": "26.0.1"
       }
     ],
     "buildModeSet": [
