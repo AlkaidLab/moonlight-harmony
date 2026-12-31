@@ -62,6 +62,7 @@ struct PcListPageV2 {
   private inviteTimer: number = -1;
   private invite: RemoteInvite | null = null;
   private restoreCheckPending: boolean = false;
+  private restoreDialogShowing: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -354,22 +355,27 @@ struct PcListPageV2 {
         return;
       }
 
+      if (this.restoreDialogShowing) return;
+      this.restoreDialogShowing = true;
+      // 先记录已提示，避免初始化或状态回调并发创建重复弹窗。
+      await PreferencesUtil.put('backup_restore_prompted', true);
       this.showConfirmDialog({
         title: '恢复设置',
         message: '检测到首次使用，是否从备份文件恢复设置？',
         confirmButton: {
           text: '选择备份文件',
           onClick: async () => {
+            this.restoreDialogShowing = false;
             await SettingsBackupService.importFromFile();
           }
         },
         cancelButton: {
           text: '跳过',
-          onClick: () => {}
+          onClick: () => { this.restoreDialogShowing = false; }
         }
       });
-      await PreferencesUtil.put('backup_restore_prompted', true);
     } catch (e) {
+      this.restoreDialogShowing = false;
       // 静默忽略
     }
   }
