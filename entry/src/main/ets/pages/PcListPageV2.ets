@@ -63,7 +63,6 @@ struct PcListPageV2 {
   private invite: RemoteInvite | null = null;
   private restoreCheckPending: boolean = false;
   private restoreCheckInFlight: boolean = false;
-  private restoreDialogShowing: boolean = false;
   @State viewModel: ComputerListViewModel = new ComputerListViewModel();
   @State isRefreshing: boolean = false;
   @State isScanning: boolean = false;
@@ -361,8 +360,6 @@ struct PcListPageV2 {
         return;
       }
 
-      if (this.restoreDialogShowing) return;
-      this.restoreDialogShowing = true;
       // getComputers 之后可能收到邀请或切到后台，状态检查必须紧邻弹窗调用。
       if (!this.backgroundPageVisible || this.invite) {
         this.restoreCheckPending = true;
@@ -386,10 +383,8 @@ struct PcListPageV2 {
         await SettingsBackupService.importFromFile();
       }
     } catch (e) {
-      this.restoreDialogShowing = false;
       // 静默忽略
     } finally {
-      this.restoreDialogShowing = false;
       this.restoreCheckInFlight = false;
     }
   }
@@ -550,7 +545,6 @@ struct PcListPageV2 {
       background = AppNav.stack.getAllPathName().pop() === 'PcListPageV2';
     }
     this.leaveConnectionPage(background);
-    this.restoreCheckPending = false;
     this.cancelPreload();
     this.preflight.stop(this.viewModel.computers);
     this.cancelDeferredRefresh();

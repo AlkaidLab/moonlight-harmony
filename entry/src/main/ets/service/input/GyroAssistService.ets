@@ -80,7 +80,6 @@ class GyroSlot {
   lastMotionMs: number = -1;
   lastDeflectionMs: number = -1;
   lastSendMs: number = -1;
-  pendingSend: boolean = false;
   confirmX: number = 0;
   confirmY: number = 0;
   x: number = 0;
@@ -91,7 +90,6 @@ class GyroSlot {
     this.confirmX = 0;
     this.confirmY = 0;
     this.lastSendMs = -1;
-    this.pendingSend = false;
     this.x = 0;
     this.y = 0;
   }
@@ -317,17 +315,15 @@ export class GyroAssistService {
     const x = holdX ? pad.x : rawX;
     const y = holdY ? pad.y : rawY;
     if (x !== 0 || y !== 0) pad.lastDeflectionMs = now;
-    if (x === pad.x && y === pad.y && !pad.pendingSend) return;
+    if (x === pad.x && y === pad.y) return;
     // 起转、换向和回中立即发出，只有持续同向的高频 USB 报告需要限速。
     const continuous = Math.sign(x) === Math.sign(pad.x) && Math.sign(y) === Math.sign(pad.y);
     pad.x = x;
     pad.y = y;
     if (this.useController(pad) && continuous && pad.lastSendMs >= 0 &&
       now - pad.lastSendMs < CONTROLLER_SEND_INTERVAL_MS) {
-      pad.pendingSend = true;
       return;
     }
-    pad.pendingSend = false;
     pad.lastSendMs = now;
     this.sendCallback?.(slot, pad.state);
   }
@@ -341,7 +337,6 @@ export class GyroAssistService {
   updateGamepadState(slot: number, state: GamepadState): StickXY {
     const pad = this.slotFor(slot);
     pad.state = state;
-    pad.pendingSend = false;
     if (!this.active(pad) || (pad.lastDeflectionMs >= 0 && Date.now() - pad.lastDeflectionMs >= STICK_TIMEOUT_MS)) {
       pad.clearAssist();
     }
