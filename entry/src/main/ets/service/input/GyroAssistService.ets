@@ -84,6 +84,7 @@ class GyroSlot {
   confirmY: number = 0;
   x: number = 0;
   y: number = 0;
+  pendingSend: boolean = false;
 
   clearAssist(): void {
     this.lastDeflectionMs = -1;
@@ -92,6 +93,7 @@ class GyroSlot {
     this.lastSendMs = -1;
     this.x = 0;
     this.y = 0;
+    this.pendingSend = false;
   }
 }
 
@@ -315,16 +317,18 @@ export class GyroAssistService {
     const x = holdX ? pad.x : rawX;
     const y = holdY ? pad.y : rawY;
     if (x !== 0 || y !== 0) pad.lastDeflectionMs = now;
-    if (x === pad.x && y === pad.y) return;
+    if (x === pad.x && y === pad.y && !pad.pendingSend) return;
     // 起转、换向和回中立即发出，只有持续同向的高频 USB 报告需要限速。
     const continuous = Math.sign(x) === Math.sign(pad.x) && Math.sign(y) === Math.sign(pad.y);
     pad.x = x;
     pad.y = y;
     if (this.useController(pad) && continuous && pad.lastSendMs >= 0 &&
       now - pad.lastSendMs < CONTROLLER_SEND_INTERVAL_MS) {
+      pad.pendingSend = true;
       return;
     }
     pad.lastSendMs = now;
+    pad.pendingSend = false;
     this.sendCallback?.(slot, pad.state);
   }
 

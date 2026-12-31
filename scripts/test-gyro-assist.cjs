@@ -121,6 +121,24 @@ test('200 Hz device and rapid USB direction changes do not queue ordinary aiming
   assert.equal(f.packets.at(-1)[5], Math.round(6 * 32766 / 90));
 });
 
+test('controller throttle eventually sends a changed value when the same sample repeats', () => {
+  const f = fixture(false);
+  f.assist.setSource('controller');
+  f.assist.setEnabled(true);
+  f.report(10, 2, 4, 0, 0);
+  const firstCount = f.packets.length;
+  f.tick(1);
+  f.report(10, 2, 10, 0, 0);
+  assert.equal(f.packets.length, firstCount);
+  f.tick(1);
+  f.report(10, 2, 10, 0, 0);
+  assert.equal(f.packets.length, firstCount);
+  f.tick(2);
+  f.report(10, 2, 10, 0, 0);
+  assert.equal(f.packets.length, firstCount + 1);
+  assert.equal(f.packets.at(-1)[5], Math.round(10 * 32766 / 90));
+});
+
 test('controller bias is suppressed only for assist, including within the send throttle', () => {
   const { assist, report, packets, manager, host } = fixture(false);
   manager.gamepadMotionSensorsEnabled = true;

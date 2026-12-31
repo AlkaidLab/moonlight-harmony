@@ -363,21 +363,27 @@ struct PcListPageV2 {
         this.restoreCheckPending = true;
         return;
       }
-      const result: promptAction.ShowDialogSuccessResponse = await this.getUIContext().getPromptAction().showDialog({
-        title: '恢复设置',
-        message: '检测到首次使用，是否从备份文件恢复设置？',
-        buttons: [
-          { text: '选择备份文件', color: AppColors.Primary },
-          { text: '跳过', color: AppColors.TextSecondary }
-        ]
-      });
-      // 弹窗已经展示后再记录状态，写入失败不能阻止首次提示。
+      let result: promptAction.ShowDialogSuccessResponse | undefined;
+      try {
+        result = await this.getUIContext().getPromptAction().showDialog({
+          title: '恢复设置',
+          message: '检测到首次使用，是否从备份文件恢复设置？',
+          buttons: [
+            { text: '选择备份文件', color: AppColors.Primary },
+            { text: '跳过', color: AppColors.TextSecondary }
+          ]
+        });
+      } catch (e) {
+        // 系统弹窗被遮罩取消时可能 reject。它仍然算作已提示，避免下次启动重复弹出。
+        Logger.info('PcListPageV2', '恢复提示已取消');
+      }
+      // 弹窗展示或被取消后都记录状态，写入失败不能阻止后续流程。
       try {
         await PreferencesUtil.put('backup_restore_prompted', true);
       } catch (e) {
         Logger.warn('PcListPageV2', '记录恢复提示状态失败');
       }
-      if (result.index === 0 && this.backgroundPageVisible) {
+      if (result?.index === 0 && this.backgroundPageVisible) {
         await SettingsBackupService.importFromFile();
       }
     } catch (e) {
